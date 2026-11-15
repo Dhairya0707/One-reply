@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "OneReply \u2014 X Reply Drafts",
+  "version": "0.1.0",
+  "description": "Draft thoughtful X replies in your own words.",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://x.com/*",
+    "https://twitter.com/*",
+    "https://generativelanguage.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "dist/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "dist/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Open OneReply"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}
