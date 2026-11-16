@@ -1,10 +1,93 @@
 const $ = (id) => document.getElementById(id);
 
 let currentPost = null;
+let currentPostId = null;
+let lastDraftedPostId = null;
 let isScanningPosts = false;
 let isScanningReplies = false;
 let postsPreviewVisible = true;
 let repliesPreviewVisible = true;
+
+// Tone, Length & Angle state
+let selectedTone = 'My Voice';
+let selectedLength = 'Normal';
+let selectedAngle = 'Auto';
+let isPostExpanded = false;
+let isAngleExpanded = false;
+
+// -------------------------------------------------------------
+// Deterministic Post Breakdown & Hook Extractor (Zero Latency)
+// -------------------------------------------------------------
+function extractPostHook(fullText, cardContext) {
+  const text = (fullText || '').trim();
+  if (!text && !cardContext) return { category: 'General', keyHook: '' };
+
+  const lower = text.toLowerCase();
+  const isLaunchOrLink = Boolean(cardContext) || /https?:\/\//i.test(text) || /\b(launched|launching|introducing|product\s*hunt|floor\d+\.com|shipped|built)\b/i.test(lower);
+  const isHotTake = /\b(hot\s*take|unpopular\s*opinion|vs\.?|overrated|underrated|is\s*dead|stop\s*doing|irrelevant|myth)\b/i.test(lower) ||
+                    /\b\d+(\.\d+)?\s*(?:[A-Za-z$%]+)?\s*vs\.?\s*\d+(\.\d+)?/i.test(text);
+  const isQuestion = text.includes('?') || /^(who|what|why|how|when|where|is|are|does|can|anybody|anyone|should|would|could)\b/i.test(text);
+  const isTechnical = /\b(postgres|redis|sqlite|api|docker|k8s|css|typescript|javascript|python|rust|sql|database|latency|cpu|concurrency|memory|benchmark)\b/i.test(lower);
+  const isStory = /\b(years\s*ago|months\s*ago|started\s*in|my\s*first|when\s*i|we\s*almost|journey|bootstrapped)\b/i.test(lower);
+
+  let category = 'General';
+  if (isLaunchOrLink && (cardContext || /https?:\/\/|floor\d+\.com/i.test(text))) {
+    category = 'Launch / Link';
+  } else if (isHotTake) {
+    category = 'Hot take';
+  } else if (isQuestion) {
+    category = 'Question';
+  } else if (isTechnical) {
+    category = 'Technical';
+  } else if (isStory) {
+    category = 'Story';
+  }
+
+  let keyHook = '';
+  const vsMatches = text.match(/[A-Za-z0-9_$.%-]+(?:\s+[A-Za-z0-9_$.%-]+)?\s+vs\.?\s+[A-Za-z0-9_$.%-]+(?:\s+[A-Za-z0-9_$.%-]+)?/gi);
+  const numMatches = text.match(/\b\d+(?:\.\d+)?\s*(?:LPA|k\s*MRR|k\s*ARR|k|m|%|x|cgpa|gpa|\$)\b/gi);
+
+  if (vsMatches && vsMatches.length > 0) {
+    keyHook = vsMatches.slice(0, 2).join(' · ');
+    if (numMatches && numMatches.length > 0) {
+      const extraNums = numMatches.filter(n => !keyHook.toLowerCase().includes(n.toLowerCase())).slice(0, 2);
+      if (extraNums.length > 0) {
+        keyHook += ` · ${extraNums.join(' · ')}`;
+      }
+    }
+  } else if (cardContext) {
+    keyHook = cardContext.slice(0, 65);
+  } else if (numMatches && numMatches.length >= 2) {
+    keyHook = numMatches.slice(0, 3).join(' · ');
+  } else if (isQuestion) {
+    const questionMatch = text.match(/([^.!?\n]{8,}\?)/);
+    keyHook = questionMatch ? questionMatch[1].trim() : text.slice(0, 65);
+  } else {
+    const firstSentence = text.split(/[.\n]/)[0].trim();
+    keyHook = firstSentence.length <= 70 ? firstSentence : firstSentence.slice(0, 65) + '…';
+  }
+
+  return { category, keyHook };
+}
+
+// -------------------------------------------------------------
+// Live Character Counter
+// -------------------------------------------------------------
+function updateCharCount() {
+  const text = $('result')?.value || '';
+  const len = text.length;
+  const countEl = $('charCount');
+  if (countEl) {
+    countEl.textContent = `${len} / 280`;
+    if (len > 280) {
+      countEl.classList.add('over-limit');
+    } else {
+      countEl.classList.remove('over-limit');
+    }
+  }
+}
+
+$('result')?.addEventListener('input', updateCharCount);
 
 // -------------------------------------------------------------
 // View Navigation
@@ -73,12 +156,167 @@ async function getActiveTab() {
 // Main Drafting View Logic
 // -------------------------------------------------------------
 function renderPost(post) {
+  const newPostId = post?.id || post?.url || (post?.text ? post.text.slice(0, 50) : null);
+
+  // Clear stale draft immediately if navigating to a new post
+  if (lastDraftedPostId && newPostId && newPostId !== lastDraftedPostId) {
+    $('resultSection').classList.add('hidden');
+    $('result').value = '';
+    updateCharCount();
+    $('status').textContent = '';
+  }
+
   currentPost = post;
-  $('postText').textContent = post?.text || 'No post detected. Open an X post, then refresh.';
+  currentPostId = newPostId;
+
+  // Render author badge if present
+  const authorBadge = $('postAuthorBadge');
+  if (authorBadge) {
+    if (post?.authorHandle) {
+      authorBadge.textContent = `@${post.authorHandle}`;
+      authorBadge.classList.remove('hidden');
+    } else {
+      authorBadge.classList.add('hidden');
+    }
+  }
+
+  // Render link preview card metadata if present
+  const cardMeta = $('postCardMeta');
+  if (cardMeta) {
+    if (post?.cardContext) {
+      cardMeta.textContent = `🔗 ${post.cardContext}`;
+      cardMeta.classList.remove('hidden');
+    } else {
+      cardMeta.classList.add('hidden');
+    }
+  }
+
+  const postText = post?.text || '';
+  $('postText').textContent = postText || 'No post detected. Open an X post, then refresh.';
   $('postLink').textContent = post?.url || '';
   $('postLink').href = post?.url || '#';
   $('postLink').style.display = post?.url ? 'inline-block' : 'none';
+
+  // Collapsible clamp for posts longer than 3 lines / ~140 chars
+  const toggleExpandBtn = $('btnTogglePostExpand');
+  if (toggleExpandBtn) {
+    if (postText && (postText.length > 140 || postText.includes('\n'))) {
+      toggleExpandBtn.classList.remove('hidden');
+      $('postText').classList.toggle('clamped', !isPostExpanded);
+      toggleExpandBtn.textContent = isPostExpanded ? 'Show less' : 'Show more';
+    } else {
+      toggleExpandBtn.classList.add('hidden');
+      $('postText').classList.remove('clamped');
+    }
+  }
+
+  // Deterministic local post hook breakdown strip (Zero extra API calls)
+  const breakdownStrip = $('postBreakdownStrip');
+  if (breakdownStrip) {
+    if (postText) {
+      if (!post.keyHook) {
+        const hook = extractPostHook(postText, post.cardContext);
+        post.category = hook.category;
+        post.keyHook = hook.keyHook;
+      }
+      $('postCategoryBadge').textContent = post.category || 'General';
+      $('postKeyHook').textContent = post.keyHook || postText.slice(0, 60);
+      breakdownStrip.classList.remove('hidden');
+    } else {
+      breakdownStrip.classList.add('hidden');
+    }
+  }
 }
+
+// Post Expand / Collapse Toggle
+$('btnTogglePostExpand')?.addEventListener('click', () => {
+  isPostExpanded = !isPostExpanded;
+  $('postText').classList.toggle('clamped', !isPostExpanded);
+  $('btnTogglePostExpand').textContent = isPostExpanded ? 'Show less' : 'Show more';
+});
+
+// Post Manual Edit & Paste Mode
+$('btnEditPost')?.addEventListener('click', () => {
+  const isEditing = !$('postEditWrap').classList.contains('hidden');
+  if (isEditing) {
+    $('postEditWrap').classList.add('hidden');
+    $('postDisplayWrap').classList.remove('hidden');
+    $('btnEditPostText').textContent = 'Edit';
+  } else {
+    $('postEditText').value = currentPost?.text || '';
+    $('postDisplayWrap').classList.add('hidden');
+    $('postEditWrap').classList.remove('hidden');
+    $('btnEditPostText').textContent = 'Close';
+    $('postEditText').focus();
+  }
+});
+
+$('btnCancelEditPost')?.addEventListener('click', () => {
+  $('postEditWrap').classList.add('hidden');
+  $('postDisplayWrap').classList.remove('hidden');
+  $('btnEditPostText').textContent = 'Edit';
+});
+
+$('btnDoneEditPost')?.addEventListener('click', () => {
+  const updatedText = $('postEditText').value.trim();
+  if (currentPost) {
+    currentPost.text = updatedText;
+    const hook = extractPostHook(updatedText, currentPost.cardContext);
+    currentPost.category = hook.category;
+    currentPost.keyHook = hook.keyHook;
+  } else {
+    const hook = extractPostHook(updatedText, null);
+    currentPost = {
+      id: 'manual-' + Date.now(),
+      text: updatedText,
+      authorName: 'Author',
+      authorHandle: '',
+      url: '#',
+      category: hook.category,
+      keyHook: hook.keyHook
+    };
+  }
+  renderPost(currentPost);
+  $('postEditWrap').classList.add('hidden');
+  $('postDisplayWrap').classList.remove('hidden');
+  $('btnEditPostText').textContent = 'Edit';
+});
+
+// Tone Selection Pills (1-tap)
+document.querySelectorAll('#tonePillsGroup .choice-pill').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#tonePillsGroup .choice-pill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedTone = btn.dataset.tone || 'Normal';
+  };
+});
+
+// Length Selection (3-step Segmented Bar)
+document.querySelectorAll('#lengthSegmented .segment-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#lengthSegmented .segment-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedLength = btn.dataset.length || 'Normal';
+  };
+});
+
+// Angle / Tactic Accordion Toggle
+$('btnToggleAngle')?.addEventListener('click', () => {
+  isAngleExpanded = !isAngleExpanded;
+  $('anglePillsContainer').classList.toggle('hidden', !isAngleExpanded);
+  $('angleChevron').classList.toggle('rotated', isAngleExpanded);
+  $('btnToggleAngle').setAttribute('aria-expanded', String(isAngleExpanded));
+});
+
+// Angle Selection Pills (1-tap)
+document.querySelectorAll('#anglePillsContainer .angle-pill').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#anglePillsContainer .angle-pill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedAngle = btn.dataset.angle || 'Auto';
+    $('selectedAngleLabel').textContent = selectedAngle;
+  };
+});
 
 async function refreshPost() {
   const tab = await getActiveTab();
@@ -121,12 +359,22 @@ $('generate').onclick = async () => {
   chrome.runtime.sendMessage({
     type: 'GENERATE_REPLY',
     post: currentPost.text,
+    postAuthor: currentPost.authorName || '',
+    authorHandle: currentPost.authorHandle || '',
+    cardContext: currentPost.cardContext || null,
+    quoteContext: currentPost.quoteContext || null,
+    hasImage: Boolean(currentPost.hasImage),
+    hasVideo: Boolean(currentPost.hasVideo),
+    imageAlt: currentPost.imageAlt || null,
     images: currentPost.images || [],
     take: $('take').value.trim(),
     profile: saved.voiceProfile || '',
     guidance: saved.customInstructions || '',
-    tone: $('tone').value,
-    length: $('length').value
+    tone: selectedTone,
+    length: selectedLength,
+    angle: selectedAngle,
+    keyHook: currentPost.keyHook || '',
+    category: currentPost.category || ''
   }, (response) => {
     $('generate').disabled = false;
     if (chrome.runtime.lastError || response?.error) {
@@ -135,6 +383,8 @@ $('generate').onclick = async () => {
     }
 
     $('result').value = response?.text || '';
+    lastDraftedPostId = currentPostId;
+    updateCharCount();
     $('resultSection').classList.remove('hidden');
     $('status').textContent = '';
   });
@@ -147,6 +397,58 @@ $('copy').onclick = async () => {
   $('copy').textContent = 'Copied ✓';
   setTimeout(() => { $('copy').textContent = 'Copy'; }, 1200);
 };
+
+// -------------------------------------------------------------
+// 1-Tap Refinement Actions
+// -------------------------------------------------------------
+async function refineDraft(action, buttonEl) {
+  const draft = $('result').value.trim();
+  if (!draft || !currentPost) return;
+
+  const originalText = buttonEl.textContent;
+  buttonEl.textContent = '…';
+  buttonEl.disabled = true;
+  $('status').textContent = `Refining draft (${originalText.trim()})…`;
+
+  const saved = await chrome.storage.local.get(['voiceProfile', 'customInstructions']);
+
+  chrome.runtime.sendMessage({
+    type: 'REFINE_REPLY',
+    action,
+    draft,
+    post: currentPost.text,
+    authorHandle: currentPost.authorHandle || '',
+    cardContext: currentPost.cardContext || null,
+    quoteContext: currentPost.quoteContext || null,
+    profile: saved.voiceProfile || '',
+    guidance: saved.customInstructions || '',
+    tone: selectedTone,
+    length: selectedLength,
+    angle: selectedAngle,
+    keyHook: currentPost.keyHook || '',
+    category: currentPost.category || '',
+    take: $('take').value.trim()
+  }, (response) => {
+    buttonEl.textContent = originalText;
+    buttonEl.disabled = false;
+
+    if (chrome.runtime.lastError || response?.error) {
+      $('status').textContent = response?.error || chrome.runtime.lastError.message;
+      return;
+    }
+
+    $('result').value = response?.text || draft;
+    updateCharCount();
+    $('status').textContent = '';
+  });
+}
+
+document.querySelectorAll('.refine-pill').forEach(btn => {
+  btn.onclick = () => {
+    const action = btn.dataset.action;
+    if (action) refineDraft(action, btn);
+  };
+});
 
 // -------------------------------------------------------------
 // Auto-Detect & Persist User Handle

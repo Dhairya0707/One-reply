@@ -107,21 +107,148 @@
     }
     if (!article) return null;
 
-    const textNodes = [...article.querySelectorAll('[data-testid="tweetText"]')];
-    const text = textNodes.map(n => n.innerText.trim()).filter(Boolean).join('\n') ||
-                 article.innerText.trim().slice(0, 1400);
-
+    // 1. Post ID and Canonical Link
     const link = article.querySelector('a[href*="/status/"]');
+    const href = link ? link.getAttribute('href') : '';
+    const idMatch = (href && href.match(/\/status\/(\d+)/)) || location.pathname.match(/\/status\/(\d+)/);
+    const id = idMatch ? idMatch[1] : null;
+    const canonicalUrl = link ? new URL(href, location.origin).href : location.href;
+
+    // 2. Author display name & @handle
+    const userElem = article.querySelector('[data-testid="User-Name"]');
+    let authorName = '';
+    let authorHandle = '';
+    if (userElem) {
+      const userText = userElem.innerText || '';
+      const handleMatch = userText.match(/@([A-Za-z0-9_]{1,15})/);
+      if (handleMatch) {
+        authorHandle = handleMatch[1];
+        const beforeHandle = userText.split('@')[0].split('\n')[0].trim();
+        authorName = beforeHandle || authorHandle;
+      } else {
+        authorName = userText.split('\n')[0].trim();
+      }
+    }
+
+    // 3. Main post text & quoted tweet separation
+    const textNodes = [...article.querySelectorAll('[data-testid="tweetText"]')];
+    let text = '';
+    let quoteContext = null;
+    if (textNodes.length > 0) {
+      text = textNodes[0].innerText.trim();
+      if (textNodes.length > 1) {
+        const quoteBody = textNodes.slice(1).map(n => n.innerText.trim()).filter(Boolean).join('\n');
+        const quoteUserElem = article.querySelector('[role="link"] [data-testid="User-Name"], [data-testid="quoteTweet"] [data-testid="User-Name"]');
+        const quoteUser = quoteUserElem ? (quoteUserElem.innerText.match(/@([A-Za-z0-9_]{1,15})/) || [])[1] : '';
+        quoteContext = quoteBody ? (quoteUser ? `@${quoteUser}: ${quoteBody}` : quoteBody) : null;
+      }
+    } else {
+      text = article.innerText.trim().slice(0, 1400);
+    }
+
+    // 4. Link preview card metadata
+    const cardElem = article.querySelector('[data-testid="card.wrapper"], [data-testid="tweetCard"], [data-testid="card.layoutLarge.detail"], [data-testid="card.layoutSmall.detail"]');
+    let cardContext = null;
+    if (cardElem) {
+      const rawCard = (cardElem.innerText || '').trim();
+      if (rawCard) {
+        cardContext = rawCard.replace(/\r?\n+/g, ' · ');
+      }
+    }
+
+    // 5. Media flags & image alt text
+    const hasImage = Boolean(article.querySelector('[data-testid="tweetPhoto"]') || article.querySelector('img[src*="pbs.twimg.com/media/"]'));
+    const hasVideo = Boolean(article.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"]'));
+    const imageAlts = [...article.querySelectorAll('[data-testid="tweetPhoto"] img, img[alt]')]
+      .map(img => img.getAttribute('alt'))
+      .filter(alt => alt && !alt.startsWith('Image') && !alt.startsWith('Profile photo') && !alt.includes('avatar'));
+    const imageAlt = imageAlts.join('; ') || null;
+
     const images = [...article.querySelectorAll('img')]
       .map(img => img.currentSrc || img.src)
-      .filter(src => src && !src.includes('profile_images') && !src.includes('emoji'))
+      .filter(src => src && (src.includes('pbs.twimg.com/media/') || (!src.includes('profile_images') && !src.includes('emoji') && !src.includes('svg'))))
       .slice(0, 4);
 
-    return text ? {
+    // Fallback if text is empty but card or media is attached
+    if (!text) {
+      if (cardContext) {
+        text = `[Shared Link: ${cardContext}]`;
+      } else if (hasImage || hasVideo) {
+        text = `[Media Post: ${imageAlt || (hasVideo ? 'Video' : 'Image')}]`;
+      }
+    }
+
+    if (!text && !cardContext && !hasImage && !hasVideo) return null;
+
+    const { category, keyHook } = extractPostHook(text, cardContext);
+
+    return {
+      id: id || canonicalUrl,
       text,
+      authorName: authorName || 'Author',
+      authorHandle: authorHandle || '',
+      url: canonicalUrl,
+      cardContext: cardContext || null,
+      quoteContext: quoteContext || null,
+      hasImage,
+      hasVideo,
+      imageAlt: imageAlt || null,
       images,
-      url: link ? new URL(link.getAttribute('href'), location.origin).href : location.href
-    } : null;
+      category,
+      keyHook
+    };
+  };
+
+  const extractPostHook = (fullText, cardContext) => {
+    const text = (fullText || '').trim();
+    if (!text && !cardContext) return { category: 'General', keyHook: '' };
+
+    const lower = text.toLowerCase();
+    const isLaunchOrLink = Boolean(cardContext) || /https?:\/\//i.test(text) || /\b(launched|launching|introducing|product\s*hunt|floor\d+\.com|shipped|built)\b/i.test(lower);
+    const isHotTake = /\b(hot\s*take|unpopular\s*opinion|vs\.?|overrated|underrated|is\s*dead|stop\s*doing|irrelevant|myth)\b/i.test(lower) ||
+                      /\b\d+(\.\d+)?\s*(?:[A-Za-z$%]+)?\s*vs\.?\s*\d+(\.\d+)?/i.test(text);
+    const isQuestion = text.includes('?') || /^(who|what|why|how|when|where|is|are|does|can|anybody|anyone|should|would|could)\b/i.test(text);
+    const isTechnical = /\b(postgres|redis|sqlite|api|docker|k8s|css|typescript|javascript|python|rust|sql|database|latency|cpu|concurrency|memory|benchmark)\b/i.test(lower);
+    const isStory = /\b(years\s*ago|months\s*ago|started\s*in|my\s*first|when\s*i|we\s*almost|journey|bootstrapped)\b/i.test(lower);
+
+    let category = 'General';
+    if (isLaunchOrLink && (cardContext || /https?:\/\/|floor\d+\.com/i.test(text))) {
+      category = 'Launch / Link';
+    } else if (isHotTake) {
+      category = 'Hot take';
+    } else if (isQuestion) {
+      category = 'Question';
+    } else if (isTechnical) {
+      category = 'Technical';
+    } else if (isStory) {
+      category = 'Story';
+    }
+
+    let keyHook = '';
+    const vsMatches = text.match(/[A-Za-z0-9_$.%-]+(?:\s+[A-Za-z0-9_$.%-]+)?\s+vs\.?\s+[A-Za-z0-9_$.%-]+(?:\s+[A-Za-z0-9_$.%-]+)?/gi);
+    const numMatches = text.match(/\b\d+(?:\.\d+)?\s*(?:LPA|k\s*MRR|k\s*ARR|k|m|%|x|cgpa|gpa|\$)\b/gi);
+
+    if (vsMatches && vsMatches.length > 0) {
+      keyHook = vsMatches.slice(0, 2).join(' · ');
+      if (numMatches && numMatches.length > 0) {
+        const extraNums = numMatches.filter(n => !keyHook.toLowerCase().includes(n.toLowerCase())).slice(0, 2);
+        if (extraNums.length > 0) {
+          keyHook += ` · ${extraNums.join(' · ')}`;
+        }
+      }
+    } else if (cardContext) {
+      keyHook = cardContext.slice(0, 65);
+    } else if (numMatches && numMatches.length >= 2) {
+      keyHook = numMatches.slice(0, 3).join(' · ');
+    } else if (isQuestion) {
+      const questionMatch = text.match(/([^.!?\n]{8,}\?)/);
+      keyHook = questionMatch ? questionMatch[1].trim() : text.slice(0, 65);
+    } else {
+      const firstSentence = text.split(/[.\n]/)[0].trim();
+      keyHook = firstSentence.length <= 70 ? firstSentence : firstSentence.slice(0, 65) + '…';
+    }
+
+    return { category, keyHook };
   };
 
   // -------------------------------------------------------------
@@ -520,7 +647,7 @@
   let lastPostKey = '';
   const publishPostContext = () => {
     const post = getPost();
-    const key = post ? `${post.url}\n${post.text}` : '';
+    const key = post ? `${post.id || post.url}\n${post.text}` : '';
     if (key === lastPostKey) return;
     lastPostKey = key;
     try {
