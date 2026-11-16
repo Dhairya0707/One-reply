@@ -6,13 +6,18 @@ The repository currently contains a standalone Chrome Manifest V3 extension in `
 
 ## Implemented in source
 
-- Chrome Side Panel opens from the extension toolbar action.
-- X content script tries to read visible post text, link, and image URLs.
-- Side Panel can request current post context and can inject the content script again after a connection error.
-- User can enter an optional thought, choose an approach and length, request a Gemini draft, edit it, and copy it.
-- Voice context UI has separate Adopt posts and Adopt replies actions, a profile preview/editor, build/rebuild, clear samples, and custom instructions.
-- Build step reads `GEMINI_API_KEY` from `extension/.env` and bundles the Google GenAI SDK.
-- Gemini model string is `gemini-3.5-flash-lite` for profile analysis and drafting.
+- Chrome Side Panel opens from the extension toolbar action with clean view separation: Daily Drafting vs dedicated Voice Studio.
+- Top header includes brand mark and interactive Voice Status Pill (`Voice: Ready` or `Set up voice →`).
+- If no voice profile exists, a compact callout card prompts setup without cluttering daily drafting.
+- X content script reads visible post text, status permalink, and images.
+- Voice Studio features 3 distinct cards: Track A (Original Posts, max 40), Track B (Replies, max 50 • Primary Signal), and Synthesized Profile & Custom Rules.
+- Strict Tab Guards verify active X tab before allowing scanning (Posts tab for Track A; Replies tab for Track B), with one-click shortcut navigation buttons (`Open Posts Tab ↗` / `Open Replies Tab ↗`).
+- Smart low-signal filter discards 1-word/noise reactions (< 3 words unless asking a clear question), and lightweight media awareness tags replies reacting to visual media.
+- In-page floating scan pill at bottom-right of X page displays live scan progress with a Stop button, highlights captured tweets in real time with `✓ Captured #N` badges, and restores scroll position when done.
+- Scrollable sample previews in Track A and Track B allow reviewing snippets and deleting individual samples before synthesizing.
+- Non-binding Markdown voice profile synthesis using `gemini-3.5-flash-lite` (weighted replies as primary conversational signal and posts as secondary framing signal).
+- Voice samples stored strictly in separate `adoptedPosts` and `adoptedReplies` arrays deduplicated by status ID.
+- Build step reads `GEMINI_API_KEY` from `extension/.env` and bundles the Google GenAI SDK with fallback model support (`gemini-3.5-flash-lite`, `gemini-2.5-flash`, `gemini-2.0-flash`).
 
 ## Implemented but not yet reliable / verified
 

@@ -7,9 +7,10 @@
 - No automated posting; draft, edit, copy, and let the user decide.
 - A user thought is optional.
 - Voice adoption is a one-time profile-building step, with explicit source samples and reusable compact analysis.
-- Limits: 20 original posts and 30 replies.
-- Keep posts and replies distinct.
-- Use Gemini through `@google/genai`; current model string in code is `gemini-3.5-flash-lite`.
+- Limits: 40 original posts and 50 replies (replies lead as primary signal, posts supplement).
+- Keep posts and replies distinct with smart low-signal filtering (<3 words skipped unless asking a question; parent media awareness stored).
+- Use Gemini through `@google/genai`; primary model string in code is `gemini-3.5-flash-lite` (with fallback).
+- Voice profile synthesis generates a concise (~180-220 words) non-binding Markdown style guide focusing on underlying instincts rather than rigid templates or hardcoded phrases.
 
 ## Open product/engineering questions for discussion
 

@@ -6,8 +6,8 @@ Collect writing samples once, analyze them once, and reuse a small, editable pro
 
 ## Sources and limits
 
-- **Posts:** up to 20 original posts authored by the profile owner, collected only from the profile's Posts tab.
-- **Replies:** up to 30 replies authored by the profile owner, collected only from the profile's Replies tab.
+- **Posts:** up to 40 original posts authored by the profile owner, collected only from the profile's Posts tab.
+- **Replies:** up to 50 replies authored by the profile owner, collected only from the profile's Replies tab (filtered to exclude < 3 word low-signal reactions unless asking a question; tagged with media awareness when reacting to visual parent tweets).
 - Keep the two categories separate in storage and in the analysis request. Replies are the primary source for reply habits; posts support wider voice evidence.
 - Deduplicate by stable post ID/URL, not text alone, once extraction supports it.
 - Do not scan likes, reposts, other accounts, or the general timeline.
@@ -37,7 +37,7 @@ Suggested concise fields: overall voice, sentence length/rhythm, vocabulary, ton
 
 - On Posts tab, Adopt replies is refused with a clear instruction; no data is saved.
 - On Replies tab, Adopt posts is refused; no data is saved.
-- Posts never exceed 20 and replies never exceed 30.
+- Posts never exceed 40 and replies never exceed 50.
 - In a mixed profile feed, only owner-authored items matching the selected category are saved.
 - Scrolling is bounded and cancellable, progress is visible, and original scroll is restored on completion/cancel/error.
 - Saved counts remain separate in UI, storage, analysis request, and clear action.
