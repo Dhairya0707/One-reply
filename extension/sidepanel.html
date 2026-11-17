@@ -1,315 +1,619 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OneReply — X Reply Drafts</title>
-  <link rel="stylesheet" href="sidepanel.css">
-</head>
-<body>
-  <div class="app-container">
-
-    <!-- ==================== VIEW 1: DRAFTING ==================== -->
-    <section id="view-drafting" class="view">
-      <header class="app-header">
-        <div class="brand">
-          <div class="mark">1</div>
-          <div class="brand-text">
-            <strong>OneReply</strong>
-            <small>YOUR THOUGHTS, BETTER SAID</small>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OneReply — X Reply Drafts</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <div class="app-container">
+      <!-- ==================== VIEW 1: DRAFTING ==================== -->
+      <section id="view-drafting" class="view">
+        <header class="app-header">
+          <div class="brand">
+            <div class="mark">1</div>
+            <div class="brand-text">
+              <strong>OneReply</strong>
+              <small>YOUR THOUGHTS, BETTER SAID</small>
+            </div>
           </div>
-        </div>
-        <button id="btnVoiceStatus" class="voice-pill setup" type="button" title="Open Voice Studio">
-          <span class="pill-indicator"></span>
-          <span id="txtVoiceStatus">Set up voice →</span>
-        </button>
-      </header>
+          <button
+            id="btnVoiceStatus"
+            class="voice-pill setup"
+            type="button"
+            title="Open Voice Studio"
+          >
+            <span class="pill-indicator"></span>
+            <span id="txtVoiceStatus">Set up voice →</span>
+          </button>
+        </header>
 
-      <!-- Compact Callout if voice profile is not yet configured -->
-      <div id="voiceCallout" class="callout-card hidden">
-        <div class="callout-body">
-          <div class="callout-title">Voice Profile Not Set Up</div>
-          <p class="callout-desc">Train OneReply on your authentic X posts and replies for personalized drafts.</p>
-        </div>
-        <button id="btnSetupVoiceCallout" class="btn-action secondary full-width" type="button">
-          Set up your voice →
-        </button>
-      </div>
-
-      <!-- Current Post Section -->
-      <section class="card post-card" id="postCard">
-        <div class="card-header-row">
-          <div class="eyebrow-with-author">
-            <span class="eyebrow">CURRENT POST</span>
-            <span id="postAuthorBadge" class="author-badge hidden"></span>
+        <!-- Compact Callout if voice profile is not yet configured -->
+        <div id="voiceCallout" class="callout-card hidden">
+          <div class="callout-body">
+            <div class="callout-title">Voice Profile Not Set Up</div>
+            <p class="callout-desc">
+              Train OneReply on your authentic X posts and replies for
+              personalized drafts.
+            </p>
           </div>
-          <div class="post-header-actions">
-            <button id="btnEditPost" class="ghost-icon-btn" type="button" title="Edit post text">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-              <span id="btnEditPostText">Edit</span>
+          <button
+            id="btnSetupVoiceCallout"
+            class="btn-action secondary full-width"
+            type="button"
+          >
+            Set up your voice →
+          </button>
+        </div>
+
+        <!-- Current Post Section -->
+        <section class="card post-card" id="postCard">
+          <div class="card-header-row">
+            <div class="author-block">
+              <div id="postAuthorAvatar" class="avatar-circle">C</div>
+              <div class="author-info">
+                <span id="postAuthorName" class="author-name">Author</span>
+                <span id="postAuthorHandle" class="author-handle">@author</span>
+              </div>
+            </div>
+            <div class="post-header-actions">
+              <button
+                id="btnEditPost"
+                class="ghost-icon-btn"
+                type="button"
+                title="Edit post text"
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
+                  ></path>
+                  <path
+                    d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
+                  ></path>
+                </svg>
+                <span id="btnEditPostText">Edit</span>
+              </button>
+              <button id="refresh" class="ghost-icon-btn" type="button" title="Refresh post from active tab">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+                </svg>
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Post Display Mode -->
+          <div id="postDisplayWrap">
+            <div id="postText" class="post-preview clamped">
+              Looking for an active post on X…
+            </div>
+            <button
+              id="btnTogglePostExpand"
+              class="toggle-expand-btn hidden"
+              type="button"
+            >
+              Show more
             </button>
-            <button id="refresh" class="pill-btn" type="button">Refresh</button>
           </div>
-        </div>
 
-        <!-- Post Display Mode -->
-        <div id="postDisplayWrap">
-          <div id="postText" class="post-preview clamped">Looking for an active post on X…</div>
-          <button id="btnTogglePostExpand" class="toggle-expand-btn hidden" type="button">Show more</button>
-        </div>
-
-        <!-- Post Manual Edit Mode (Hidden by default) -->
-        <div id="postEditWrap" class="post-edit-wrap hidden">
-          <textarea id="postEditText" class="styled-textarea post-edit-textarea" rows="4" placeholder="Paste or edit the post text here…"></textarea>
-          <div class="post-edit-actions">
-            <button id="btnDoneEditPost" class="btn-action primary small" type="button">Done</button>
-            <button id="btnCancelEditPost" class="ghost-btn small" type="button">Cancel</button>
-          </div>
-        </div>
-
-        <div id="postCardMeta" class="post-card-meta hidden"></div>
-        <a id="postLink" class="post-link" target="_blank" rel="noreferrer"></a>
-
-        <!-- Deterministic Post Breakdown Strip (Zero extra API calls) -->
-        <div id="postBreakdownStrip" class="post-breakdown-strip hidden">
-          <span id="postCategoryBadge" class="category-badge">General</span>
-          <span class="breakdown-divider">·</span>
-          <span class="breakdown-hook-label">Key hook:</span>
-          <span id="postKeyHook" class="breakdown-hook-text"></span>
-        </div>
-      </section>
-
-      <!-- Compose Section -->
-      <section class="compose-section">
-        <div class="label-row">
-          <label for="take" class="field-label">Add a thought <span class="optional">optional</span></label>
-        </div>
-        <textarea id="take" class="styled-textarea" rows="3" placeholder="Add your angle, or leave blank for a context-aware draft…"></textarea>
-
-        <!-- 1-Tap Tone, Length, and Expandable Angle Controls -->
-        <div class="controls-block">
-          <!-- Tone Pills Row -->
-          <div class="control-row">
-            <div class="control-header">
-              <span class="control-title">Tone</span>
-            </div>
-            <div id="tonePillsGroup" class="pill-group tone-pill-group" role="radiogroup" aria-label="Tone selection">
-              <button class="choice-pill active" data-tone="My Voice" type="button">My Voice</button>
-              <button class="choice-pill" data-tone="Normal" type="button">Normal</button>
-              <button class="choice-pill" data-tone="Sharp" type="button">Sharp</button>
-              <button class="choice-pill" data-tone="Witty" type="button">Witty</button>
-              <button class="choice-pill" data-tone="Supportive" type="button">Supportive</button>
+          <!-- Post Manual Edit Mode (Hidden by default) -->
+          <div id="postEditWrap" class="post-edit-wrap" style="display: none;">
+            <textarea
+              id="postEditText"
+              class="styled-textarea post-edit-textarea"
+              rows="4"
+              placeholder="Paste or edit the post text here…"
+            ></textarea>
+            <div class="post-edit-actions">
+              <button
+                id="btnDoneEditPost"
+                class="btn-action primary small"
+                type="button"
+              >
+                Done
+              </button>
+              <button
+                id="btnCancelEditPost"
+                class="ghost-btn small"
+                type="button"
+              >
+                Cancel
+              </button>
             </div>
           </div>
 
-          <!-- Length Segmented Control -->
-          <div class="control-row">
-            <div class="control-header">
-              <span class="control-title">Length</span>
+          <!-- Tags & Takeaway Strip -->
+          <div class="post-meta-strip">
+            <div class="post-tags-row">
+              <span id="postCategoryBadge" class="post-badge">curious</span>
+              <span id="postFitBadge" class="post-badge fit">High fit</span>
             </div>
-            <div id="lengthSegmented" class="segmented-control" role="radiogroup" aria-label="Length selection">
-              <button class="segment-btn" data-length="Short" type="button">Short</button>
-              <button class="segment-btn active" data-length="Normal" type="button">Normal</button>
-              <button class="segment-btn" data-length="Full" type="button">Full</button>
+            <div id="postTakeawayStrip" class="takeaway-strip">
+              <span class="takeaway-label">Worth picking up:</span>
+              <strong id="postTakeawayText" class="takeaway-text">Loading post context…</strong>
             </div>
           </div>
 
-          <!-- Angle Collapsible Accordion -->
-          <div class="angle-accordion">
-            <button id="btnToggleAngle" class="angle-toggle-btn" type="button" aria-expanded="false">
-              <span class="angle-label-prefix">Angle:</span>
-              <span id="selectedAngleLabel" class="angle-label-current">Auto</span>
-              <span id="angleChevron" class="angle-chevron">▾</span>
-            </button>
-            <div id="anglePillsContainer" class="angle-pills-row hidden" role="radiogroup" aria-label="Angle selection">
-              <button class="angle-pill active" data-angle="Auto" type="button">Auto</button>
-              <button class="angle-pill" data-angle="Add insight" type="button">Add insight</button>
-              <button class="angle-pill" data-angle="Question" type="button">Question</button>
-              <button class="angle-pill" data-angle="Pushback" type="button">Pushback</button>
-              <button class="angle-pill" data-angle="Relatable" type="button">Relatable</button>
-              <button class="angle-pill" data-angle="Direct" type="button">Direct</button>
+          <div id="postCardMeta" class="post-card-meta hidden"></div>
+          <a
+            id="postLink"
+            class="post-link"
+            target="_blank"
+            rel="noreferrer"
+          ></a>
+        </section>
+
+        <!-- Inline Your Point Strip -->
+        <div id="pointStrip" class="point-strip-card">
+          <div class="point-row">
+            <span class="point-label">Your point</span>
+            <div id="pointDisplayWrap" class="point-display-wrap">
+              <span id="pointDisplay" class="point-display-text">None</span>
+              <button id="btnTogglePointInput" class="point-edit-link" type="button">Edit</button>
             </div>
+          </div>
+          <div id="pointInputWrap" class="point-input-wrap hidden">
+            <input
+              id="take"
+              class="point-input"
+              type="text"
+              placeholder="Add your angle or leave blank for auto-fit…"
+            />
+            <button id="btnSavePoint" class="point-save-btn" type="button">Done</button>
           </div>
         </div>
 
-        <button id="generate" class="btn-action primary-cta" type="button">
-          <span>Shape my reply</span>
-          <span class="cta-arrow">↗</span>
-        </button>
+        <!-- Hero Reply Section -->
+        <section id="resultSection" class="card hero-reply-card">
+          <div class="hero-header-row">
+            <div class="replying-to-block">
+              <div class="avatar-circle you-avatar">Y</div>
+              <div class="replying-text-block">
+                <span class="replying-label">You replying to</span>
+                <span id="replyingTargetHandle" class="replying-handle">@author</span>
+              </div>
+            </div>
+            <div id="generationLatency" class="latency-badge">Ready</div>
+          </div>
+
+          <textarea
+            id="result"
+            class="styled-textarea hero-result-textarea"
+            rows="3"
+            placeholder="Drafting in your natural voice…"
+            aria-label="Generated reply"
+          ></textarea>
+
+          <!-- Status & Metadata Badges -->
+          <div class="draft-meta-row">
+            <span id="charCount" class="pill-badge char-badge" aria-live="polite">0 / 280</span>
+            <span id="freshnessBadge" class="pill-badge fresh-badge">Fresh 100%</span>
+            <span id="intentBadge" class="pill-badge intent-badge">Question</span>
+          </div>
+
+          <!-- 1-Tap Refine Chips -->
+          <div class="refine-pills-row" aria-label="Refine draft">
+            <button class="refine-pill" data-action="shorter" type="button" title="Shorten draft">Shorter</button>
+            <button class="refine-pill" data-action="punchier" type="button" title="Make it punchier">Punchier</button>
+            <button class="refine-pill" data-action="softer_pitch" type="button" title="Soften self-pitch">Softer pitch</button>
+            <button class="refine-pill" data-action="more_human" type="button" title="Sound more human">More human</button>
+            <button class="refine-pill" data-action="bolder" type="button" title="Make it bolder">Bolder</button>
+            <button class="refine-pill" data-action="witty" type="button" title="Add light witty humor">Witty</button>
+            <button class="refine-pill" data-action="question" type="button" title="Ask an engaging question">+ Question</button>
+          </div>
+        </section>
 
         <div id="status" class="status-msg" role="status"></div>
+
+        <!-- Pinned Bottom Control & Action Deck -->
+        <div id="dockedDeck" class="docked-action-deck">
+          <!-- Expandable Adjust Drawer -->
+          <div id="adjustDrawer" class="adjust-drawer collapsed">
+            <div class="drawer-header">
+              <div class="drawer-header-left">
+                <span class="drawer-title">Reply Dials</span>
+                <span id="activeTacticBadge" class="drawer-tactic-pill">tactic: Auto ▾</span>
+              </div>
+              <button id="btnCloseAdjust" class="ghost-icon-btn" type="button" title="Close dials">✕</button>
+            </div>
+
+            <!-- Style segmented control -->
+            <div class="dial-section">
+              <span class="dial-label">Style</span>
+              <div class="segmented-control" id="styleSegments">
+                <button class="segment-btn active" data-style="Plain" type="button">Plain</button>
+                <button class="segment-btn" data-style="Sharp" type="button">Sharp</button>
+                <button class="segment-btn" data-style="Expert" type="button">Expert</button>
+              </div>
+            </div>
+
+            <!-- Tactic pills grid -->
+            <div class="dial-section tactics-section">
+              <div class="dial-header-row">
+                <span class="dial-label">Tactic</span>
+                <span id="autoTacticNote" class="tactic-subnote">Auto matches post context</span>
+              </div>
+              <div class="tactic-pills-grid" id="tacticPills">
+                <button class="tactic-pill active" data-tactic="auto" type="button">Auto</button>
+                <button class="tactic-pill" data-tactic="value_first" type="button">Value first</button>
+                <button class="tactic-pill" data-tactic="curiosity" type="button">Curiosity</button>
+                <button class="tactic-pill" data-tactic="social_proof" type="button">Social proof</button>
+                <button class="tactic-pill" data-tactic="problem_fix" type="button">Problem → fix</button>
+                <button class="tactic-pill" data-tactic="question" type="button">Question</button>
+                <button class="tactic-pill" data-tactic="mini_story" type="button">Mini story</button>
+                <button class="tactic-pill" data-tactic="contrarian" type="button">Contrarian</button>
+                <button class="tactic-pill" data-tactic="direct" type="button">Direct</button>
+              </div>
+            </div>
+
+            <!-- Dials / Knobs Interactive Grid Row -->
+            <div class="dial-section knobs-section">
+              <div class="dials-rotary-row" id="rotaryDialsRow">
+                <!-- Dial 1: Pitch -->
+                <button id="btnDialPitch" class="rotary-card" type="button" title="Toggle self-pitch">
+                  <div class="rotary-dial-visual" id="dialPitchVisual">
+                    <span class="rotary-indicator off"></span>
+                  </div>
+                  <span class="rotary-label">pitch</span>
+                  <span class="rotary-val" id="dialPitchVal">off</span>
+                </button>
+
+                <!-- Dial 2: Spin -->
+                <button id="btnDialSpin" class="rotary-card" type="button" title="Toggle perspective spin">
+                  <div class="rotary-dial-visual" id="dialSpinVisual">
+                    <span class="rotary-indicator steady"></span>
+                  </div>
+                  <span class="rotary-label">spin</span>
+                  <span class="rotary-val" id="dialSpinVal">steady</span>
+                </button>
+
+                <!-- Dial 3: Algo Mode (Off by default) -->
+                <button id="btnToggleAlgo" class="rotary-card toggle-card" type="button" title="Algorithm-focused ranking mode (Off by default)">
+                  <div class="switch-visual" id="algoSwitchVisual">
+                    <span class="switch-led off"></span>
+                    <span class="switch-handle down"></span>
+                  </div>
+                  <span class="rotary-label">algo</span>
+                  <span class="rotary-val" id="dialAlgoVal">off</span>
+                </button>
+
+                <!-- Dial 4: Emoji -->
+                <button id="btnToggleEmoji" class="rotary-card toggle-card active" type="button" title="Toggle emojis">
+                  <div class="switch-visual" id="emojiSwitchVisual">
+                    <span class="switch-led on"></span>
+                    <span class="switch-handle up"></span>
+                  </div>
+                  <span class="rotary-label">emoji</span>
+                  <span class="rotary-val" id="dialEmojiVal">on</span>
+                </button>
+
+                <!-- Dial 4: My Voice -->
+                <button id="btnToggleMyVoice" class="rotary-card toggle-card active" type="button" title="Toggle personal voice profile">
+                  <div class="switch-visual" id="voiceSwitchVisual">
+                    <span class="switch-led on"></span>
+                    <span class="switch-handle up"></span>
+                  </div>
+                  <span class="rotary-label">voice</span>
+                  <span class="rotary-val" id="dialVoiceVal">on</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tone pills grid -->
+            <div class="dial-section">
+              <span class="dial-label">Tone</span>
+              <div class="pills-grid" id="tonePills">
+                <button class="tone-pill active" data-tone="Friendly" type="button">Friendly</button>
+                <button class="tone-pill" data-tone="Casual" type="button">Casual</button>
+                <button class="tone-pill" data-tone="Witty" type="button">Witty</button>
+                <button class="tone-pill" data-tone="Bold" type="button">Bold</button>
+                <button class="tone-pill" data-tone="Empathetic" type="button">Empathetic</button>
+                <button class="tone-pill" data-tone="Pro" type="button">Pro</button>
+              </div>
+            </div>
+
+            <!-- Length segmented control -->
+            <div class="dial-section">
+              <span class="dial-label">Length</span>
+              <div class="segmented-control" id="lengthSegments">
+                <button class="segment-btn active" data-length="Short" type="button">Short</button>
+                <button class="segment-btn" data-length="Medium" type="button">Medium</button>
+                <button class="segment-btn" data-length="Full" type="button">Full</button>
+              </div>
+            </div>
+
+            <button id="btnDrawerGenerate" class="btn-action primary full-width" type="button">
+              Generate reply ↵
+            </button>
+          </div>
+
+          <!-- Summary Strip with Adjust Toggle -->
+          <div class="dials-summary-bar">
+            <span id="dialsSummaryText" class="dials-summary-text">dials Plain · Friendly · Short · Emoji on</span>
+            <button id="btnToggleAdjust" class="adjust-toggle-btn" type="button">Adjust ▾</button>
+          </div>
+
+          <!-- Pinned Action Buttons Row -->
+          <div class="docked-action-row">
+            <button
+              id="btnInsertReply"
+              class="btn-action primary flex-primary"
+              type="button"
+              title="Insert reply directly into active X composer"
+            >
+              <span>Insert into reply</span>
+              <span class="cta-arrow">↳</span>
+            </button>
+            <button id="copy" class="action-icon-btn" type="button" title="Copy to clipboard">📋</button>
+            <button id="btnRegenerate" class="action-icon-btn text-icon-btn" type="button" title="Regenerate reply">↻ Regen</button>
+          </div>
+
+          <div id="insertStatus" class="insert-feedback"></div>
+        </div>
+
+        <footer class="app-footer">
+          Nothing posts automatically. Review, edit, then copy.
+        </footer>
       </section>
 
-      <!-- Output / Draft Result Section -->
-      <section id="resultSection" class="card result-card hidden">
-        <div class="card-header-row">
-          <span class="eyebrow">YOUR DRAFT</span>
-          <div class="draft-header-actions">
-            <span id="charCount" class="char-count" aria-live="polite">0 / 280</span>
-            <button id="copy" class="pill-btn" type="button">Copy</button>
+      <!-- ==================== VIEW 2: VOICE STUDIO ==================== -->
+      <section id="view-voice" class="view hidden">
+        <header class="studio-header">
+          <button id="btnBackToReply" class="back-btn" type="button">
+            ← Back to Reply
+          </button>
+          <div class="studio-title-block">
+            <h2>Voice Studio</h2>
+            <p class="studio-sub">
+              Adopt your authentic tone from your actual X posts & replies.
+            </p>
+          </div>
+        </header>
+
+        <!-- Card 1: Track A — Original Posts -->
+        <div class="card track-card">
+          <div class="track-header">
+            <div class="track-title-block">
+              <h3>Track A · Original Posts</h3>
+              <span id="postsCountBadge" class="header-count">0 / 40</span>
+            </div>
+            <p class="track-desc">
+              Learns your core vocabulary, sentence rhythm, and framing.
+            </p>
+          </div>
+
+          <!-- Slim 32px Status Bar with Status Dot & Inline Navigation Link -->
+          <div class="slim-guard-bar">
+            <div class="guard-info">
+              <span id="trackADot" class="guard-dot amber"></span>
+              <span id="trackAText" class="guard-text"
+                >Open X Profile Posts tab to scan</span
+              >
+            </div>
+            <button
+              id="btnNavPosts"
+              class="guard-link-btn"
+              type="button"
+              title="Jump directly to your X Posts tab"
+            >
+              Open Posts ↗
+            </button>
+          </div>
+
+          <!-- Clean 2-Control Action Row: Full-width Primary Button + Subtle Ghost Clear Button -->
+          <div class="track-actions-row">
+            <button
+              id="btnScanPosts"
+              class="btn-action primary flex-grow"
+              type="button"
+              disabled
+            >
+              Scan Posts
+            </button>
+            <button
+              id="btnClearPosts"
+              class="ghost-btn"
+              type="button"
+              title="Clear all adopted posts"
+            >
+              Clear
+            </button>
+          </div>
+          <div id="postsScanStatus" class="scan-status-hint"></div>
+
+          <!-- Compact Scrollable Sample Preview for Track A -->
+          <div
+            id="postsPreviewContainer"
+            class="sample-preview-container hidden"
+          >
+            <div class="preview-header-row">
+              <span class="preview-title"
+                >Captured Posts (<span id="postsPreviewCount">0</span>)</span
+              >
+              <button
+                id="btnTogglePostsPreview"
+                class="toggle-preview-btn"
+                type="button"
+              >
+                Hide samples
+              </button>
+            </div>
+            <div id="postsPreviewList" class="sample-preview-list"></div>
           </div>
         </div>
-        <textarea id="result" class="styled-textarea result-textarea" rows="4" aria-label="Generated reply"></textarea>
 
-        <!-- 1-Tap Refine Pills Row -->
-        <div class="refine-pills-row" aria-label="Refine draft">
-          <span class="refine-label">Refine:</span>
-          <button class="refine-pill" data-action="shorter" type="button" title="Shorten draft">Shorter</button>
-          <button class="refine-pill" data-action="punchier" type="button" title="Make it punchier">Punchier</button>
-          <button class="refine-pill" data-action="question" type="button" title="Turn into a sharp question">Sharp question</button>
-          <button class="refine-pill" data-action="pushback" type="button" title="Add respectful pushback">Pushback</button>
-          <button class="refine-pill" data-action="new_angle" type="button" title="Try a different angle">New angle</button>
+        <!-- Card 2: Track B — Replies (Primary Voice Signal) -->
+        <div class="card track-card">
+          <div class="track-header">
+            <div class="track-title-block">
+              <div class="track-title-with-pill">
+                <h3>Track B · Replies</h3>
+                <span class="inline-pill">Primary Signal</span>
+              </div>
+              <span id="repliesCountBadge" class="header-count">0 / 50</span>
+            </div>
+            <p class="track-desc">
+              Learns how you open replies, converse, and keep things punchy.
+            </p>
+          </div>
+
+          <!-- Slim 32px Status Bar with Status Dot & Inline Navigation Link -->
+          <div class="slim-guard-bar">
+            <div class="guard-info">
+              <span id="trackBDot" class="guard-dot amber"></span>
+              <span id="trackBText" class="guard-text"
+                >Switch to X Profile Replies tab to scan</span
+              >
+            </div>
+            <button
+              id="btnNavReplies"
+              class="guard-link-btn"
+              type="button"
+              title="Jump directly to your X Replies tab"
+            >
+              Open Replies ↗
+            </button>
+          </div>
+
+          <!-- Clean 2-Control Action Row: Full-width Primary Button + Subtle Ghost Clear Button -->
+          <div class="track-actions-row">
+            <button
+              id="btnScanReplies"
+              class="btn-action primary flex-grow"
+              type="button"
+              disabled
+            >
+              Scan Replies
+            </button>
+            <button
+              id="btnClearReplies"
+              class="ghost-btn"
+              type="button"
+              title="Clear all adopted replies"
+            >
+              Clear
+            </button>
+          </div>
+          <div id="repliesScanStatus" class="scan-status-hint"></div>
+
+          <!-- Compact Scrollable Sample Preview for Track B -->
+          <div
+            id="repliesPreviewContainer"
+            class="sample-preview-container hidden"
+          >
+            <div class="preview-header-row">
+              <span class="preview-title"
+                >Captured Replies (<span id="repliesPreviewCount">0</span
+                >)</span
+              >
+              <button
+                id="btnToggleRepliesPreview"
+                class="toggle-preview-btn"
+                type="button"
+              >
+                Hide samples
+              </button>
+            </div>
+            <div id="repliesPreviewList" class="sample-preview-list"></div>
+          </div>
+        </div>
+
+        <!-- Card 3: Synthesized Voice Profile & Custom Rules -->
+        <div class="card track-card">
+          <div class="track-header">
+            <div class="track-title-block">
+              <h3>Synthesized Profile & Rules</h3>
+            </div>
+            <p class="track-desc">
+              Condense your adopted samples into a rich, non-binding style guide
+              and custom constraints.
+            </p>
+          </div>
+
+          <div class="build-action-block">
+            <button
+              id="btnBuildProfile"
+              class="btn-action primary full-width"
+              type="button"
+              disabled
+            >
+              Build / Rebuild Voice Profile
+            </button>
+            <div id="buildProfileStatus" class="scan-status-hint"></div>
+          </div>
+
+          <!-- Polished Voice Profile Display Card with Clean Edit Toggle -->
+          <div class="field-block">
+            <div class="label-row">
+              <div class="label-with-meta">
+                <label class="field-label">Voice Profile</label>
+                <span id="profileMeta" class="meta-tag">not built yet</span>
+              </div>
+              <button
+                id="btnEditProfile"
+                class="edit-toggle-btn hidden"
+                type="button"
+              >
+                Edit
+              </button>
+            </div>
+            <div id="profileViewCard" class="profile-display-card empty">
+              Click 'Build / Rebuild Voice Profile' once you have adopted posts
+              or replies...
+            </div>
+            <textarea
+              id="txtVoiceProfile"
+              class="styled-textarea profile-textarea hidden"
+              rows="10"
+              placeholder="Your generated voice profile will appear here..."
+            ></textarea>
+          </div>
+
+          <div class="field-block rules-block">
+            <div class="label-row">
+              <label for="txtCustomRules" class="field-label"
+                >Custom Instructions</label
+              >
+            </div>
+            <textarea
+              id="txtCustomRules"
+              class="styled-textarea"
+              rows="3"
+              placeholder="e.g. Keep replies under 2 sentences; avoid marketing speak; never use buzzwords or hashtags..."
+            ></textarea>
+            <div class="rules-action-row">
+              <button
+                id="btnSaveRules"
+                class="btn-action secondary"
+                type="button"
+              >
+                Save Rules
+              </button>
+              <span id="saveRulesFeedback" class="save-feedback"></span>
+            </div>
+          </div>
         </div>
       </section>
-
-      <footer class="app-footer">
-        Nothing posts automatically. Review, edit, then copy.
-      </footer>
-    </section>
-
-    <!-- ==================== VIEW 2: VOICE STUDIO ==================== -->
-    <section id="view-voice" class="view hidden">
-      <header class="studio-header">
-        <button id="btnBackToReply" class="back-btn" type="button">
-          ← Back to Reply
-        </button>
-        <div class="studio-title-block">
-          <h2>Voice Studio</h2>
-          <p class="studio-sub">Adopt your authentic tone from your actual X posts & replies.</p>
-        </div>
-      </header>
-
-      <!-- Card 1: Track A — Original Posts -->
-      <div class="card track-card">
-        <div class="track-header">
-          <div class="track-title-block">
-            <h3>Track A · Original Posts</h3>
-            <span id="postsCountBadge" class="header-count">0 / 40</span>
-          </div>
-          <p class="track-desc">Learns your core vocabulary, sentence rhythm, and framing.</p>
-        </div>
-
-        <!-- Slim 32px Status Bar with Status Dot & Inline Navigation Link -->
-        <div class="slim-guard-bar">
-          <div class="guard-info">
-            <span id="trackADot" class="guard-dot amber"></span>
-            <span id="trackAText" class="guard-text">Open X Profile Posts tab to scan</span>
-          </div>
-          <button id="btnNavPosts" class="guard-link-btn" type="button" title="Jump directly to your X Posts tab">
-            Open Posts ↗
-          </button>
-        </div>
-
-        <!-- Clean 2-Control Action Row: Full-width Primary Button + Subtle Ghost Clear Button -->
-        <div class="track-actions-row">
-          <button id="btnScanPosts" class="btn-action primary flex-grow" type="button" disabled>
-            Scan Posts
-          </button>
-          <button id="btnClearPosts" class="ghost-btn" type="button" title="Clear all adopted posts">
-            Clear
-          </button>
-        </div>
-        <div id="postsScanStatus" class="scan-status-hint"></div>
-
-        <!-- Compact Scrollable Sample Preview for Track A -->
-        <div id="postsPreviewContainer" class="sample-preview-container hidden">
-          <div class="preview-header-row">
-            <span class="preview-title">Captured Posts (<span id="postsPreviewCount">0</span>)</span>
-            <button id="btnTogglePostsPreview" class="toggle-preview-btn" type="button">Hide samples</button>
-          </div>
-          <div id="postsPreviewList" class="sample-preview-list"></div>
-        </div>
-      </div>
-
-      <!-- Card 2: Track B — Replies (Primary Voice Signal) -->
-      <div class="card track-card">
-        <div class="track-header">
-          <div class="track-title-block">
-            <div class="track-title-with-pill">
-              <h3>Track B · Replies</h3>
-              <span class="inline-pill">Primary Signal</span>
-            </div>
-            <span id="repliesCountBadge" class="header-count">0 / 50</span>
-          </div>
-          <p class="track-desc">Learns how you open replies, converse, and keep things punchy.</p>
-        </div>
-
-        <!-- Slim 32px Status Bar with Status Dot & Inline Navigation Link -->
-        <div class="slim-guard-bar">
-          <div class="guard-info">
-            <span id="trackBDot" class="guard-dot amber"></span>
-            <span id="trackBText" class="guard-text">Switch to X Profile Replies tab to scan</span>
-          </div>
-          <button id="btnNavReplies" class="guard-link-btn" type="button" title="Jump directly to your X Replies tab">
-            Open Replies ↗
-          </button>
-        </div>
-
-        <!-- Clean 2-Control Action Row: Full-width Primary Button + Subtle Ghost Clear Button -->
-        <div class="track-actions-row">
-          <button id="btnScanReplies" class="btn-action primary flex-grow" type="button" disabled>
-            Scan Replies
-          </button>
-          <button id="btnClearReplies" class="ghost-btn" type="button" title="Clear all adopted replies">
-            Clear
-          </button>
-        </div>
-        <div id="repliesScanStatus" class="scan-status-hint"></div>
-
-        <!-- Compact Scrollable Sample Preview for Track B -->
-        <div id="repliesPreviewContainer" class="sample-preview-container hidden">
-          <div class="preview-header-row">
-            <span class="preview-title">Captured Replies (<span id="repliesPreviewCount">0</span>)</span>
-            <button id="btnToggleRepliesPreview" class="toggle-preview-btn" type="button">Hide samples</button>
-          </div>
-          <div id="repliesPreviewList" class="sample-preview-list"></div>
-        </div>
-      </div>
-
-      <!-- Card 3: Synthesized Voice Profile & Custom Rules -->
-      <div class="card track-card">
-        <div class="track-header">
-          <div class="track-title-block">
-            <h3>Synthesized Profile & Rules</h3>
-          </div>
-          <p class="track-desc">Condense your adopted samples into a rich, non-binding style guide and custom constraints.</p>
-        </div>
-
-        <div class="build-action-block">
-          <button id="btnBuildProfile" class="btn-action primary full-width" type="button" disabled>
-            Build / Rebuild Voice Profile
-          </button>
-          <div id="buildProfileStatus" class="scan-status-hint"></div>
-        </div>
-
-        <!-- Polished Voice Profile Display Card with Clean Edit Toggle -->
-        <div class="field-block">
-          <div class="label-row">
-            <div class="label-with-meta">
-              <label class="field-label">Voice Profile</label>
-              <span id="profileMeta" class="meta-tag">not built yet</span>
-            </div>
-            <button id="btnEditProfile" class="edit-toggle-btn hidden" type="button">Edit</button>
-          </div>
-          <div id="profileViewCard" class="profile-display-card empty">Click 'Build / Rebuild Voice Profile' once you have adopted posts or replies...</div>
-          <textarea id="txtVoiceProfile" class="styled-textarea profile-textarea hidden" rows="10" placeholder="Your generated voice profile will appear here..."></textarea>
-        </div>
-
-        <div class="field-block rules-block">
-          <div class="label-row">
-            <label for="txtCustomRules" class="field-label">Custom Instructions</label>
-          </div>
-          <textarea id="txtCustomRules" class="styled-textarea" rows="3" placeholder="e.g. Keep replies under 2 sentences; avoid marketing speak; never use buzzwords or hashtags..."></textarea>
-          <div class="rules-action-row">
-            <button id="btnSaveRules" class="btn-action secondary" type="button">Save Rules</button>
-            <span id="saveRulesFeedback" class="save-feedback"></span>
-          </div>
-        </div>
-      </div>
-
-    </section>
-
-  </div>
-  <script src="sidepanel.js"></script>
-</body>
+    </div>
+    <script src="sidepanel.js"></script>
+  </body>
 </html>

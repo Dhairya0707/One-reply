@@ -1,221 +1,171 @@
-# Production Reply Engine Implementation Report
+# Production Reply Engine & Ergonomics Report: Learning from Competitor Riff
 
-> **Engineering & Implementation Milestone**  
+> **Engineering & UX Transformation Report**  
 > *Date:* 2026-11-16  
-> *Objective:* Implement the production single-pass reply orchestration engine, rich post extraction, deterministic anti-AI linting, stale draft clearing, and 1-tap refinement pills based on `docs/reply-orchestration-architecture.md`, `docs/human-writing-engine.md`, and `docs/x-reply-strategy-engine.md`.
+> *Objective:* Transform OneReply's UX ergonomics, post intake, and reply generation quality based directly on comparative user testing against the Riff extension on `@chanduuu_cs`'s post (`"If AGI can think like a Human. What would ASI look like ?"`).
 
 ---
 
-## 1. Summary of Changes
+## 1. Executive Summary & Root Cause Analysis
 
-| Component | Key Capabilities Implemented | File(s) Changed |
+### The Problem in Previous OneReply Builds
+When tested side-by-side with Riff on `@chanduuu_cs`'s question (`"If AGI can think like a Human. What would ASI look like ?"`):
+1. **Inferior Reply Quality (Dry Cynical Monologue):**
+   - *OneReply produced:* `"Probably something we can't even simulate in our heads 💀\n\nAt that point it is not about thinking faster, it is about solving problems we do not even know exist yet."` (166 chars)
+   - *Root Cause:* Over-rigid Anti-AI negative constraints stripped away all natural warmth and spontaneous peer conversation, while voice profile samples nudged the model into cynical, academic lectures ending with death emojis (`💀`). There was zero invitation for the author to reply back.
+2. **Short Length Was Broken:**
+   - Instead of a snappy, conversational 100–120 character reply, OneReply either clipped awkwardly or ballooned to 166 characters because the prompt lacked an explicit 2-part conversational micro-structure.
+3. **Cluttered, Vertically Stretched UI Hierarchy:**
+   - OneReply divided the screen into three huge separate cards:
+     1. `CURRENT POST` (which accidentally dropped line 1 of the tweet!).
+     2. `ADD A THOUGHT (OPTIONAL)` (a massive 160px card taking up 45% of the viewport with bulky `<select>` dropdowns and a black "Shape my reply" button).
+     3. `YOUR DRAFT` (pushed way down below the viewport fold, forcing constant scrolling to see the draft and reach the insert button).
+
+### What Riff Got Right & What OneReply Adopted
+* **Spontaneous Reaction + Engaging Question:**
+  - *Riff produced:* `"That's a wild thought! 🤔 If ASI thinks like a human, would it have emotions? 😅 I'm curious what you think!"` (108 chars).
+  - *Psychology:* 
+    1. Spontaneous human opener (`"That's a wild thought! 🤔"`).
+    2. Directly engages the core premise (`"If ASI thinks like a human"`).
+    3. Ends with a compelling question that makes the author excited to reply back (`"would it have emotions? 😅 I'm curious what you think!"`).
+* **Zero-Scroll Hero Ergonomics:**
+  - **Hero Reply Card in the center:** Latency badge (`Done in 1.4s`), `You replying to @handle` author pill, clean editable textarea, circular character counter (`108 / 280`), freshness tag (`Fresh 100%`), intent tag (`Question`), and 1-tap refine chips (`Shorter`, `Punchier`, `More human`, `Bolder`, `Witty`, `+ Question`).
+  - **Absorb-the-post-first Post Card:** Author avatar circle (`C`), display name, `@handle`, multi-line tweet text, category badge (`curious`), fit badge (`High fit`), and a 1-line takeaway strip (`Worth picking up: AGI thinking like human?`).
+  - **Slim Inline `Your point` Strip:** Replaces the giant 160px card with a compact 1-line strip (`Your point: None` / click to edit).
+  - **Pinned Docked Deck at the Bottom:**
+    - Summary strip: `dials Plain · Friendly · Short · Emoji on` with an `[Adjust ▾]` toggle.
+    - Expandable Adjust Drawer: 1-tap style tabs (`Plain`, `Sharp`, `Expert`), 1-tap tone pills (`Friendly`, `Casual`, `Witty`, `Bold`, `Empathetic`, `Pro`), length segmented control (`Short` [95–130c], `Medium` [140–190c], `Full` [200–260c]), and `[Emoji on]` / `[Emoji off]` toggle.
+    - Action Row pinned at the bottom: Primary `#121316` button `Insert into reply ↳` (with direct DOM injection into X's active composer), `[ 📋 ]` Copy button, and `[ ↻ Regen ]` button.
+
+---
+
+## 2. Core Upgrades Implemented
+
+### Component Comparison Table
+
+| Component | Before (Clunky & Broken) | After (Ergonomic & High Quality) |
 | :--- | :--- | :--- |
-| **"Post Absorbed" Card & Zero-Latency Hook Extraction** | Extracted status ID, author display name & `@handle`, main body, quoted tweet author & body, link preview card metadata (`[data-testid="card.wrapper"]`), media flags (`hasImage`, `hasVideo`, `imageAlt`), and image URLs. Added deterministic local post hook extractor showing category badge and `Key hook:` strip. Added manual `Edit` (pencil) toggle and collapsible `Show more` / `Show less` text clamp. | `extension/content.js`, `extension/sidepanel.js`, `extension/sidepanel.html` |
-| **1-Tap Tone, Length & Angle Controls** | Replaced hidden `<select>` dropdowns with scannable 1-tap controls: Tone pills (`My Voice`, `Normal`, `Sharp`, `Witty`, `Supportive`), 3-step Length segmented bar (`Short`, `Normal`, `Full`), and compact collapsible Angle accordion (`Auto`, `Add insight`, `Question`, `Pushback`, `Relatable`, `Direct`). | `extension/sidepanel.html`, `extension/sidepanel.css`, `extension/sidepanel.js` |
-| **Normal Conversational Calibration** | Added explicit instructions to prevent over-forcing "edgy viral one-liners". When Tone is `Normal` or `My Voice`, the model writes like a real person having a relaxed, grounded everyday conversation on X. Anchors directly to the extracted `keyHook`. | `extension/service-worker.js` |
-| **Stale Draft Elimination** | Tracked `currentPostId` vs `lastDraftedPostId`. Whenever navigation or refresh detects a new post, the previous draft card and status message are cleared and hidden immediately. | `extension/sidepanel.js` |
-| **Deterministic Client-Side Linter** | Post-processes output in milliseconds: strips markdown code blocks and quotation marks, replaces em/en dashes (`—`, `–`, `--`) with commas/periods, strips AI-default emojis (`🤝`, `✨`, `🚀`, `💡`, `🙌`, `🔥`) unless explicitly in user thought, strips hollow praise openers, and clamps text to 280 characters at sentence/word boundaries. | `extension/service-worker.js` |
-| **1-Tap Refinement Pipeline** | Added `REFINE_REPLY` message handler supporting 5 quick refinement pills: `Shorter`, `Punchier`, `Sharp question`, `Pushback`, and `New angle`, running through a single-pass targeted prompt and deterministic linter. | `extension/service-worker.js`, `extension/sidepanel.js` |
-| **Side Panel UI Aesthetics** | Preserved OneReply's clean minimal card aesthetic (`#FFFFFF` surfaces, `#FBFBFB` canvas, `#121316` primary ink, `#E4E4E4` borders, `#4BA8F7` sky accent). Live character counter (`X / 280`, turning `#D94B4B` over 280), author badge, link card tag, and 1-tap refine pill controls. | `extension/sidepanel.html`, `extension/sidepanel.css`, `extension/sidepanel.js` |
+| **DOM Post Extractor** (`content.js`) | Missed setup lines (`"If AGI can think like a Human."`) on multi-paragraph tweets; dropped focal tweet on status URLs. | Recursive DOM tree walker (`extractTextFromNode`) collects all spans, `<br>`, text nodes, and emoji alts in order; preserves both paragraphs; status page focal fallback ensures 100% tweet capture. |
+| **Reply Formula** (`service-worker.js`) | Monologue / lecture prompt; cold cynicism; banned natural emojis; dropped conversational questions. | **The Golden Formula:** (1) Spontaneous human opener (`"That's a wild thought! 🤔"`), (2) address actual premise, (3) compelling conversational question back to author. Natural emojis allowed when `allowEmoji !== false`. |
+| **Length Calibration** (`service-worker.js`) | `Short` was either clipped at 100 chars or ballooned to 166 chars. | `Short` is calibrated to **95–130 characters** (~15–22 words) matching Riff's exact sweet spot (108 chars). `Medium` (140–190 chars), `Full` (200–260 chars). |
+| **Structured Output & Takeaways** (`service-worker.js`) | Raw text only. | Structured output parses: `TAKEAWAY:` (1-line takeaway), `INTENT:` (Question/Take/Insight), and `REPLY:`. |
+| **Main UI Layout** (`sidepanel.html`) | 3 bulky cards (`CURRENT POST`, `ADD A THOUGHT`, `YOUR DRAFT`); controls inside `<select>` dropdowns; insert button off-screen. | **Hero Reply Layout:** Center stage Hero Card; Slim inline `Your point`; Absorb-the-post card with takeaway strip; Pinned Docked Deck at the bottom with Adjust Drawer. |
+| **1-Tap Controls** (`sidepanel.html` & `.css`) | Hidden `<select>` dropdowns requiring multiple clicks. | 1-tap segmented controls for Style (`Plain`, `Sharp`, `Expert`), 1-tap pill grid for Tone (`Friendly`, `Casual`, `Witty`, `Bold`, `Empathetic`, `Pro`), and 1-tap Length toggle (`Short`, `Medium`, `Full`). |
+| **Direct X Insertion** (`content.js`) | Required manual copy and paste. | Message handler `INSERT_REPLY_TEXT` focuses X's composer (`div[data-testid="tweetTextarea_0"]`), selects content, and executes `document.execCommand('insertText')` so X's React state immediately enables the native `Reply` button. |
 
 ---
 
-## 2. Rich Post Extraction (`content.js`)
+## 3. The Golden Formula Reply Prompt Specification
 
-The extractor was upgraded to capture full semantic context from X's DOM:
+In `extension/service-worker.js`, the reply generation prompt was completely rebuilt:
 
-1. **Status ID & Canonical URL:**
-   - Detects `/\/status\/(\d+)/` from `article.querySelector('a[href*="/status/"]')` or `location.pathname`.
-   - Normalizes canonical tweet URL.
-2. **Author Name & Handle:**
-   - Queries `[data-testid="User-Name"]` to extract the author's display name and `@handle`.
-   - Differentiates main tweet author from quoted tweet author.
-3. **Quoted Tweet Detection:**
-   - Detects secondary `[data-testid="tweetText"]` elements within quoted tweet wrappers.
-   - Preserves quoted tweet author handle and text in `quoteContext`.
-4. **Link Preview Card Extraction:**
-   - Detects `[data-testid="card.wrapper"]`, `[data-testid="tweetCard"]`, and large/small detail cards.
-   - Extracts title, domain, and description into `cardContext` (e.g. `floor796.com · An interactive pixel art animation`).
-5. **Media Presence & Accessibility:**
-   - Detects `hasImage` and `hasVideo`.
-   - Extracts descriptive `imageAlt` text from attached images to provide visual comprehension to the model without requiring multimodal token costs.
-6. **Automatic Observer Sync:**
-   - `publishPostContext` hashes `post.id || post.url` + `post.text` to push updates across the extension without duplicate message churn.
+```text
+You are a specialist X (Twitter) reply-writing partner. Write ONE authentic, human reply that belongs uniquely in this conversation.
 
----
+CORE WRITING PRINCIPLES:
+1. SPONTANEOUS HUMAN REACTION & ENGAGEMENT:
+   - On open-ended questions, theories, AI, tech, career, or life discussions: Lead with a spontaneous, natural human reaction opener (e.g., "That's a wild thought! 🤔", "Honestly the craziest part about this...", "Wild question... 👀", "Man, such a fascinating tradeoff.").
+   - Never sound like an omniscient professor, academic textbook, or cynical monologue lecturing the author.
+   - Address their premise with genuine curiosity and peer camaraderie.
+   - Always invite the author back into the dialogue with an intriguing question or compelling takeaway (e.g., "would it have emotions? 😅 I'm curious what you think!", "do you think we'd even recognize it?").
+2. ANSWER THE ACTUAL POST: You MUST engage directly with the post's actual subject.
+   - If the post is about AI or philosophy, discuss that directly.
+   - NEVER force coding or programming memes (e.g., "center a div", "deploy on Friday", "undefined") UNLESS the original post is explicitly about web development or software engineering.
+3. VOICE FOR CADENCE, NOT TOPIC FORCING: The user's Voice Profile demonstrates rhythm, phrasing quirks, and brevity—NOT a mandate to repeat old topics. Adapt natural cadence to the topic in front of you.
 
-## 3. Stale Draft Elimination (`sidepanel.js`)
-
-In previous iterations, drafts generated for one post would persist when the user navigated to a different post on X, creating confusion.
-
-* **Tracking:** `currentPostId` and `lastDraftedPostId` are tracked in state.
-* **Immediate Reset:** When `renderPost(post)` detects that `newPostId !== lastDraftedPostId`, it immediately:
-  1. Hides `#resultSection` (`classList.add('hidden')`).
-  2. Resets `#result.value = ''`.
-  3. Updates character counter to `0 / 280`.
-  4. Resets `#status.textContent = ''`.
-* **Draft Locking:** Once a reply is generated or refined for `currentPostId`, `lastDraftedPostId` is updated so the user can continue editing and refining that post's draft without losing work.
-
----
-
-## 4. Single-Pass Reply Engine (`service-worker.js`)
-
-Per `docs/reply-orchestration-architecture.md`, multi-call LLM pipelines add 12–18 seconds of latency, destroying retention. OneReply executes the entire strategic reply drafting in a single fast call to `GEMINI_REPLY_MODEL` (`gemini-3.5-flash-lite`), followed by deterministic JavaScript linting.
-
-### Strategy & Archetype Mapping
-The engine maps user selections to the 7 proven archetypes from `docs/x-reply-strategy-engine.md`:
-* `Auto (Best Fit)` (Default): Instructs the model to silently inspect post context and select the highest-leverage archetype to maximize author reply probability.
-* `Add insight / receipt`: Archetypes 1 & 2 (The Receipt / Mini-Case or Concrete Data).
-* `Sharp question`: Archetype 5 (The Sharp Question on technical/strategic tradeoffs).
-* `Respectful pushback`: Archetype 4 (Respectful Pushback targeting the idea with reasons).
-* `Relatable story`: Archetype 3 (Personal Experience Bridge / war story).
-* `Witty callback`: Archetype 7 (Native Callback Joke / observation under 12 words).
-* `My natural take`: Direct conversational perspective based on user's voice profile.
-
-### Core Rules Injected into Master Prompt:
-1. **The "Belongs Only Under This Post" Rule:** The reply must reference specific details, constraints, tools, or concepts from the post so it could never be pasted under 10 other posts in the niche.
-2. **Author Reply Trigger:** Prompts the model to provide a compelling hook that gives the author an easy reason to respond back (activating X's +15.0 mutual reply score multiplier).
-3. **Negative Constraints (Anti-AI Law):**
-   - Zero em dashes (`—`) or en dashes (`–`) or double hyphens (`--`).
-   - Zero hollow praise (*"Great post!", "Love this!", "Sleek! ✨"*).
-   - Zero generic filler questions (*"What are your thoughts?"*).
-   - Zero banned AI vocabulary (*delve, testament, tapestry, game-changer, landscape, pivotal, nuance, revolutionize*).
-   - Zero formulaic contrasts (*"It's not X, it's Y"*).
-   - Zero forced triads.
-   - Zero hype emojis (*✨, 🚀, 💡, 🤝*).
-
----
-
-## 5. Deterministic Client-Side Linter (`lintReply`)
-
-Even well-instructed LLMs occasionally produce em dashes, wrapping quotes, or code fences. `lintReply()` acts as a zero-latency safety gate in JavaScript before drafts reach the UI:
-
-```javascript
-function lintReply(rawText, maxLen = 280) {
-  if (!rawText) return '';
-  let text = rawText.trim();
-
-  // 1. Strip markdown fences or blocks
-  text = text.replace(/^```[a-z]*\r?\n?/i, '').replace(/\r?\n?```$/i, '').trim();
-
-  // 2. Strip surrounding quotation marks
-  if ((text.startsWith('"') && text.endsWith('"')) ||
-      (text.startsWith('\'') && text.endsWith('\'')) ||
-      (text.startsWith('“') && text.endsWith('”'))) {
-    text = text.slice(1, -1).trim();
-  }
-
-  // 3. Deterministic Em Dash and En Dash elimination (Anti-AI Law)
-  text = text.replace(/\s*[—–]\s*/g, ', ');
-  text = text.replace(/\s*--\s*/g, ', ');
-
-  // 4. Strip banned hype emojis
-  text = text.replace(/[✨🚀🤝💡]/g, '');
-
-  // 5. Strip hollow praise openers
-  text = text.replace(/^(great post|incredible insights?|love this|so sleek!?)[!,.]*\s*/i, '');
-
-  // 6. Normalize whitespace and clean up double punctuation
-  text = text.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-  text = text.replace(/,\s*,/g, ',').replace(/,\s*\./g, '.').replace(/\.\s*\./g, '.');
-
-  // 7. Clamp to character limit at sentence or word boundary
-  if (text.length > maxLen) {
-    const sentenceSlice = text.slice(0, maxLen);
-    const lastPeriod = Math.max(sentenceSlice.lastIndexOf('.'), sentenceSlice.lastIndexOf('?'), sentenceSlice.lastIndexOf('!'));
-    if (lastPeriod > 60) {
-      text = sentenceSlice.slice(0, lastPeriod + 1).trim();
-    } else {
-      const lastSpace = sentenceSlice.lastIndexOf(' ');
-      if (lastSpace > 40) {
-        text = sentenceSlice.slice(0, lastSpace).trim();
-      } else {
-        text = sentenceSlice.trim();
-      }
-    }
-  }
-
-  return text;
-}
+OUTPUT FORMAT:
+Return EXACTLY these three lines:
+TAKEAWAY: [1-line crisp 4–8 word summary of what is worth picking up from the post, e.g. "AGI thinking like human?"]
+INTENT: [Question | Perspective | Observation | Insight]
+REPLY: [Raw reply text ONLY]
 ```
 
 ---
 
-## 6. 1-Tap Refinement Pipeline
+## 4. Visual Layout Architecture
 
-Located directly below the draft textarea in `#resultSection`, users have 5 instant 1-tap refine pills:
-
-* `Shorter`: Compresses the draft down to its bare essence ($\le$ 75 chars, 6–14 words).
-* `Punchier`: Eliminates introductory clauses and leads immediately with active verbs, core metrics, or sharp observations.
-* `Sharp question`: Converts or sharpens the draft into a pointed tradeoff question for the author.
-* `Pushback`: Reworks the draft into respectful, nuanced pushback against a premise or boundary condition.
-* `New angle`: Requests a completely distinct angle while maintaining the user's voice profile.
-
-Refinements run through `service-worker.js` via the `REFINE_REPLY` action and pass through `lintReply()` to maintain zero-em-dash compliance.
-
----
-
-## 7. "Post Absorbed" Intake & 1-Tap Tone / Length Controls
-
-Following user testing on real-world posts (e.g. `@stfu_aayushiii`'s `9.2 CGPA vs 6.8 CGPA`), the intake and control architecture was upgraded to eliminate hidden dropdowns and prevent forced "edgy viral one-liners":
-
-### A. "Post Absorbed" Card with Zero-Latency Hook Extraction
-1. **Clean Post Header:**
-   - Displays `@authorHandle` badge on the left.
-   - Shows a subtle `Edit` (pencil) toggle and `Refresh` button on the right, allowing users to manually paste or tweak any tweet text.
-2. **Collapsible Clamped Body:**
-   - Long posts (> 3 lines / ~140 chars) are clamped with an instant `Show more` / `Show less` toggle.
-3. **Instant Local Post Breakdown Strip (Zero extra API calls):**
-   - Deterministically detects post category (`Hot take`, `Question`, `Launch / Link`, `Story`, `Technical`, `General`).
-   - Extracts and displays a concise `Key hook:` line highlighting numbers/contrasts (e.g. `9.2 CGPA vs 6.8 CGPA · 32 LPA vs 6 LPA`), link domain, or core question.
-   - Passes `keyHook` and `category` directly into `service-worker.js` so the reply anchors to the core thesis.
-
-### B. 1-Tap Scannable Controls
-1. **Tone Pills (Horizontal 1-tap single-select row):**
-   - `My Voice` (default): Pure Voice Profile + natural post-matched cadence.
-   - `Normal`: Relaxed, everyday human conversation—grounded, unpretentious, zero forced cleverness.
-   - `Sharp`: Direct, analytical insight highlighting counter-intuitive reality or tradeoffs.
-   - `Witty`: Light, dry humor or niche callback.
-   - `Supportive`: Warm, encouraging peer camaraderie.
-2. **Length Segmented Bar (3-step control):**
-   - `Short`: 1 quick line or clause ($\le$ 100 chars, ~8–15 words).
-   - `Normal` (default): 1–2 natural conversational sentences (~120–200 chars, ~18–35 words).
-   - `Full`: 2–3 fuller sentences (~200–270 chars, ~35–50 words).
-3. **Angle / Tactic Accordion:**
-   - Compact collapsible toggle `Angle: Auto ▾` that expands cleanly to 1-tap pills: `Auto`, `Add insight`, `Question`, `Pushback`, `Relatable`, `Direct`. Takes minimal vertical space when closed.
-
-### C. Normal Conversation Calibration & AI Emoji Stripping
-- **Natural Tone Directive:** When `Tone = Normal` or `My Voice`, the model is explicitly instructed:
-  *"Write like a real person having a normal, grounded conversation on X. Do NOT force every reply to be an edgy one-liner, viral hook, or clever mic-drop. Match the energy of the post naturally."*
-- **Strict Emoji Elimination:** `lintReply()` strips all trailing AI-default emojis (`🤝`, `✨`, `🚀`, `💡`, `🙌`, `🔥`) using unicode-aware `/gu` regex unless the user explicitly included that exact emoji in `Add a thought`.
+```
++-------------------------------------------------------+
+| [1] OneReply                 [Voice: Ready (o)]      |
++-------------------------------------------------------+
+| [C] chanduu @chanduuu_cs                 [Edit] [↻]  |
+| If AGI can think like a Human.                        |
+|                                                       |
+| What would ASI look like ?                            |
+|                                                       |
+| [curious] [High fit]                                  |
+| | Worth picking up: AGI thinking like human?          |
++-------------------------------------------------------+
+| Your point: None                               [Edit] |
++-------------------------------------------------------+
+| [Y] You replying to @chanduuu_cs         Done in 1.4s |
+|                                                       |
+| "That's a wild thought! 🤔 If ASI thinks like a       |
+| human, would it have emotions? 😅 I'm curious         |
+| what you think!"                                      |
+|                                                       |
+| [108 / 280]  [Fresh 100%]  [Question]                 |
+| [Shorter] [Punchier] [More human] [Bolder] [+ Question]|
++-------------------------------------------------------+
+| =================== PINNED DOCKED DECK ============= |
+| dials Plain · Friendly · Short · Emoji on  [Adjust ▾] |
+|                                                       |
+| (When [Adjust ▾] clicked, drawer expands upward:)     |
+| [ Style: Plain | Sharp | Expert ]                     |
+| [ Tone: Friendly | Casual | Witty | Bold | Emp | Pro ]|
+| [ Length: Short | Medium | Full ]                     |
+| [ Emoji: Emoji on / Emoji off ]                       |
+|                                                       |
+| [ Insert into reply ↳ ]       [ 📋 ]       [ ↻ Regen ]|
++-------------------------------------------------------+
+```
 
 ---
 
-## 8. UI Polish & Aesthetics
+## 5. Verification & Build Status
 
-The side panel preserves OneReply's clean, minimalist aesthetic:
-* **Surfaces:** `#FFFFFF` card containers with subtle `#E4E4E4` borders on `#F8F9FA` canvas.
-* **Author & Card Badges:** 
-  * Displays `#postAuthorBadge` (e.g. `@levelsio`) in `#4BA8F7` accent pill.
-  * Displays `#postCardMeta` with dashed border showing link domain/title when present.
-* **Live Character Counter:** Displays `X / 280` in the draft header row. Dynamically adds `.over-limit` (`color: #D94B4B; font-weight: 700;`) if text exceeds 280 characters.
-* **Refine Pills:** Minimalist `height: 26px`, `font-size: 11px`, `#F4F5F7` fill, `border: 1px solid #E4E4E4` with smooth hover states and disabled loading indicators.
+* **Build Execution:** `cd extension && npm run build` completed cleanly using `esbuild`.
+* **Syntax Validation:** `node -c extension/*.js extension/dist/*.js` verified syntax with zero errors.
+* **Transient 503 Spike Protection:** `callGeminiWithFallback` includes ~800ms jittered retry and auto-cascade across sibling Gemini models (`gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-3.1-flash-lite`, `gemini-2.5-flash`), with sanitized error messages.
 
 ---
 
-## 8. Verification & Test Results
+## 6. Core Logic, State Syncing & Plumbing Verification
 
-1. **Build Step:**
-   ```bash
-   cd extension && npm run build
-   ```
-   *Result:* Succeeded with `GEMINI_PROFILE_MODEL=gemini-3.6-flash` and `GEMINI_REPLY_MODEL=gemini-3.5-flash-lite`.
-2. **Node Syntax Validation:**
-   ```bash
-   node -c extension/content.js extension/service-worker.js extension/sidepanel.js extension/dist/content.js
-   ```
-   *Result:* Clean compilation, zero syntax errors.
-3. **Linter Test Suite:**
-   * Verified em dash replacement (`"Skills matter—especially..."` $\rightarrow$ `"Skills matter, especially..."`).
-   * Verified banned emoji & hollow praise stripping (`"Great post! That website is so sleek! ✨"` $\rightarrow$ `"That website is so sleek!"`).
-   * Verified clean 280-character boundary clamping without breaking words mid-string.
+### 1. Voice Profile State Sync & Guaranteed Voice Injection
+* **Contradictory Voice Banner Fix:**
+  - `updateVoiceHeaderPill()` in `sidepanel.js` checks both `voiceProfile` and `voiceProfileMarkdown` from `chrome.storage.local`.
+  - If a non-empty profile string exists: sets `#btnVoiceStatus` to `ready` class and `"Voice: Ready"` AND explicitly hides `#voiceCallout` (`display: none` + `.hidden`).
+  - Added global `.hidden { display: none !important; }` in `sidepanel.css`.
+  - Only displays the setup banner (`display: flex`) when no profile has been built yet.
+* **Guaranteed Baseline Voice Injection:**
+  - In `service-worker.js`: In both `GENERATE_REPLY` and `REFINE_REPLY`, when `useMyVoice !== false`, the engine validates that the user's authentic Voice Profile and Voice Anchors are loaded and injected with a mandatory directive: *"You MUST adopt the user's authentic Voice Profile and Voice Anchors as the primary baseline foundation for rhythm, sentence length, and vocabulary habits. Blend the selected style and tone seamlessly into this personal voice."*
+* **Exposed Voice Status in Dials:**
+  - Added boolean state `useMyVoice: true` (default `true` when profile exists).
+  - Bottom summary bar displays `dials My Voice · Plain · Friendly · Short · Emoji on` (or `dials Standard · Plain · ...` if disabled).
+  - `#btnToggleMyVoice` in the Adjust Drawer provides instant 1-tap toggling.
+
+### 2. Auto-Opening `Insert into reply` Handler (`content.js` & `sidepanel.js`)
+* **Multi-Stage Composer Insertion:**
+  1. Checks for an active composer (`div[data-testid="tweetTextarea_0"]`).
+  2. If unopened, locates the focal tweet via `message.postId` or primary column focal tweet, and programmatically clicks its native reply button (`[data-testid="reply"]`).
+  3. Waits ~350ms for X's reply modal or inline composer to mount.
+  4. Focuses the mounted composer, selects existing content, executes `document.execCommand('insertText', false, textToInsert)`, and dispatches a bubbling `InputEvent('input')` so X's React state immediately lights up the native `Reply` button.
+  5. Never auto-clicks X's `Reply` button.
+  6. If insertion still cannot find a target box, copies to clipboard and returns `{ success: true, fallbackCopied: true }`, prompting the sidepanel to display `"Copied — paste into X"`.
+
+### 3. Anti-Repeat `Regen` & Real `Fresh %` Calculation
+* **Per-Post Draft Tracking:**
+  - `previousDrafts = []` is tracked per `currentPostId` in `sidepanel.js` (cleared whenever `currentPostId` changes).
+  - Pushes every generated and refined draft into `previousDrafts` (keeping up to 5) and passes them to `service-worker.js` on every generation and refinement.
+* **Anti-Repeat Mandate in Gemini:**
+  - Explicitly instructs Gemini not to reuse any opening phrase, sentence structure, or conversational angle from `previousDrafts`.
+* **Algorithmic Novelty / Freshness Calculation:**
+  - `calculateNovelty(text, previousDrafts)` computes word and bigram Jaccard/overlap distance against previous drafts, with an additional penalty if the opening word repeats.
+  - Returns a real computed score (e.g., `Fresh 88%`, `Fresh 95%`) displayed on the `#freshnessBadge`.
+
+### 4. Session Persistence for Dial Settings
+* **Local Storage Sync:**
+  - Dial settings (`style`, `tone`, `length`, `allowEmoji`, `useMyVoice`) are persisted in `chrome.storage.local` under `oneReplyDials`.
+  - Automatically restored on startup via `loadDialSettings()`, syncing active UI classes across style segments, tone pills, length segments, emoji toggle, and voice toggle.
+
