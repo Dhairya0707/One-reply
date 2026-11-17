@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OneReply — X Reply Drafts</title>
+    <title>OneReply: X reply drafts</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
@@ -15,7 +15,7 @@
             <div class="mark">1</div>
             <div class="brand-text">
               <strong>OneReply</strong>
-              <small>YOUR THOUGHTS, BETTER SAID</small>
+              <small>X reply assistant</small>
             </div>
           </div>
           <button
@@ -25,7 +25,7 @@
             title="Open Voice Studio"
           >
             <span class="pill-indicator"></span>
-            <span id="txtVoiceStatus">Set up voice →</span>
+            <span id="txtVoiceStatus">Set up voice</span>
           </button>
         </header>
 
@@ -43,7 +43,7 @@
             class="btn-action secondary full-width"
             type="button"
           >
-            Set up your voice →
+            Set up voice
           </button>
         </div>
 
@@ -206,19 +206,19 @@
           <!-- Status & Metadata Badges -->
           <div class="draft-meta-row">
             <span id="charCount" class="pill-badge char-badge" aria-live="polite">0 / 280</span>
-            <span id="freshnessBadge" class="pill-badge fresh-badge">Fresh 100%</span>
-            <span id="intentBadge" class="pill-badge intent-badge">Question</span>
+            <span id="freshnessBadge" class="pill-badge fresh-badge">Variation</span>
+            <span id="intentBadge" class="pill-badge intent-badge">Reply</span>
           </div>
 
           <!-- 1-Tap Refine Chips -->
           <div class="refine-pills-row" aria-label="Refine draft">
-            <button class="refine-pill" data-action="shorter" type="button" title="Shorten draft">Shorter</button>
-            <button class="refine-pill" data-action="punchier" type="button" title="Make it punchier">Punchier</button>
-            <button class="refine-pill" data-action="softer_pitch" type="button" title="Soften self-pitch">Softer pitch</button>
-            <button class="refine-pill" data-action="more_human" type="button" title="Sound more human">More human</button>
-            <button class="refine-pill" data-action="bolder" type="button" title="Make it bolder">Bolder</button>
-            <button class="refine-pill" data-action="witty" type="button" title="Add light witty humor">Witty</button>
-            <button class="refine-pill" data-action="question" type="button" title="Ask an engaging question">+ Question</button>
+            <button class="refine-pill" data-action="shorter" type="button" title="Shorten the draft">Shorter</button>
+            <button class="refine-pill" data-action="punchier" type="button" title="Make the point more direct">More direct</button>
+            <button class="refine-pill" data-action="softer_pitch" type="button" title="Reduce self-promotion">Less promotional</button>
+            <button class="refine-pill" data-action="more_human" type="button" title="Use more natural language">More natural</button>
+            <button class="refine-pill" data-action="bolder" type="button" title="Make the stance more assertive">More assertive</button>
+            <button class="refine-pill" data-action="witty" type="button" title="Add understated humor">Add humor</button>
+            <button class="refine-pill" data-action="question" type="button" title="End with a question">Add a question</button>
           </div>
         </section>
 
@@ -230,14 +230,20 @@
           <div id="adjustDrawer" class="adjust-drawer collapsed">
             <div class="drawer-header">
               <div class="drawer-header-left">
-                <span class="drawer-title">Reply Dials</span>
-                <span id="activeTacticBadge" class="drawer-tactic-pill">tactic: Auto ▾</span>
+                <span class="drawer-title">Reply settings</span>
+                <span id="activeTacticBadge" class="drawer-tactic-pill">Approach: Auto</span>
               </div>
-              <button id="btnCloseAdjust" class="ghost-icon-btn" type="button" title="Close dials">✕</button>
+              <button id="btnCloseAdjust" class="ghost-icon-btn" type="button" title="Close settings">Close</button>
+            </div>
+
+            <div class="settings-tabs" role="group" aria-label="Reply settings">
+              <button class="settings-tab active" data-settings-tab="style" type="button" aria-pressed="true">Style</button>
+              <button class="settings-tab" data-settings-tab="approach" type="button" aria-pressed="false">Approach</button>
+              <button class="settings-tab" data-settings-tab="options" type="button" aria-pressed="false">Options</button>
             </div>
 
             <!-- Style segmented control -->
-            <div class="dial-section">
+            <div class="dial-section" data-settings-group="style">
               <span class="dial-label">Style</span>
               <div class="segmented-control" id="styleSegments">
                 <button class="segment-btn active" data-style="Plain" type="button">Plain</button>
@@ -247,7 +253,7 @@
             </div>
 
             <!-- Tactic pills grid -->
-            <div class="dial-section tactics-section">
+            <div class="dial-section tactics-section settings-section-hidden" data-settings-group="approach">
               <div class="dial-header-row">
                 <span class="dial-label">Tactic</span>
                 <span id="autoTacticNote" class="tactic-subnote">Auto matches post context</span>
@@ -257,7 +263,7 @@
                 <button class="tactic-pill" data-tactic="value_first" type="button">Value first</button>
                 <button class="tactic-pill" data-tactic="curiosity" type="button">Curiosity</button>
                 <button class="tactic-pill" data-tactic="social_proof" type="button">Social proof</button>
-                <button class="tactic-pill" data-tactic="problem_fix" type="button">Problem → fix</button>
+                <button class="tactic-pill" data-tactic="problem_fix" type="button">Problem and fix</button>
                 <button class="tactic-pill" data-tactic="question" type="button">Question</button>
                 <button class="tactic-pill" data-tactic="mini_story" type="button">Mini story</button>
                 <button class="tactic-pill" data-tactic="contrarian" type="button">Contrarian</button>
@@ -266,14 +272,14 @@
             </div>
 
             <!-- Dials / Knobs Interactive Grid Row -->
-            <div class="dial-section knobs-section">
+            <div class="dial-section knobs-section settings-section-hidden" data-settings-group="options">
               <div class="dials-rotary-row" id="rotaryDialsRow">
                 <!-- Dial 1: Pitch -->
                 <button id="btnDialPitch" class="rotary-card" type="button" title="Toggle self-pitch">
                   <div class="rotary-dial-visual" id="dialPitchVisual">
                     <span class="rotary-indicator off"></span>
                   </div>
-                  <span class="rotary-label">pitch</span>
+                  <span class="rotary-label">Self-promotion</span>
                   <span class="rotary-val" id="dialPitchVal">off</span>
                 </button>
 
@@ -282,7 +288,7 @@
                   <div class="rotary-dial-visual" id="dialSpinVisual">
                     <span class="rotary-indicator steady"></span>
                   </div>
-                  <span class="rotary-label">spin</span>
+                  <span class="rotary-label">Perspective</span>
                   <span class="rotary-val" id="dialSpinVal">steady</span>
                 </button>
 
@@ -292,7 +298,7 @@
                     <span class="switch-led off"></span>
                     <span class="switch-handle down"></span>
                   </div>
-                  <span class="rotary-label">algo</span>
+                  <span class="rotary-label">Ranking</span>
                   <span class="rotary-val" id="dialAlgoVal">off</span>
                 </button>
 
@@ -302,7 +308,7 @@
                     <span class="switch-led on"></span>
                     <span class="switch-handle up"></span>
                   </div>
-                  <span class="rotary-label">emoji</span>
+                  <span class="rotary-label">Emojis</span>
                   <span class="rotary-val" id="dialEmojiVal">on</span>
                 </button>
 
@@ -312,14 +318,14 @@
                     <span class="switch-led on"></span>
                     <span class="switch-handle up"></span>
                   </div>
-                  <span class="rotary-label">voice</span>
+                  <span class="rotary-label">Voice profile</span>
                   <span class="rotary-val" id="dialVoiceVal">on</span>
                 </button>
               </div>
             </div>
 
             <!-- Tone pills grid -->
-            <div class="dial-section">
+            <div class="dial-section" data-settings-group="style">
               <span class="dial-label">Tone</span>
               <div class="pills-grid" id="tonePills">
                 <button class="tone-pill active" data-tone="Friendly" type="button">Friendly</button>
@@ -332,7 +338,7 @@
             </div>
 
             <!-- Length segmented control -->
-            <div class="dial-section">
+            <div class="dial-section" data-settings-group="style">
               <span class="dial-label">Length</span>
               <div class="segmented-control" id="lengthSegments">
                 <button class="segment-btn active" data-length="Short" type="button">Short</button>
@@ -341,15 +347,13 @@
               </div>
             </div>
 
-            <button id="btnDrawerGenerate" class="btn-action primary full-width" type="button">
-              Generate reply ↵
-            </button>
+            <button id="btnDrawerGenerate" class="btn-action primary full-width" type="button">Generate draft</button>
           </div>
 
           <!-- Summary Strip with Adjust Toggle -->
           <div class="dials-summary-bar">
-            <span id="dialsSummaryText" class="dials-summary-text">dials Plain · Friendly · Short · Emoji on</span>
-            <button id="btnToggleAdjust" class="adjust-toggle-btn" type="button">Adjust ▾</button>
+            <span id="dialsSummaryText" class="dials-summary-text">Plain · Friendly · Short</span>
+            <button id="btnToggleAdjust" class="adjust-toggle-btn" type="button" aria-expanded="false" aria-controls="adjustDrawer">Adjust</button>
           </div>
 
           <!-- Pinned Action Buttons Row -->
@@ -363,15 +367,15 @@
               <span>Insert into reply</span>
               <span class="cta-arrow">↳</span>
             </button>
-            <button id="copy" class="action-icon-btn" type="button" title="Copy to clipboard">📋</button>
-            <button id="btnRegenerate" class="action-icon-btn text-icon-btn" type="button" title="Regenerate reply">↻ Regen</button>
+            <button id="copy" class="action-icon-btn text-icon-btn" type="button" title="Copy draft to clipboard">Copy</button>
+            <button id="btnRegenerate" class="action-icon-btn text-icon-btn" type="button" title="Generate another draft">Regenerate</button>
           </div>
 
           <div id="insertStatus" class="insert-feedback"></div>
         </div>
 
         <footer class="app-footer">
-          Nothing posts automatically. Review, edit, then copy.
+          Review and edit before posting. OneReply never posts for you.
         </footer>
       </section>
 
@@ -379,7 +383,7 @@
       <section id="view-voice" class="view hidden">
         <header class="studio-header">
           <button id="btnBackToReply" class="back-btn" type="button">
-            ← Back to Reply
+            Back to draft
           </button>
           <div class="studio-title-block">
             <h2>Voice Studio</h2>
@@ -389,11 +393,17 @@
           </div>
         </header>
 
+        <nav class="studio-tabs" role="tablist" aria-label="Voice setup">
+          <button id="studioTabPosts" class="studio-tab active" data-studio-tab="posts" type="button" role="tab" aria-selected="true" aria-controls="studioPosts">Posts <span id="studioPostsCount">0</span></button>
+          <button id="studioTabReplies" class="studio-tab" data-studio-tab="replies" type="button" role="tab" aria-selected="false" aria-controls="studioReplies">Replies <span id="studioRepliesCount">0</span></button>
+          <button id="studioTabProfile" class="studio-tab" data-studio-tab="profile" type="button" role="tab" aria-selected="false" aria-controls="studioProfile">Profile</button>
+        </nav>
+
         <!-- Card 1: Track A — Original Posts -->
-        <div class="card track-card">
+        <div id="studioPosts" class="card track-card active" data-studio-panel="posts" role="tabpanel" aria-labelledby="studioTabPosts">
           <div class="track-header">
             <div class="track-title-block">
-              <h3>Track A · Original Posts</h3>
+              <h3>Your posts</h3>
               <span id="postsCountBadge" class="header-count">0 / 40</span>
             </div>
             <p class="track-desc">
@@ -415,7 +425,7 @@
               type="button"
               title="Jump directly to your X Posts tab"
             >
-              Open Posts ↗
+              Open posts
             </button>
           </div>
 
@@ -449,6 +459,11 @@
               <span class="preview-title"
                 >Captured Posts (<span id="postsPreviewCount">0</span>)</span
               >
+              <div class="sample-pager">
+                <button id="btnPrevPostSample" class="sample-page-btn" type="button" aria-label="Previous post sample">‹</button>
+                <span id="postsSamplePosition" class="sample-position">0 of 0</span>
+                <button id="btnNextPostSample" class="sample-page-btn" type="button" aria-label="Next post sample">›</button>
+              </div>
               <button
                 id="btnTogglePostsPreview"
                 class="toggle-preview-btn"
@@ -462,12 +477,12 @@
         </div>
 
         <!-- Card 2: Track B — Replies (Primary Voice Signal) -->
-        <div class="card track-card">
+        <div id="studioReplies" class="card track-card" data-studio-panel="replies" role="tabpanel" aria-labelledby="studioTabReplies">
           <div class="track-header">
             <div class="track-title-block">
               <div class="track-title-with-pill">
-                <h3>Track B · Replies</h3>
-                <span class="inline-pill">Primary Signal</span>
+                <h3>Your replies</h3>
+                  <span class="inline-pill">Primary signal</span>
               </div>
               <span id="repliesCountBadge" class="header-count">0 / 50</span>
             </div>
@@ -490,7 +505,7 @@
               type="button"
               title="Jump directly to your X Replies tab"
             >
-              Open Replies ↗
+              Open replies
             </button>
           </div>
 
@@ -525,6 +540,11 @@
                 >Captured Replies (<span id="repliesPreviewCount">0</span
                 >)</span
               >
+              <div class="sample-pager">
+                <button id="btnPrevReplySample" class="sample-page-btn" type="button" aria-label="Previous reply sample">‹</button>
+                <span id="repliesSamplePosition" class="sample-position">0 of 0</span>
+                <button id="btnNextReplySample" class="sample-page-btn" type="button" aria-label="Next reply sample">›</button>
+              </div>
               <button
                 id="btnToggleRepliesPreview"
                 class="toggle-preview-btn"
@@ -538,14 +558,13 @@
         </div>
 
         <!-- Card 3: Synthesized Voice Profile & Custom Rules -->
-        <div class="card track-card">
+        <div id="studioProfile" class="card track-card" data-studio-panel="profile" role="tabpanel" aria-labelledby="studioTabProfile">
           <div class="track-header">
             <div class="track-title-block">
-              <h3>Synthesized Profile & Rules</h3>
+              <h3>Your voice profile</h3>
             </div>
             <p class="track-desc">
-              Condense your adopted samples into a rich, non-binding style guide
-              and custom constraints.
+              Build a reusable guide from the samples you choose.
             </p>
           </div>
 

@@ -8,6 +8,8 @@ let isScanningPosts = false;
 let isScanningReplies = false;
 let postsPreviewVisible = true;
 let repliesPreviewVisible = true;
+let postSampleIndex = 0;
+let replySampleIndex = 0;
 
 // UI State
 let isPostExpanded = false;
@@ -69,7 +71,7 @@ async function updateVoiceHeaderPill() {
       statusTxt.textContent = "Voice: Ready";
     } else {
       statusPill.className = "voice-pill setup";
-      statusTxt.textContent = "Set up voice →";
+      statusTxt.textContent = "Set up voice";
     }
   }
 
@@ -252,17 +254,43 @@ function updateDialsSummary() {
   const summaryEl = $("dialsSummaryText");
   const tacticLabel = selectedTactic === "auto" ? "Auto" : selectedTactic.replace("_", " ");
   if (summaryEl) {
-    const emojiStr = allowEmoji ? "Emoji on" : "Emoji off";
-    const voiceStr = hasVoiceProfile && useMyVoice ? "My Voice" : (useMyVoice ? "My Voice" : "Standard");
-    const algoStr = algoMode ? " · Algo ON" : "";
-    summaryEl.textContent = `dials ${voiceStr} · ${selectedStyle} · ${tacticLabel} · ${selectedSpin} · ${selectedLength} · ${emojiStr}${algoStr}`;
+    const voiceStr = hasVoiceProfile && useMyVoice ? "Voice profile" : "Standard voice";
+    summaryEl.textContent = `${voiceStr} · ${selectedStyle} · ${selectedTone} · ${selectedLength}`;
   }
 
   const activeTacticBadge = $("activeTacticBadge");
   if (activeTacticBadge) {
-    activeTacticBadge.textContent = `tactic: ${tacticLabel} ▾`;
+    activeTacticBadge.textContent = `Approach: ${tacticLabel}`;
   }
 }
+
+document.querySelectorAll("[data-settings-tab]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const selected = tab.dataset.settingsTab;
+    document.querySelectorAll("[data-settings-tab]").forEach((item) => {
+      const active = item === tab;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+    document.querySelectorAll("[data-settings-group]").forEach((group) => {
+      group.classList.toggle("settings-section-hidden", group.dataset.settingsGroup !== selected);
+    });
+  });
+});
+
+document.querySelectorAll("[data-studio-tab]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const selected = tab.dataset.studioTab;
+    document.querySelectorAll("[data-studio-tab]").forEach((item) => {
+      const active = item === tab;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll("[data-studio-panel]").forEach((panel) => {
+      panel.classList.toggle("active", panel.dataset.studioPanel === selected);
+    });
+  });
+});
 
 // Avatar Palette
 const AVATAR_COLORS = [
@@ -320,7 +348,7 @@ function renderPost(post) {
     const latencyEl = $("generationLatency");
     if (latencyEl) latencyEl.textContent = "Ready";
     const freshnessEl = $("freshnessBadge");
-    if (freshnessEl) freshnessEl.textContent = "Fresh 100%";
+    if (freshnessEl) freshnessEl.textContent = "Variation";
   }
 
   currentPost = post;
@@ -505,7 +533,7 @@ function formatErrorMessage(err) {
     raw.includes("overloaded") ||
     raw.startsWith("{")
   ) {
-    return "Gemini is momentarily busy — click ↻ Regen to retry.";
+    return "Gemini is busy right now. Select Regenerate to try again.";
   }
   return raw;
 }
@@ -558,12 +586,14 @@ $("btnToggleAdjust")?.addEventListener("click", () => {
   if (!drawer) return;
   const isCollapsed = drawer.classList.contains("collapsed");
   drawer.classList.toggle("collapsed", !isCollapsed);
-  $("btnToggleAdjust").textContent = isCollapsed ? "Adjust ▴" : "Adjust ▾";
+  $("btnToggleAdjust").setAttribute("aria-expanded", String(isCollapsed));
+  $("btnToggleAdjust").textContent = isCollapsed ? "Close" : "Adjust";
 });
 
 $("btnCloseAdjust")?.addEventListener("click", () => {
   $("adjustDrawer")?.classList.add("collapsed");
-  $("btnToggleAdjust").textContent = "Adjust ▾";
+  $("btnToggleAdjust").setAttribute("aria-expanded", "false");
+  $("btnToggleAdjust").textContent = "Adjust";
 });
 
 $("activeTacticBadge")?.addEventListener("click", () => {
@@ -788,7 +818,7 @@ async function generateReply() {
 
       if (typeof response?.freshness === "number") {
         const freshEl = $("freshnessBadge");
-        if (freshEl) freshEl.textContent = `Fresh ${response.freshness}%`;
+        if (freshEl) freshEl.textContent = `Variation ${response.freshness}%`;
       }
 
       if (generated && !previousDrafts.includes(generated)) {
@@ -804,7 +834,8 @@ async function generateReply() {
 
 $("btnDrawerGenerate")?.addEventListener("click", () => {
   $("adjustDrawer")?.classList.add("collapsed");
-  $("btnToggleAdjust").textContent = "Adjust ▾";
+  $("btnToggleAdjust").setAttribute("aria-expanded", "false");
+  $("btnToggleAdjust").textContent = "Adjust";
   generateReply();
 });
 
@@ -817,9 +848,9 @@ $("copy").onclick = async () => {
   const text = $("result").value;
   if (!text) return;
   await navigator.clipboard.writeText(text);
-  $("copy").textContent = "Copied ✓";
+  $("copy").textContent = "Copied";
   setTimeout(() => {
-    $("copy").textContent = "📋";
+    $("copy").textContent = "Copy";
   }, 1200);
 };
 
@@ -845,7 +876,7 @@ $("btnInsertReply")?.addEventListener("click", async () => {
     if (res?.fallbackCopied) {
       showInsertToast("Copied — paste into X", "info");
     } else if (res?.success) {
-      showInsertToast("Inserted into X reply ✓", "success");
+      showInsertToast("Inserted into X reply", "success");
     } else {
       await navigator.clipboard.writeText(draft);
       showInsertToast("Copied — paste into X", "info");
@@ -931,7 +962,7 @@ async function refineDraft(action, buttonEl) {
 
       if (typeof response?.freshness === "number") {
         const freshEl = $("freshnessBadge");
-        if (freshEl) freshEl.textContent = `Fresh ${response.freshness}%`;
+        if (freshEl) freshEl.textContent = `Variation ${response.freshness}%`;
       }
 
       if (refined && !previousDrafts.includes(refined)) {
@@ -1113,17 +1144,21 @@ function renderPostsPreview(posts, handle) {
   countEl.textContent = posts.length;
 
   if (!posts || posts.length === 0) {
+    postSampleIndex = 0;
     container.classList.add("hidden");
     list.innerHTML = "";
+    $("postsSamplePosition").textContent = "0 of 0";
     return;
   }
 
+  postSampleIndex = Math.min(postSampleIndex, posts.length - 1);
   container.classList.remove("hidden");
   list.innerHTML = "";
 
   posts.forEach((item, index) => {
     const row = document.createElement("div");
     row.className = "sample-preview-item";
+    row.classList.toggle("active", index === postSampleIndex);
 
     const indexSpan = document.createElement("span");
     indexSpan.className = "sample-index";
@@ -1148,6 +1183,7 @@ function renderPostsPreview(posts, handle) {
     row.append(indexSpan, snippetSpan, deleteBtn);
     list.appendChild(row);
   });
+  $("postsSamplePosition").textContent = `${postSampleIndex + 1} of ${posts.length}`;
 }
 
 function renderRepliesPreview(replies, handle) {
@@ -1158,17 +1194,21 @@ function renderRepliesPreview(replies, handle) {
   countEl.textContent = replies.length;
 
   if (!replies || replies.length === 0) {
+    replySampleIndex = 0;
     container.classList.add("hidden");
     list.innerHTML = "";
+    $("repliesSamplePosition").textContent = "0 of 0";
     return;
   }
 
+  replySampleIndex = Math.min(replySampleIndex, replies.length - 1);
   container.classList.remove("hidden");
   list.innerHTML = "";
 
   replies.forEach((item, index) => {
     const row = document.createElement("div");
     row.className = "sample-preview-item";
+    row.classList.toggle("active", index === replySampleIndex);
 
     const indexSpan = document.createElement("span");
     indexSpan.className = "sample-index";
@@ -1193,7 +1233,25 @@ function renderRepliesPreview(replies, handle) {
     row.append(indexSpan, snippetSpan, deleteBtn);
     list.appendChild(row);
   });
+  $("repliesSamplePosition").textContent = `${replySampleIndex + 1} of ${replies.length}`;
 }
+
+function moveSample(kind, direction) {
+  const isPost = kind === "post";
+  const rows = document.querySelectorAll(`#${isPost ? "postsPreviewList" : "repliesPreviewList"} .sample-preview-item`);
+  if (!rows.length) return;
+  const current = isPost ? postSampleIndex : replySampleIndex;
+  const next = (current + direction + rows.length) % rows.length;
+  if (isPost) postSampleIndex = next;
+  else replySampleIndex = next;
+  rows.forEach((row, index) => row.classList.toggle("active", index === next));
+  $(`${isPost ? "posts" : "replies"}SamplePosition`).textContent = `${next + 1} of ${rows.length}`;
+}
+
+$("btnPrevPostSample").onclick = () => moveSample("post", -1);
+$("btnNextPostSample").onclick = () => moveSample("post", 1);
+$("btnPrevReplySample").onclick = () => moveSample("reply", -1);
+$("btnNextReplySample").onclick = () => moveSample("reply", 1);
 
 // Toggle preview visibility
 $("btnTogglePostsPreview").onclick = () => {
@@ -1238,6 +1296,8 @@ async function refreshVoiceStudio() {
   // Clean tabular count in card header row
   $("postsCountBadge").textContent = `${posts.length} / 40`;
   $("repliesCountBadge").textContent = `${replies.length} / 50`;
+  $("studioPostsCount").textContent = posts.length;
+  $("studioRepliesCount").textContent = replies.length;
 
   if (posts.length > 0) {
     $("postsScanStatus").textContent =
@@ -1568,7 +1628,7 @@ $("txtVoiceProfile").onchange = async () => {
 $("btnSaveRules").onclick = async () => {
   const rules = $("txtCustomRules").value;
   await chrome.storage.local.set({ customInstructions: rules });
-  $("saveRulesFeedback").textContent = "Rules saved ✓";
+  $("saveRulesFeedback").textContent = "Rules saved";
   setTimeout(() => {
     $("saveRulesFeedback").textContent = "";
   }, 2000);
