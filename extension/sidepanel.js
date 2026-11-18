@@ -57,8 +57,15 @@ $("btnBackToReply").onclick = () => showView("drafting");
 // Voice Status Pill & Callout
 // -------------------------------------------------------------
 async function updateVoiceHeaderPill() {
-  const data = await chrome.storage.local.get(["voiceProfile", "voiceProfileMarkdown"]);
-  const profileStr = (data.voiceProfile || data.voiceProfileMarkdown || "").trim();
+  const data = await chrome.storage.local.get([
+    "voiceProfile",
+    "voiceProfileMarkdown",
+  ]);
+  const profileStr = (
+    data.voiceProfile ||
+    data.voiceProfileMarkdown ||
+    ""
+  ).trim();
   hasVoiceProfile = Boolean(profileStr);
 
   const statusPill = $("btnVoiceStatus");
@@ -68,7 +75,7 @@ async function updateVoiceHeaderPill() {
   if (statusPill && statusTxt) {
     if (hasVoiceProfile) {
       statusPill.className = "voice-pill ready";
-      statusTxt.textContent = "Voice: Ready";
+      statusTxt.textContent = "Voice ready";
     } else {
       statusPill.className = "voice-pill setup";
       statusTxt.textContent = "Set up voice";
@@ -155,71 +162,66 @@ function syncDialsUIToState() {
     btn.classList.toggle("active", btn.dataset.style === selectedStyle);
   });
 
-  // 2. Tactic pills
-  document.querySelectorAll("#tacticPills .tactic-pill").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tactic === selectedTactic);
-  });
+  // 2. Select dropdowns
+  const toneSelect = $("toneSelect");
+  if (toneSelect) toneSelect.value = selectedTone;
 
-  // 3. Pitch knob
-  const pitchVal = $("dialPitchVal");
-  if (pitchVal) pitchVal.textContent = selectedPitch;
-  const pitchVisual = $("dialPitchVisual");
-  if (pitchVisual) {
-    const ind = pitchVisual.querySelector(".rotary-indicator");
-    if (ind) ind.className = `rotary-indicator ${selectedPitch}`;
-  }
+  const tacticSelect = $("tacticSelect");
+  if (tacticSelect) tacticSelect.value = selectedTactic;
 
-  // 4. Spin knob
-  const spinVal = $("dialSpinVal");
-  if (spinVal) spinVal.textContent = selectedSpin;
-  const spinVisual = $("dialSpinVisual");
-  if (spinVisual) {
-    const ind = spinVisual.querySelector(".rotary-indicator");
-    if (ind) ind.className = `rotary-indicator ${selectedSpin}`;
-  }
-
-  // 5. Algo Mode toggle (Off by default)
-  const algoVal = $("dialAlgoVal");
-  if (algoVal) algoVal.textContent = algoMode ? "on" : "off";
-  const algoSwitch = $("algoSwitchVisual");
-  if (algoSwitch) {
-    const led = algoSwitch.querySelector(".switch-led");
-    const handle = algoSwitch.querySelector(".switch-handle");
-    if (led) led.className = `switch-led ${algoMode ? "on algo-on" : "off"}`;
-    if (handle) handle.className = `switch-handle ${algoMode ? "up" : "down"}`;
-  }
-
-  // 6. Emoji toggle
-  const emojiVal = $("dialEmojiVal");
-  if (emojiVal) emojiVal.textContent = allowEmoji ? "on" : "off";
-  const emojiSwitch = $("emojiSwitchVisual");
-  if (emojiSwitch) {
-    const led = emojiSwitch.querySelector(".switch-led");
-    const handle = emojiSwitch.querySelector(".switch-handle");
-    if (led) led.className = `switch-led ${allowEmoji ? "on" : "off"}`;
-    if (handle) handle.className = `switch-handle ${allowEmoji ? "up" : "down"}`;
-  }
-
-  // 7. My Voice toggle
-  const voiceVal = $("dialVoiceVal");
-  if (voiceVal) voiceVal.textContent = useMyVoice ? "on" : "off";
-  const voiceSwitch = $("voiceSwitchVisual");
-  if (voiceSwitch) {
-    const led = voiceSwitch.querySelector(".switch-led");
-    const handle = voiceSwitch.querySelector(".switch-handle");
-    if (led) led.className = `switch-led ${useMyVoice ? "on" : "off"}`;
-    if (handle) handle.className = `switch-handle ${useMyVoice ? "up" : "down"}`;
-  }
-
-  // 8. Tone pills
-  document.querySelectorAll("#tonePills .tone-pill").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tone === selectedTone);
-  });
-
-  // 9. Length segments
+  // 3. Length segments
   document.querySelectorAll("#lengthSegments .segment-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.length === selectedLength);
   });
+
+  // 4. Voice profile toggle
+  const btnVoice = $("btnToggleMyVoice");
+  if (btnVoice) {
+    btnVoice.classList.toggle("active", useMyVoice);
+    btnVoice.setAttribute("aria-checked", String(useMyVoice));
+  }
+  const voiceVal = $("dialVoiceVal");
+  if (voiceVal) {
+    voiceVal.textContent = useMyVoice ? "on" : "off";
+    voiceVal.className = `option-pill-badge ${useMyVoice ? "on" : "off"}`;
+  }
+
+  // 5. Emoji toggle
+  const btnEmoji = $("btnToggleEmoji");
+  if (btnEmoji) {
+    btnEmoji.classList.toggle("active", allowEmoji);
+    btnEmoji.setAttribute("aria-checked", String(allowEmoji));
+  }
+  const emojiVal = $("dialEmojiVal");
+  if (emojiVal) {
+    emojiVal.textContent = allowEmoji ? "on" : "off";
+    emojiVal.className = `option-pill-badge ${allowEmoji ? "on" : "off"}`;
+  }
+
+  // 6. Algo Mode toggle
+  const btnAlgo = $("btnToggleAlgo");
+  if (btnAlgo) {
+    btnAlgo.classList.toggle("active", algoMode);
+    btnAlgo.setAttribute("aria-checked", String(algoMode));
+  }
+  const algoVal = $("dialAlgoVal");
+  if (algoVal) {
+    algoVal.textContent = algoMode ? "on" : "off";
+    algoVal.className = `option-pill-badge ${algoMode ? "on" : "off"}`;
+  }
+
+  // 7. Pitch toggle
+  const isPitchOn = selectedPitch !== "off";
+  const btnPitch = $("btnDialPitch");
+  if (btnPitch) {
+    btnPitch.classList.toggle("active", isPitchOn);
+    btnPitch.setAttribute("aria-checked", String(isPitchOn));
+  }
+  const pitchVal = $("dialPitchVal");
+  if (pitchVal) {
+    pitchVal.textContent = isPitchOn ? "soft" : "off";
+    pitchVal.className = `option-pill-badge ${isPitchOn ? "on" : "off"}`;
+  }
 }
 
 async function loadDialSettings() {
@@ -228,7 +230,11 @@ async function loadDialSettings() {
     "voiceProfile",
     "voiceProfileMarkdown",
   ]);
-  const profileStr = (data.voiceProfile || data.voiceProfileMarkdown || "").trim();
+  const profileStr = (
+    data.voiceProfile ||
+    data.voiceProfileMarkdown ||
+    ""
+  ).trim();
   hasVoiceProfile = Boolean(profileStr);
 
   const saved = data[DIAL_SETTINGS_KEY] || {};
@@ -252,15 +258,14 @@ async function loadDialSettings() {
 
 function updateDialsSummary() {
   const summaryEl = $("dialsSummaryText");
-  const tacticLabel = selectedTactic === "auto" ? "Auto" : selectedTactic.replace("_", " ");
   if (summaryEl) {
-    const voiceStr = hasVoiceProfile && useMyVoice ? "Voice profile" : "Standard voice";
-    summaryEl.textContent = `${voiceStr} · ${selectedStyle} · ${selectedTone} · ${selectedLength}`;
-  }
-
-  const activeTacticBadge = $("activeTacticBadge");
-  if (activeTacticBadge) {
-    activeTacticBadge.textContent = `Approach: ${tacticLabel}`;
+    const opts = [];
+    if (useMyVoice && hasVoiceProfile) opts.push("Voice");
+    if (!allowEmoji) opts.push("No emoji");
+    if (algoMode) opts.push("Algo");
+    if (selectedPitch !== "off") opts.push("Pitch");
+    const extra = opts.length > 0 ? ` · ${opts.join(", ")}` : "";
+    summaryEl.textContent = `${selectedStyle}, ${selectedTone}, ${selectedLength}${extra}`;
   }
 }
 
@@ -273,7 +278,10 @@ document.querySelectorAll("[data-settings-tab]").forEach((tab) => {
       item.setAttribute("aria-pressed", String(active));
     });
     document.querySelectorAll("[data-settings-group]").forEach((group) => {
-      group.classList.toggle("settings-section-hidden", group.dataset.settingsGroup !== selected);
+      group.classList.toggle(
+        "settings-section-hidden",
+        group.dataset.settingsGroup !== selected,
+      );
     });
   });
 });
@@ -316,7 +324,10 @@ function getAvatarColor(str) {
 
 function extractHeuristicTakeaway(text) {
   if (!text) return "Loading post context…";
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   // Find line with a question mark first
   const questionLine = lines.find((l) => l.includes("?"));
   if (questionLine) {
@@ -359,7 +370,9 @@ function renderPost(post) {
   const authorHandle = post?.authorHandle || "";
   const avatarEl = $("postAuthorAvatar");
   if (avatarEl) {
-    const initial = (authorName.replace(/^@/, "").trim()[0] || "A").toUpperCase();
+    const initial = (
+      authorName.replace(/^@/, "").trim()[0] || "A"
+    ).toUpperCase();
     avatarEl.textContent = initial;
     avatarEl.style.backgroundColor = getAvatarColor(authorHandle || authorName);
   }
@@ -507,11 +520,11 @@ async function refreshPost(forceRegen = false) {
 }
 
 $("refresh").onclick = async () => {
-  const refreshBtn = $("refresh");
-  const oldText = refreshBtn ? refreshBtn.textContent : "Refresh";
-  if (refreshBtn) refreshBtn.textContent = "Refreshing…";
+  const refreshText = $("refreshText") || $("refresh");
+  const oldText = refreshText ? refreshText.textContent : "Refresh";
+  if (refreshText) refreshText.textContent = "Refreshing…";
   await refreshPost(true);
-  if (refreshBtn) refreshBtn.textContent = oldText;
+  if (refreshText) refreshText.textContent = oldText;
 };
 
 chrome.runtime.onMessage.addListener((message) => {
@@ -597,8 +610,12 @@ $("btnCloseAdjust")?.addEventListener("click", () => {
 });
 
 $("activeTacticBadge")?.addEventListener("click", () => {
-  const pills = Array.from(document.querySelectorAll("#tacticPills .tactic-pill"));
-  const currentIndex = pills.findIndex((p) => p.dataset.tactic === selectedTactic);
+  const pills = Array.from(
+    document.querySelectorAll("#tacticPills .tactic-pill"),
+  );
+  const currentIndex = pills.findIndex(
+    (p) => p.dataset.tactic === selectedTactic,
+  );
   const nextPill = pills[(currentIndex + 1) % pills.length];
   if (nextPill) nextPill.click();
 });
@@ -614,6 +631,20 @@ document.querySelectorAll("#styleSegments .segment-btn").forEach((btn) => {
     updateDialsSummary();
     saveDialSettings();
   });
+});
+
+// Tone dropdown selector
+$("toneSelect")?.addEventListener("change", (e) => {
+  selectedTone = e.target.value || "Friendly";
+  updateDialsSummary();
+  saveDialSettings();
+});
+
+// Tactic/Approach dropdown selector
+$("tacticSelect")?.addEventListener("change", (e) => {
+  selectedTactic = e.target.value || "auto";
+  updateDialsSummary();
+  saveDialSettings();
 });
 
 // Tactic pills
@@ -765,7 +796,10 @@ async function generateReply() {
         return;
       }
 
-      const elapsed = ((performance.now() - generationStartTime) / 1000).toFixed(1);
+      const elapsed = (
+        (performance.now() - generationStartTime) /
+        1000
+      ).toFixed(1);
       if (latencyEl) latencyEl.textContent = `Done in ${elapsed}s`;
 
       const generated = (response?.text || "")
@@ -848,10 +882,11 @@ $("copy").onclick = async () => {
   const text = $("result").value;
   if (!text) return;
   await navigator.clipboard.writeText(text);
-  $("copy").textContent = "Copied";
+  const copyText = $("copyText") || $("copy");
+  copyText.textContent = "Copied";
   setTimeout(() => {
-    $("copy").textContent = "Copy";
-  }, 1200);
+    copyText.textContent = "Copy";
+  }, 1400);
 };
 
 // 1-Click Direct Insert into X Reply
@@ -1183,7 +1218,8 @@ function renderPostsPreview(posts, handle) {
     row.append(indexSpan, snippetSpan, deleteBtn);
     list.appendChild(row);
   });
-  $("postsSamplePosition").textContent = `${postSampleIndex + 1} of ${posts.length}`;
+  $("postsSamplePosition").textContent =
+    `${postSampleIndex + 1} of ${posts.length}`;
 }
 
 function renderRepliesPreview(replies, handle) {
@@ -1233,19 +1269,23 @@ function renderRepliesPreview(replies, handle) {
     row.append(indexSpan, snippetSpan, deleteBtn);
     list.appendChild(row);
   });
-  $("repliesSamplePosition").textContent = `${replySampleIndex + 1} of ${replies.length}`;
+  $("repliesSamplePosition").textContent =
+    `${replySampleIndex + 1} of ${replies.length}`;
 }
 
 function moveSample(kind, direction) {
   const isPost = kind === "post";
-  const rows = document.querySelectorAll(`#${isPost ? "postsPreviewList" : "repliesPreviewList"} .sample-preview-item`);
+  const rows = document.querySelectorAll(
+    `#${isPost ? "postsPreviewList" : "repliesPreviewList"} .sample-preview-item`,
+  );
   if (!rows.length) return;
   const current = isPost ? postSampleIndex : replySampleIndex;
   const next = (current + direction + rows.length) % rows.length;
   if (isPost) postSampleIndex = next;
   else replySampleIndex = next;
   rows.forEach((row, index) => row.classList.toggle("active", index === next));
-  $(`${isPost ? "posts" : "replies"}SamplePosition`).textContent = `${next + 1} of ${rows.length}`;
+  $(`${isPost ? "posts" : "replies"}SamplePosition`).textContent =
+    `${next + 1} of ${rows.length}`;
 }
 
 $("btnPrevPostSample").onclick = () => moveSample("post", -1);
@@ -1417,7 +1457,7 @@ $("btnScanPosts").onclick = async () => {
   }
 
   isScanningPosts = true;
-  $("btnScanPosts").textContent = "Stop Scan";
+  $("btnScanPosts").textContent = "Stop scan";
   $("btnScanPosts").classList.add("scanning");
   $("postsScanStatus").textContent = "Scanning visible posts on X…";
 
@@ -1465,7 +1505,7 @@ $("btnScanPosts").onclick = async () => {
     $("postsScanStatus").textContent = err.message || "Scan interrupted.";
   } finally {
     isScanningPosts = false;
-    $("btnScanPosts").textContent = "Scan Posts";
+    $("btnScanPosts").textContent = "Scan posts";
     $("btnScanPosts").classList.remove("scanning");
     refreshVoiceStudio();
   }
@@ -1492,7 +1532,7 @@ $("btnScanReplies").onclick = async () => {
   }
 
   isScanningReplies = true;
-  $("btnScanReplies").textContent = "Stop Scan";
+  $("btnScanReplies").textContent = "Stop scan";
   $("btnScanReplies").classList.add("scanning");
   $("repliesScanStatus").textContent = "Scanning user replies on X…";
 
@@ -1540,7 +1580,7 @@ $("btnScanReplies").onclick = async () => {
     $("repliesScanStatus").textContent = err.message || "Scan interrupted.";
   } finally {
     isScanningReplies = false;
-    $("btnScanReplies").textContent = "Scan Replies";
+    $("btnScanReplies").textContent = "Scan replies";
     $("btnScanReplies").classList.remove("scanning");
     refreshVoiceStudio();
   }
@@ -1614,7 +1654,7 @@ $("btnBuildProfile").onclick = async () => {
       err.message || "Failed to synthesize profile.";
   } finally {
     $("btnBuildProfile").disabled = false;
-    $("btnBuildProfile").textContent = "Build / Rebuild Voice Profile";
+    $("btnBuildProfile").textContent = "Synthesize voice profile";
   }
 };
 
