@@ -136,7 +136,7 @@ let selectedPitch = "off";
 let selectedSpin = "steady";
 let algoMode = false;
 let humanTone = false; // Extra human tone (default: OFF, optional feature)
-let contextAware = true; // Context awareness: thread comments & mood (default: ON)
+let contextAware = false; // Context awareness: thread comments & mood (default: OFF)
 let userPoint = "";
 let generationStartTime = 0;
 
@@ -575,10 +575,10 @@ function renderPost(post) {
       draftMediaBadge.classList.remove("hidden");
       if (draftMediaBadgeText) {
         draftMediaBadgeText.textContent = isGif
-          ? "GIF context"
+          ? "GIF"
           : hasVideo
-            ? "Video context"
-            : "Image context";
+            ? "Video"
+            : "Photo";
       }
     }
     if (mediaPreviewRow) {
@@ -626,7 +626,13 @@ function renderPost(post) {
 
   const threadComments = post?.threadComments || [];
   if (contextAware && threadComments.length > 0) {
-    if (draftThreadBadge) draftThreadBadge.classList.remove("hidden");
+    if (draftThreadBadge) {
+      draftThreadBadge.classList.remove("hidden");
+      const draftThreadText = $("draftThreadContextBadgeText");
+      if (draftThreadText) {
+        draftThreadText.textContent = `Thread (${threadComments.length})`;
+      }
+    }
     if (threadPreviewRow) {
       threadPreviewRow.classList.remove("hidden");
       if (threadPreviewTitle) {
@@ -661,7 +667,7 @@ function renderPost(post) {
       topThreadBadge.classList.remove("hidden");
       const textEl = $("postThreadBadgeText");
       if (textEl) {
-        textEl.textContent = `${threadComments.length} ${threadComments.length === 1 ? "reply" : "replies"}`;
+        textEl.textContent = `${threadComments.length}`;
       }
       topThreadBadge.title = `Context awareness: ${threadComments.length} ${threadComments.length === 1 ? "reply" : "replies"} included for room vibe & sarcasm calibration`;
     } else {
@@ -864,7 +870,7 @@ function formatErrorMessage(err) {
     raw.includes("overloaded") ||
     raw.startsWith("{")
   ) {
-    return "Gemini is busy right now. Select Regenerate to try again.";
+    return "AI is busy right now. Select Regenerate to try again.";
   }
   return raw;
 }
@@ -1113,7 +1119,12 @@ async function generateReply() {
   }
 
   const latencyEl = $("generationLatency");
-  if (latencyEl) latencyEl.textContent = "Drafting…";
+  if (latencyEl) {
+    latencyEl.textContent = "Drafting…";
+    latencyEl.classList.add("is-drafting");
+  }
+  const charCountEl = $("charCount");
+  if (charCountEl) charCountEl.style.visibility = "hidden";
   $("btnRegenerate").disabled = true;
   $("btnInsertReply").disabled = true;
   if ($("btnDrawerGenerate")) $("btnDrawerGenerate").disabled = true;
@@ -1212,7 +1223,12 @@ async function generateReply() {
         (performance.now() - generationStartTime) /
         1000
       ).toFixed(1);
-      if (latencyEl) latencyEl.textContent = `Done in ${elapsed}s`;
+      if (latencyEl) {
+        latencyEl.classList.remove("is-drafting");
+        latencyEl.textContent = `Done in ${elapsed}s`;
+      }
+      const charCountEl = $("charCount");
+      if (charCountEl) charCountEl.style.visibility = "visible";
 
       const generated = (response?.text || "")
         .replace(/^\[+/, "")
@@ -1264,7 +1280,7 @@ async function generateReply() {
 
       if (typeof response?.freshness === "number") {
         const freshEl = $("freshnessBadge");
-        if (freshEl) freshEl.textContent = `Variation ${response.freshness}%`;
+        if (freshEl) freshEl.textContent = `Fresh ${response.freshness}%`;
       }
 
       // Preserve and ensure media and link context chips remain visible in composer
@@ -1430,7 +1446,12 @@ async function refineDraft(action, buttonEl) {
       }
 
       const elapsed = ((performance.now() - refineStartTime) / 1000).toFixed(1);
-      if (latencyEl) latencyEl.textContent = `Done in ${elapsed}s`;
+      if (latencyEl) {
+        latencyEl.classList.remove("is-drafting");
+        latencyEl.textContent = `Done in ${elapsed}s`;
+      }
+      const charCountEl = $("charCount");
+      if (charCountEl) charCountEl.style.visibility = "visible";
 
       const refined = (response?.text || draft)
         .replace(/^\[+/, "")
@@ -1451,7 +1472,7 @@ async function refineDraft(action, buttonEl) {
 
       if (typeof response?.freshness === "number") {
         const freshEl = $("freshnessBadge");
-        if (freshEl) freshEl.textContent = `Variation ${response.freshness}%`;
+        if (freshEl) freshEl.textContent = `Fresh ${response.freshness}%`;
       }
 
       if (refined && !previousDrafts.includes(refined)) {
@@ -2094,7 +2115,7 @@ $("btnBuildProfile").onclick = async () => {
   $("btnBuildProfile").disabled = true;
   $("btnBuildProfile").textContent = "Analyzing writing style…";
   $("buildProfileStatus").textContent =
-    "Synthesizing voice profile with Gemini…";
+    "Synthesizing voice profile…";
 
   try {
     const data = await chrome.storage.local.get([

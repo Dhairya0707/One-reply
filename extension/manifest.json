@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "OneReply \u2014 X Reply Drafts",
+  "name": "OneReply — X Reply Drafts",
   "version": "0.1.0",
   "description": "Draft thoughtful X replies in your own words.",
   "permissions": [
@@ -13,7 +13,8 @@
   "host_permissions": [
     "https://x.com/*",
     "https://twitter.com/*",
-    "https://generativelanguage.googleapis.com/*"
+    "https://*.twimg.com/*",
+    "https://integrate.api.nvidia.com/*"
   ],
   "background": {
     "service_worker": "dist/service-worker.js",

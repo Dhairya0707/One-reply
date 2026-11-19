@@ -4,73 +4,129 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 });
 
-const PROFILE_MODEL =
-  typeof __GEMINI_PROFILE_MODEL__ !== "undefined" && __GEMINI_PROFILE_MODEL__
-    ? __GEMINI_PROFILE_MODEL__
-    : "gemini-3.6-flash";
+const NEMOTRON_MODEL =
+  typeof __NVIDIA_MODEL__ !== "undefined" && __NVIDIA_MODEL__
+    ? __NVIDIA_MODEL__
+    : "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
 
-const REPLY_MODEL =
-  typeof __GEMINI_REPLY_MODEL__ !== "undefined" && __GEMINI_REPLY_MODEL__
-    ? __GEMINI_REPLY_MODEL__
-    : "gemini-3.5-flash-lite";
+async function urlToBase64DataUri(url) {
+  try {
+    if (!url || typeof url !== "string") return null;
+    if (url.startsWith("data:")) return url;
+    if (!url.startsWith("http://") && !url.startsWith("https://")) return null;
 
-async function callGeminiWithFallback(ai, preferredModel, contents, config = { temperature: 1.0, maxOutputTokens: 220 }) {
-  const models = [
-    ...new Set(
-      [
-        preferredModel,
-        "gemini-2.5-flash",
-        "gemini-3.1-flash-lite",
-        "gemini-3.8-flash",
-      ].filter(Boolean),
-    ),
-  ];
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const buffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunkSize = 8192;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(
+        null,
+        bytes.subarray(i, i + chunkSize),
+      );
+    }
+    const b64 = btoa(binary);
+    const mime = blob.type || "image/jpeg";
+    return `data:${mime};base64,${b64}`;
+  } catch (e) {
+    console.warn("Failed to convert image to base64 data URI:", e);
+    return null;
+  }
+}
+
+async function callNemotron({
+  prompt,
+  imageUrl = null,
+  reasoningBudget = 256,
+  maxTokens = 4096,
+  temperature = 0.7,
+  topP = 0.95,
+}) {
+  const apiKey =
+    typeof __NVIDIA_API_KEY__ !== "undefined" ? __NVIDIA_API_KEY__ : "";
+  if (!apiKey) {
+    throw new Error(
+      "Set NVIDIA_API_KEY in extension/.env, then run npm run build.",
+    );
+  }
+
+  // Stateless single-turn message payload: does NOT maintain or bloat context window length
+  const content = [{ type: "text", text: prompt }];
+
+  // Multimodal image intake: convert image URL to base64 data URI so NVIDIA's backend
+  // receives the image directly without getting blocked by Twitter CDN hotlink protection
+  if (imageUrl) {
+    const dataUri = await urlToBase64DataUri(imageUrl);
+    if (dataUri) {
+      content.push({
+        type: "image_url",
+        image_url: { url: dataUri },
+      });
+    }
+  }
+
+  const payload = {
+    model: NEMOTRON_MODEL,
+    messages: [
+      {
+        role: "user",
+        content,
+      },
+    ],
+    max_tokens: maxTokens,
+    reasoning_budget: reasoningBudget,
+    stream: false,
+    temperature,
+    top_p: topP,
+  };
+
   let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(
+        "https://integrate.api.nvidia.com/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+      );
 
-  for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const response = await ai.models.generateContent({
-          model,
-          contents,
-          config,
-        });
-        return response;
-      } catch (err) {
-        lastError = err;
-        const msg = (err?.message || "").toLowerCase();
-        const status = err?.status || err?.statusCode || 0;
-
-        const isMissingModel =
-          msg.includes("not found") ||
-          msg.includes("404") ||
-          msg.includes("unsupported") ||
-          msg.includes("does not exist");
-        if (isMissingModel) {
-          break; // Try next sibling model
-        }
-
-        const isTransient =
-          status === 503 ||
-          status === 429 ||
-          msg.includes("503") ||
-          msg.includes("429") ||
-          msg.includes("unavailable") ||
-          msg.includes("high demand") ||
-          msg.includes("resource_exhausted") ||
-          msg.includes("overloaded") ||
-          msg.includes("fetch failed") ||
-          msg.includes("network");
-
-        if (isTransient && attempt === 0) {
-          const delay = 250 + Math.floor(Math.random() * 150);
-          await new Promise((resolve) => setTimeout(resolve, delay));
-          continue; // Retry once on same model
-        }
-
-        // Second failure or non-transient error: fall through to next model
-        break;
+      if (!response.ok) {
+        const errText = await response.text();
+        const err = new Error(`Nemotron error (${response.status}): ${errText}`);
+        err.status = response.status;
+        throw err;
       }
+
+      const data = await response.json();
+      const choice = data.choices?.[0];
+      const msg = choice?.message;
+      const text = (msg?.content || "").trim();
+      const reasoning = (msg?.reasoning_content || "").trim();
+
+      return { text, reasoning, usage: data.usage };
+    } catch (err) {
+      lastError = err;
+      const status = err?.status || 0;
+      const msgStr = (err?.message || "").toLowerCase();
+      const isTransient =
+        status === 429 ||
+        status === 503 ||
+        status === 500 ||
+        msgStr.includes("fetch failed");
+      if (isTransient && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+      break;
     }
   }
 
@@ -78,15 +134,15 @@ async function callGeminiWithFallback(ai, preferredModel, contents, config = { t
   if (
     lastMsg.includes("503") ||
     lastMsg.includes("429") ||
-    lastMsg.includes("unavailable") ||
-    lastMsg.includes("high demand") ||
-    lastMsg.includes("resource_exhausted") ||
-    lastMsg.includes("overloaded")
+    lastMsg.includes("rate limit") ||
+    lastMsg.includes("busy")
   ) {
-    throw new Error("Gemini is momentarily busy — click Shape my reply to retry.");
+    throw new Error(
+      "AI engine is momentarily busy — click Shape my reply to retry.",
+    );
   }
 
-  throw lastError || new Error("Gemini API call failed.");
+  throw lastError || new Error("NVIDIA NIM request failed.");
 }
 
 const STATEMENT_ANGLES = [
@@ -118,7 +174,6 @@ const TACTIC_INSTRUCTIONS = {
   problem_fix: "TACTIC: PROBLEM -> FIX. Pinpoint the exact root bottleneck or hidden problem in the author's setup and suggest a sharp, realistic fix.",
   question: "TACTIC: SHARP QUESTION. Ask an exact, pointed question about a key tradeoff, edge case, or non-obvious consequence.",
   mini_story: "TACTIC: MINI STORY. Share a 1-sentence lived war story or personal experience that validates or contrasts with the author's point.",
-  contrarian: "TACTIC: CONTRARIAN. Respectfully push back against the consensus view with high conviction and a clear reason or counter-example.",
   direct: "TACTIC: DIRECT. Cut straight to the point with zero filler. Crisp, high-density take or answer.",
 };
 
@@ -237,12 +292,13 @@ function lintReply(rawText, maxLen = 280, userTake = '', allowEmoji = true, isPo
   text = text.replace(/\s*--\s*/g, ', ');
 
   // 4. Emoji handling
+  const safeTake = String(userTake || '');
   if (allowEmoji === false) {
     // Strip all pictographic emojis
     text = text.replace(/\p{Extended_Pictographic}/gu, '');
   } else {
     // Strip only AI-default hype emojis (✨, 🚀, 🤝) unless present in userTake
-    const allowedHype = new Set((userTake.match(/[✨🚀🤝]/gu) || []));
+    const allowedHype = new Set((safeTake.match(/[✨🚀🤝]/gu) || []));
     for (const emoji of ['✨', '🚀', '🤝']) {
       if (!allowedHype.has(emoji)) {
         text = text.replaceAll(emoji, '');
@@ -360,14 +416,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!['ANALYZE_VOICE', 'GENERATE_REPLY', 'REFINE_REPLY'].includes(message?.type)) return;
 
   (async () => {
-    const apiKey = typeof __GEMINI_API_KEY__ !== 'undefined' ? __GEMINI_API_KEY__ : '';
-    if (!apiKey) {
-      throw new Error('Set GEMINI_API_KEY in extension/.env, then run npm run build.');
-    }
-
-    const { GoogleGenAI } = await import('@google/genai');
-    const ai = new GoogleGenAI({ apiKey });
-
     if (message.type === 'ANALYZE_VOICE') {
       const posts = (message.posts || [])
         .map(p => (typeof p === 'string' ? p : p?.text || '').trim())
@@ -382,36 +430,36 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         .filter(Boolean);
 
       const prompt = `You are an expert stylometric voice profiler for X (Twitter).
-Analyze these real writing samples and synthesize a rich, well-rounded, non-binding Markdown voice profile (~250–320 words) that combines behavioral rules with curated real examples.
+Analyze these real writing samples and synthesize a rich, non-binding Markdown voice profile that captures underlying instincts, rhythm, and guardrails.
 
 PRIORITY WEIGHTING:
 - REPLIES are the primary conversational signal (reveals conversational openings, banter, reactions, tone under dialogue, and visual media responses).
 - ORIGINAL POSTS are the secondary signal (reveals broader vocabulary, framing habits, and thinking patterns).
 
-CRITICAL NON-BINDING RULES:
-1. Summarize underlying tendencies and instincts, NOT rigid templates, rules, or scripts.
-2. Frame behavioral observations as flexible tendencies (e.g. "Tends to be direct...", "Often leads with...", "Frequently validates before adding perspective...") so future reply generation adapts naturally to whatever post the user is replying to rather than forcing one rigid persona.
+CRITICAL RULES:
+1. Summarize underlying tendencies and instincts, NOT rigid templates or rules.
+2. Frame behavioral observations as flexible tendencies (e.g. "Tends to be direct...", "Often leads with...").
 3. NEVER copy topic facts from the samples into the behavioral rules.
-4. Output strictly clean Markdown without enclosing the entire response in code fences or quotes. Keep length around ~250–320 words.
+4. Output strictly clean Markdown without enclosing in code fences or quotes. Keep it high-density and crisp.
 
 You MUST use these EXACT 5 section headers:
 
 ### Core Energy & Persona
-- [3–4 specific bullets on natural tone, confidence level, intellectual stance, and perspective]
+- [3 specific bullets on natural tone, confidence level, and intellectual stance]
 
 ### Reply Instincts & Openers
-- [3–4 bullets on how they react, agree, question, or banter—including how they keep visual/meme reactions punchy]
+- [3 bullets on how they react, agree, question, or banter]
 
 ### Rhythm & Formatting
-- [3 bullets on sentence length, casing habits, punctuation quirks, and emoji restraint]
+- [3 bullets on sentence length, casing habits, and emoji restraint]
 
 ### Natural Guardrails
-- [3 bullets on what they never sound like—e.g. corporate jargon, artificial hype, sycophantic praise, robotic openers]
+- [3 bullets on what they never sound like: corporate jargon, hype, robotic openers]
 
 ### Voice Anchors (Best Real Examples)
 Mirror the cadence, brevity, and personality of these examples—never copy their topics:
-[Select the 4 best, most representative replies and 2 best original posts from the provided samples that best showcase authentic voice. Avoid generic 1-word reactions. Format each chosen example as a clean blockquote:
-> "[Exact text of chosen example]"]
+[Select 2-4 best authentic replies from the samples as blockquotes:
+> "[Exact quote]"]
 
 WRITING SAMPLES TO ANALYZE:
 
@@ -421,8 +469,14 @@ ${replies.length ? replies.map((r, i) => `${i + 1}. ${r}`).join('\n') : '(None p
 ORIGINAL POSTS (SECONDARY VOCABULARY & FRAMING SIGNAL):
 ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provided)'}`;
 
-      const result = await callGeminiWithFallback(ai, PROFILE_MODEL, prompt);
-      sendResponse({ profile: (result.text || '').trim() });
+      const result = await callNemotron({
+        prompt,
+        reasoningBudget: 256,
+        maxTokens: 4096,
+        temperature: 0.7,
+      });
+
+      sendResponse({ profile: (result.text || '').trim(), reasoning: result.reasoning });
       return;
     }
 
@@ -565,8 +619,24 @@ REPLY: [reply text]`
 
       const prompt = promptParts.join('\n\n');
 
-      const result = await callGeminiWithFallback(ai, REPLY_MODEL, prompt, { temperature: 1.0, maxOutputTokens: 200 });
-      const rawOutput = (result.text || '').trim();
+      // Primary focal image if present (multimodal image URL or data URI)
+      const focalImageUrl = (images && Array.isArray(images) && images.length > 0)
+        ? images[0]
+        : null;
+
+      const result = await callNemotron({
+        prompt,
+        imageUrl: focalImageUrl,
+        reasoningBudget: 220,
+        maxTokens: 4096,
+        temperature: 0.7,
+      });
+
+      let rawOutput = (result.text || '').trim();
+      const moodIdx = rawOutput.search(/^MOOD:/im);
+      if (moodIdx !== -1) {
+        rawOutput = rawOutput.slice(moodIdx);
+      }
 
       const moodMatch = rawOutput.match(/MOOD:\s*([^\n]+)/i);
       const fitMatch = rawOutput.match(/FIT:\s*([^\n]+)/i);
@@ -575,7 +645,7 @@ REPLY: [reply text]`
       const replyMatch = rawOutput.match(/REPLY:\s*([\s\S]+)$/i);
 
       let mood = moodMatch ? moodMatch[1].trim() : 'curious';
-      let fit = fitMatch ? fitMatch[1].trim() : 'Okay fit for a pitch';
+      let fit = fitMatch ? fitMatch[1].trim() : 'Okay fit';
       let takeaway = takeawayMatch ? takeawayMatch[1].trim() : '';
       let intent = intentMatch ? intentMatch[1].trim() : (isPostQuestion ? 'Analogy' : 'Perspective');
       let rawReply = replyMatch ? replyMatch[1].trim() : rawOutput;
@@ -593,9 +663,15 @@ REPLY: [reply text]`
         .replace(/^REPLY:[^\n]*\n?/i, '')
         .trim();
 
+      // If reply still has multiple trailing lines or thinking, grab the first clean paragraph
+      const firstBreak = rawReply.indexOf('\n');
+      if (firstBreak > 15) {
+        rawReply = rawReply.slice(0, firstBreak).trim();
+      }
+
       const text = lintReply(rawReply, lengthInfo.maxLen, take, allowEmoji, isPostQuestion, tactic === 'question');
       const freshness = calculateNovelty(text, previousDrafts);
-      sendResponse({ text, takeaway, intent, mood, fit, freshness });
+      sendResponse({ text, takeaway, intent, mood, fit, freshness, reasoning: result.reasoning });
       return;
     }
 
@@ -745,14 +821,25 @@ REPLY: [reply text]`
 
       const prompt = refinePromptParts.join('\n\n');
 
-      const result = await callGeminiWithFallback(ai, REPLY_MODEL, prompt, { temperature: 0.95, maxOutputTokens: 100 });
+      const focalImageUrl = (images && Array.isArray(images) && images.length > 0)
+        ? images[0]
+        : null;
+
+      const result = await callNemotron({
+        prompt,
+        imageUrl: focalImageUrl,
+        reasoningBudget: 128,
+        maxTokens: 2048,
+        temperature: 0.7,
+      });
+
       const text = lintReply(result.text || '', lengthInfo.maxLen, take, allowEmoji, isPostQuestion, action === 'question');
       const freshness = calculateNovelty(text, previousDrafts);
-      sendResponse({ text, intent, freshness });
+      sendResponse({ text, intent, freshness, reasoning: result.reasoning });
       return;
     }
   })().catch((error) => {
-    let msg = error?.message || 'Gemini request failed.';
+    let msg = error?.message || 'AI request failed.';
     if (
       msg.includes('503') ||
       msg.includes('429') ||
@@ -762,7 +849,7 @@ REPLY: [reply text]`
       msg.includes('resource_exhausted') ||
       msg.startsWith('{')
     ) {
-      msg = 'Gemini is momentarily busy — click Shape my reply to retry.';
+      msg = 'AI is momentarily busy — click Shape my reply to retry.';
     }
     sendResponse({ error: msg });
   });

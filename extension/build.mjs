@@ -25,12 +25,9 @@ await build({
   format: "esm",
   outfile: "dist/service-worker.js",
   define: {
-    __GEMINI_API_KEY__: JSON.stringify(env.GEMINI_API_KEY || ""),
-    __GEMINI_PROFILE_MODEL__: JSON.stringify(
-      env.GEMINI_PROFILE_MODEL || "gemini-3.6-flash",
-    ),
-    __GEMINI_REPLY_MODEL__: JSON.stringify(
-      env.GEMINI_REPLY_MODEL || "gemini-3.5-flash-lite",
+    __NVIDIA_API_KEY__: JSON.stringify(env.NVIDIA_API_KEY || ""),
+    __NVIDIA_MODEL__: JSON.stringify(
+      env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
     ),
   },
 });
@@ -41,7 +38,7 @@ await build({
   outfile: "dist/content.js",
 });
 console.log(
-  env.GEMINI_API_KEY
-    ? `Built with GEMINI_PROFILE_MODEL=${env.GEMINI_PROFILE_MODEL || "gemini-3.6-flash"} and GEMINI_REPLY_MODEL=${env.GEMINI_REPLY_MODEL || "gemini-3.5-flash-lite"}.`
-    : "Built without an API key. Add GEMINI_API_KEY to .env and rebuild.",
+  env.NVIDIA_API_KEY
+    ? `Built with NVIDIA_MODEL=${env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"}.`
+    : "Built without an API key. Add NVIDIA_API_KEY to .env and rebuild.",
 );

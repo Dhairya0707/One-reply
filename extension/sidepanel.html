@@ -121,18 +121,18 @@
                   title="Media detected — included in AI context"
                 >
                   <svg
-                    width="11"
-                    height="11"
+                    width="10"
+                    height="10"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="1.6"
+                    stroke-width="2"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <rect x="3" y="3.5" width="18" height="17" rx="4" />
-                    <circle cx="8.5" cy="8.5" r="1.75" />
-                    <path d="m21 15.5-4.2-4.2a2 2 0 0 0-2.8 0L5 20" />
+                    <rect width="18" height="18" x="3" y="3" rx="3" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <path d="m21 15-5-5L5 21" />
                   </svg>
                   <span id="postMediaBadgeText">Image</span>
                 </span>
@@ -147,15 +147,13 @@
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="1.8"
+                    stroke-width="2"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <path
-                      d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
-                    />
+                    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
                   </svg>
-                  <span id="postThreadBadgeText">Context</span>
+                  <span id="postThreadBadgeText">Thread</span>
                 </span>
                 <span id="postFitBadge" class="badge-micro fit">High fit</span>
                 <span
@@ -508,36 +506,14 @@
               </div>
             </div>
 
-            <!-- Metadata Chips -->
+            <!-- Metadata Chips (Single Row, Non-Wrapping) -->
             <div class="composer-meta-strip">
-              <span id="freshnessBadge" class="meta-chip">Variation</span>
-              <span id="intentBadge" class="meta-chip">Reply</span>
+              <span id="freshnessBadge" class="meta-chip fresh-chip">Fresh 100%</span>
+              <span id="intentBadge" class="meta-chip intent-chip">Reply</span>
               <span
                 id="draftMediaContextBadge"
                 class="meta-chip media-chip hidden"
                 title="Draft reflects image & visual context"
-              >
-                <svg
-                  width="11"
-                  height="11"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  style="margin-right: 3px"
-                >
-                  <rect x="3" y="3.5" width="18" height="17" rx="4" />
-                  <circle cx="8.5" cy="8.5" r="1.75" />
-                  <path d="m21 15.5-4.2-4.2a2 2 0 0 0-2.8 0L5 20" />
-                </svg>
-                <span id="draftMediaContextBadgeText">Image context</span>
-              </span>
-              <span
-                id="draftLinkContextBadge"
-                class="meta-chip link-chip hidden"
-                title="Draft reflects linked page or website context"
               >
                 <svg
                   width="10"
@@ -545,19 +521,15 @@
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  stroke-width="1.8"
+                  stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
-                  style="margin-right: 3px"
                 >
-                  <path
-                    d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-                  />
-                  <path
-                    d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-                  />
+                  <rect width="18" height="18" x="3" y="3" rx="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <path d="m21 15-5-5L5 21" />
                 </svg>
-                <span id="draftLinkContextBadgeText">Link context</span>
+                <span id="draftMediaContextBadgeText">Photo</span>
               </span>
               <span
                 id="draftThreadContextBadge"
@@ -570,14 +542,37 @@
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  stroke-width="1.8"
+                  stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
-                  style="margin-right: 3px"
                 >
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                  <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
                 </svg>
-                <span id="draftThreadContextBadgeText">Context aware</span>
+                <span id="draftThreadContextBadgeText">Thread</span>
+              </span>
+              <span
+                id="draftLinkContextBadge"
+                class="meta-chip link-chip hidden"
+                title="Draft reflects linked page or website context"
+              >
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                  />
+                  <path
+                    d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                  />
+                </svg>
+                <span id="draftLinkContextBadgeText">Link</span>
               </span>
             </div>
 
@@ -590,7 +585,7 @@
                   type="button"
                   title="Shorten the draft"
                 >
-                  Shorter
+                  ⚡ Shorter
                 </button>
                 <button
                   class="refine-chip"
@@ -598,15 +593,7 @@
                   type="button"
                   title="Make the point more direct"
                 >
-                  More direct
-                </button>
-                <button
-                  class="refine-chip"
-                  data-action="softer_pitch"
-                  type="button"
-                  title="Reduce self-promotion"
-                >
-                  Less promotional
+                  🎯 More direct
                 </button>
                 <button
                   class="refine-chip"
@@ -614,15 +601,7 @@
                   type="button"
                   title="Remove AI tells, clichés and em dashes (Humanizer)"
                 >
-                  Humanize
-                </button>
-                <button
-                  class="refine-chip"
-                  data-action="bolder"
-                  type="button"
-                  title="Make the stance more assertive"
-                >
-                  More assertive
+                  🌿 Humanize
                 </button>
                 <button
                   class="refine-chip"
@@ -630,7 +609,23 @@
                   type="button"
                   title="Add understated humor"
                 >
-                  Add humor
+                  🎭 Add humor
+                </button>
+                <button
+                  class="refine-chip"
+                  data-action="softer_pitch"
+                  type="button"
+                  title="Reduce self-promotion"
+                >
+                  🤝 Less promotional
+                </button>
+                <button
+                  class="refine-chip"
+                  data-action="bolder"
+                  type="button"
+                  title="Make the stance more assertive"
+                >
+                  🔥 Assertive
                 </button>
                 <button
                   class="refine-chip"
@@ -638,7 +633,7 @@
                   type="button"
                   title="End with a question"
                 >
-                  Add a question
+                  ❓ + Question
                 </button>
               </div>
             </div>
@@ -841,15 +836,15 @@
                 <!-- Context Awareness (Thread & Room Awareness) -->
                 <button
                   id="btnToggleContextAware"
-                  class="micro-toggle-chip active"
+                  class="micro-toggle-chip"
                   type="button"
                   role="switch"
-                  aria-checked="true"
+                  aria-checked="false"
                   title="Context awareness: reads existing comments for thread vibe, humor, and sarcasm"
                 >
                   <span>Context aware</span>
                   <span class="toggle-dot" aria-hidden="true"></span>
-                  <span id="dialContextAwareVal" class="option-pill-badge on">on</span>
+                  <span id="dialContextAwareVal" class="option-pill-badge off">off</span>
                 </button>
 
                 <!-- Algo Boost -->

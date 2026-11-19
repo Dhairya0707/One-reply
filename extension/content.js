@@ -542,12 +542,29 @@
   // -------------------------------------------------------------
   // On-Page Visual Highlight for Context Awareness Thread Tweets
   // -------------------------------------------------------------
-  let isContextAwarenessEnabled = true;
+  let isContextAwarenessEnabled = false;
+
+  const syncContextAwarenessSetting = () => {
+    try {
+      chrome.storage?.local?.get(["oneReplyDials", "dials"], (res) => {
+        const val =
+          res?.oneReplyDials?.contextAware ?? res?.dials?.contextAware;
+        if (typeof val === "boolean") {
+          isContextAwarenessEnabled = val;
+          if (!isContextAwarenessEnabled) {
+            clearThreadContextHighlights();
+          }
+        }
+      });
+    } catch {}
+  };
+
+  syncContextAwarenessSetting();
 
   try {
-    chrome.storage?.local?.get(["dials"], (res) => {
-      if (res?.dials && typeof res.dials.contextAware === "boolean") {
-        isContextAwarenessEnabled = res.dials.contextAware;
+    chrome.storage?.onChanged?.addListener((changes, areaName) => {
+      if (areaName === "local" && (changes.oneReplyDials || changes.dials)) {
+        syncContextAwarenessSetting();
       }
     });
   } catch {}
