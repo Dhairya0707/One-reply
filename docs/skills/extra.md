@@ -704,3 +704,251 @@ Component radii are role-specific: buttons consistently use `{rounded.md}` (10px
 - **Animation & Motion:** Interaction states do not include CSS animations, transitions, or timing curves. While one hover rule includes `transform: translateY(-3px)`, the transition duration and easing are not declared in the extracted data.
 - **Font Loading & Fallbacks:** The calSans font stack was measured as used but may include custom web fonts. Fallback behavior, font-weight rendering, and loading performance are not addressed here.
 - **Breakpoint Precision:** Measured breakpoints are where layout changes occurred at the time of extraction. Future redesigns or device-specific tweaks may require adjustment outside these fixed thresholds.
+
+---
+
+version: alpha
+name: Doblique Air
+description: A bright, lightweight utility system with playful sky imagery, strong clarity, and compact product-focused controls.
+colors:
+primary: "#121316"
+secondary: "#4D4D4D"
+tertiary: "#4BA8F7"
+neutral: "#FBFBFB"
+surface: "#FFFFFF"
+on-surface: "#121316"
+error: "#D94B4B"
+border: "#E4E4E4"
+accent-sky: "#4BA8F7"
+typography:
+headline-display:
+fontFamily: Cal Sans
+fontSize: 72px
+fontWeight: 600
+lineHeight: 75.6px
+letterSpacing: -1.8px
+headline-lg:
+fontFamily: Cal Sans
+fontSize: 30px
+fontWeight: 600
+lineHeight: 36px
+letterSpacing: -0.75px
+headline-md:
+fontFamily: Cal Sans
+fontSize: 24px
+fontWeight: 600
+lineHeight: 32px
+letterSpacing: -0.6px
+headline-sm:
+fontFamily: Cal Sans
+fontSize: 18px
+fontWeight: 600
+lineHeight: 22px
+body-lg:
+fontFamily: Cal Sans
+fontSize: 18px
+fontWeight: 600
+lineHeight: 28px
+body-md:
+fontFamily: Cal Sans
+fontSize: 16px
+fontWeight: 600
+lineHeight: 28px
+body-sm:
+fontFamily: Cal Sans
+fontSize: 15px
+fontWeight: 500
+lineHeight: 24px
+label-lg:
+fontFamily: Cal Sans
+fontSize: 16px
+fontWeight: 600
+lineHeight: 24px
+label-md:
+fontFamily: Cal Sans
+fontSize: 15px
+fontWeight: 600
+lineHeight: 22px
+label-sm:
+fontFamily: Cal Sans
+fontSize: 13px
+fontWeight: 600
+lineHeight: 18px
+caption:
+fontFamily: Cal Sans
+fontSize: 13px
+fontWeight: 500
+lineHeight: 18px
+micro:
+fontFamily: Cal Sans
+fontSize: 12px
+fontWeight: 500
+lineHeight: 16px
+rounded:
+none: 0px
+sm: 4px
+md: 10px
+lg: 18px
+xl: 24px
+full: 9999px
+spacing:
+xs: 8px
+sm: 16px
+md: 24px
+lg: 40px
+xl: 64px
+components:
+button-primary:
+backgroundColor: "#2C2E33"
+textColor: "#FFFFFF"
+typography: "{typography.label-md}"
+rounded: "{rounded.md}"
+padding: "13px 16px"
+size: "148px"
+height: "40px"
+button-secondary:
+backgroundColor: "transparent"
+textColor: "{colors.on-surface}"
+typography: "{typography.label-md}"
+rounded: "{rounded.sm}"
+padding: "13px 16px"
+size: "148px"
+height: "40px"
+button-link:
+backgroundColor: "transparent"
+textColor: "{colors.secondary}"
+typography: "{typography.body-sm}"
+rounded: "{rounded.none}"
+padding: "0px"
+card:
+backgroundColor: "{colors.surface}"
+textColor: "{colors.on-surface}"
+rounded: "{rounded.lg}"
+padding: "6px"
+input:
+backgroundColor: "{colors.surface}"
+textColor: "{colors.on-surface}"
+typography: "{typography.body-sm}"
+rounded: "{rounded.md}"
+padding: "12px 14px"
+height: "40px"
+chip:
+backgroundColor: "{colors.neutral}"
+textColor: "{colors.on-surface}"
+typography: "{typography.label-sm}"
+rounded: "{rounded.full}"
+padding: "6px 10px"
+navbar:
+backgroundColor: "transparent"
+textColor: "{colors.on-surface}"
+typography: "{typography.label-md}"
+padding: "16px 24px"
+dropzone:
+backgroundColor: "{colors.surface}"
+textColor: "{colors.on-surface}"
+rounded: "{rounded.lg}"
+padding: "24px"
+feature-tile:
+backgroundColor: "transparent"
+textColor: "{colors.on-surface}"
+typography: "{typography.body-md}"
+padding: "16px 24px"
+
+---
+
+# Doblique Air
+
+## Overview
+
+Doblique feels airy, friendly, and product-first: a browser tool suite presented with the ease of a consumer app and the clarity of a utility dashboard. The visual tone is bright and optimistic, using sky imagery and strong black typography to keep the page readable without feeling heavy. Spacing is generous in the hero and content sections, but controls stay compact and efficient, reflecting a tool-oriented audience that wants speed and simplicity.
+
+## Colors
+
+- **Primary (#121316):** The core ink tone for headlines, body copy, icons, and key UI chrome. It delivers the sharp contrast that keeps the interface crisp against the sky background and white surfaces.
+- **Secondary (#4D4D4D):** A softer supporting text color for navigation links, secondary labels, and subtle utility text. It helps reduce visual weight without losing legibility.
+- **Tertiary (#4BA8F7):** A bright sky-blue accent used to echo the background art and signal freshness, motion, and approachability. It works well for highlights, illustrative moments, and active states.
+- **Neutral (#FBFBFB):** A near-white backdrop tone that supports the light overall mood and keeps sections feeling open. Use it for page backgrounds and quiet surfaces.
+- **Surface (#FFFFFF):** The clean card and control surface color. It creates separation from the atmospheric background while remaining visually soft.
+- **On-surface (#121316):** The default text color on white cards, inputs, and panels. This maintains the site’s strong contrast and compact editorial look.
+- **Border (#E4E4E4):** A faint gray used for outlines, card edges, and structural separation. Borders are subtle rather than decorative.
+- **Error (#D94B4B):** Reserved for destructive actions and validation feedback. It should remain sparing so it doesn’t disrupt the calm, airy system.
+
+## Typography
+
+The system is built on Cal Sans, a rounded, confident sans serif that feels modern and slightly playful while still professional. Display text uses bold weights and tight negative letter spacing, especially in the main hero headline, to create a punchy, compact editorial presence.
+
+- **headline-display / h1:** Large 72px, 600 weight, with strong negative tracking for the hero statement.
+- **headline-lg / h2:** Used for section titles and prominent supporting headings; still compact and assertive.
+- **headline-md / h3:** Ideal for card titles, tool names, and feature headings.
+- **headline-sm / h4:** Small but still semibold, suited to UI labels that need emphasis.
+- **body-lg and body-md:** Used for explanatory copy and supporting descriptions. The line height is generous enough to keep long utility descriptions readable.
+- **body-sm and label levels:** Used for navigation, controls, metadata, and button text. Uppercase styling is not a dominant pattern here; clarity and brevity matter more than decorative casing.
+- **caption and micro:** For helper text, trust messages, and quiet supporting information such as device/privacy notes.
+
+## Layout
+
+The layout is centered and hero-led, with a strong vertical hierarchy and a fixed-feeling content column rather than a dense dashboard grid. Major content blocks sit on a broad canvas with lots of breathing room, and the central dropzone becomes the dominant focal point.
+
+Spacing follows a simple rhythm based on 8px increments: xs 8px, sm 16px, md 24px, lg 40px, and xl 64px. Use these values to keep the page coherent, with larger jumps for major section separation and smaller gaps inside cards and controls. Cards and panels use modest internal padding rather than oversized gutters, reinforcing the lightweight utility feel.
+
+## Elevation & Depth
+
+Depth is handled subtly. The system relies on white surfaces, soft borders, and a small, refined shadow rather than dramatic elevation. The card treatment uses a delicate outline plus light shadow to float above the background without feeling heavy or glossy.
+
+The overall look is intentionally flat outside of the main dropzone and top search fields, so contrast and layering come from tonal separation, not stacked shadows. This keeps the interface calm and fast, which matches the “light as air” positioning.
+
+## Shapes
+
+The shape language is soft but restrained. Interactive elements use a medium radius around 10px, while cards expand to 18px for a friendlier, more approachable container feel. Full rounding is reserved for pills, chips, and compact badges.
+
+Avoid overly ornate curves. The system should feel polished and modern, with enough softness to match the sky theme but enough structure to keep tool interfaces efficient.
+
+## Components
+
+**Buttons**
+
+- Primary buttons use `button-primary`: dark fill, white text, 10px radius, and compact 13px 16px padding. They should feel decisive and tactile, like the “Choose a file” action.
+- Secondary buttons use `button-secondary`: transparent fill, dark text, and an outlined treatment with a smaller 4px radius. Use them for less prominent actions.
+- Link buttons use `button-link`: minimal, text-only, no border or fill. Use these for navigation-like actions and subtle helpers.
+- Buttons should remain compact at about 40px tall, with semibold text and no overly wide horizontal padding.
+
+**Cards**
+
+- Use `card` for the main upload surface and similar framed modules. White background, 18px rounding, and a very light shadow create a soft floating panel.
+- Card padding should stay modest; the container itself should feel light, not bulky.
+
+**Inputs**
+
+- Inputs are clean white fields with subtle borders and rounded corners. The search bar and tool search field should be visually simple, with clear icon placement and comfortable but compact padding.
+- Maintain high contrast between placeholder text and the white surface, but avoid heavy emphasis.
+
+**Dropzone**
+
+- `dropzone` should be the largest interactive surface on the page, centered and highly legible.
+- The content hierarchy inside the dropzone should be icon first, then headline, then supporting text, then primary action.
+- Keep the padding spacious so the panel feels inviting without becoming empty.
+
+**Navbar**
+
+- Navigation is slim, horizontally distributed, and text-forward. Links should be lightweight and compact, with dropdown indicators used sparingly.
+- The brand mark should remain crisp and dark, with the search field and theme toggle aligned to the right.
+
+**Feature tiles**
+
+- Feature blocks like Free, Private, and Light should be minimal, centered, and icon-led.
+- Use simple vertical stacks with small labels and short supporting copy. Divider lines may be used to separate tiles, but they should stay faint.
+
+**Chips and badges**
+
+- Chips should be pill-shaped and understated, using neutral backgrounds and concise text. Reserve them for small labels, keyboard hints, or status cues.
+
+## Do's and Don'ts
+
+- Do keep the interface bright, airy, and centered around one primary action.
+- Do use Cal Sans with strong weights and tight headline tracking for a confident utility feel.
+- Do favor subtle borders and light shadow over heavy depth effects.
+- Do keep controls compact, especially buttons and inputs, so the page feels efficient.
+- Don't introduce dark surfaces broadly; the design should stay predominantly light.
+- Don't use overly rounded or bubbly shapes beyond the defined pill treatments.
+- Don't overdecorate cards or inputs with strong gradients, thick shadows, or noisy chrome.
+- Don't make secondary text too faint; readability is essential in a utility-focused product.

@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "page-mascot": {
+      "source": "nilbuild/page-mascot",
+      "commit": "76a44ed9180063bf4852b9dd724b656f4a828ac7",
+      "sourceType": "github",
+      "skillPath": "skills/page-mascot/SKILL.md",
+      "computedHash": "39dff7a4a06c82cb1710724665c6d6ae01393b343c4b3a13eb0c42d6d23cc0a0"
+    }
+  }
+}

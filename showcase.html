@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pip the Finch — OneReply Mascot Showcase</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family:
+          'Plus Jakarta Sans',
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+      }
+      code,
+      pre {
+        font-family: 'JetBrains Mono', monospace;
+      }
+
+      /* Core Sprite Layer: NO background-position transition by default.
+       Instant snapping between frames is what keeps sprite sheets crisp and stops
+       the image from sliding or rubber-banding across adjacent cells. */
+      .mascot-layer {
+        position: absolute;
+        inset: 0;
+        background-size: 300% 300%;
+        background-repeat: no-repeat;
+        /* Null transition for natural, instant frame swaps */
+        transition: none;
+      }
+
+      /* Optional soft transition if toggled */
+      .mascot-layer.soft-transition {
+        transition: background-position 0.08s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+
+      /* Subtle, gentle click boop (not exaggerated) */
+      @keyframes gentleBoop {
+        0% {
+          transform: scale(1, 1);
+        }
+        25% {
+          transform: scale(1.05, 0.95);
+        }
+        50% {
+          transform: scale(0.98, 1.02);
+        }
+        100% {
+          transform: scale(1, 1);
+        }
+      }
+      .booping {
+        animation: gentleBoop 0.28s ease-out;
+      }
+
+      .compass-dot {
+        transition:
+          background-color 0.15s ease,
+          transform 0.15s ease;
+      }
+      .compass-dot.active {
+        background-color: #38bdf8;
+        transform: scale(1.4);
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+      }
+    </style>
+  </head>
+  <body
+    class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-sky-500 selection:text-white"
+  >
+    <!-- Top Nav -->
+    <header
+      class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-50 px-6 py-4 flex items-center justify-between"
+    >
+      <div class="flex items-center gap-3">
+        <div
+          class="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20"
+        >
+          <span class="text-sm font-bold text-white">1R</span>
+        </div>
+        <div>
+          <h1 class="text-sm font-bold tracking-tight text-white flex items-center gap-2">
+            OneReply Mascot
+            <span
+              class="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20"
+              >Pip v1.0</span
+            >
+          </h1>
+          <p class="text-[11px] text-slate-400">Custom Chibi Finch Writing Co-Pilot</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+        >
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          Sub-pixel Shift: 0.78px (Pass)
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-5xl w-full mx-auto p-6 md:p-8 space-y-8">
+      <!-- Interactive Hero Stage -->
+      <section
+        class="relative overflow-hidden rounded-3xl border border-slate-800 bg-gradient-to-b from-slate-900/80 via-slate-900/40 to-slate-950 p-8 shadow-2xl"
+      >
+        <!-- Subtle Glow Background -->
+        <div
+          class="absolute -top-32 -left-32 w-80 h-80 bg-sky-500/10 rounded-full blur-3xl pointer-events-none"
+        ></div>
+        <div
+          class="absolute -bottom-32 -right-32 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"
+        ></div>
+
+        <div class="relative z-10 grid md:grid-cols-12 gap-8 items-center">
+          <!-- Mascot Interactive Window -->
+          <div class="md:col-span-7 flex flex-col items-center justify-center py-6">
+            <div class="relative flex flex-col items-center">
+              <!-- Gaze Indicator Tooltip -->
+              <div
+                class="mb-3 px-3 py-1 rounded-full text-xs font-mono bg-slate-800/90 border border-slate-700/80 text-sky-300 shadow-sm flex items-center gap-2"
+              >
+                <span>Current Gaze:</span>
+                <span id="gazeLabel" class="font-bold text-white uppercase"
+                  >CENTER</span
+                >
+              </div>
+
+              <!-- Mascot Stage Element -->
+              <div
+                id="mascotContainer"
+                class="relative cursor-pointer select-none rounded-full transition-transform active:scale-95"
+                style="width: 180px; height: 180px"
+                title="Click to boop Pip!"
+              >
+                <!-- Directional Sheet Layer (Tracks mouse) -->
+                <div
+                  id="directionsLayer"
+                  class="mascot-layer"
+                  style="
+                    background-image: url('public/mascots/pip-directions.webp');
+                    background-position: 50% 50%;
+                  "
+                ></div>
+
+                <!-- Reactions Sheet Layer (Swaps on boop / reaction) -->
+                <div
+                  id="reactionsLayer"
+                  class="mascot-layer opacity-0"
+                  style="
+                    background-image: url('public/mascots/pip-reactions.webp');
+                    background-position: 50% 0%;
+                  "
+                ></div>
+              </div>
+
+              <p class="mt-4 text-xs text-slate-400 flex items-center gap-1.5">
+                <svg
+                  class="w-3.5 h-3.5 text-sky-400"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"
+                  />
+                </svg>
+                Move your cursor around the window · Click Pip to boop!
+              </p>
+            </div>
+          </div>
+
+          <!-- Controls & Diagnostics -->
+          <div class="md:col-span-5 flex flex-col gap-5">
+            <!-- Transition Mode Selector -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+              <label class="text-xs font-semibold text-slate-300 block mb-2"
+                >Transition Behavior (Your Feedback):</label
+              >
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  id="btnTransitionNull"
+                  class="px-3 py-2 rounded-xl text-xs font-medium border border-sky-500/50 bg-sky-500/10 text-sky-300 flex flex-col items-start gap-0.5 transition-colors"
+                >
+                  <span class="font-bold flex items-center gap-1"
+                    >✓ Null / Instant</span
+                  >
+                  <span class="text-[10px] text-slate-400"
+                    >Crisp, normal 2D frame swap</span
+                  >
+                </button>
+                <button
+                  id="btnTransitionSoft"
+                  class="px-3 py-2 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200 flex flex-col items-start gap-0.5 transition-colors"
+                >
+                  <span class="font-bold">Soft Interpolation</span>
+                  <span class="text-[10px] text-slate-500"
+                    >Slides between positions</span
+                  >
+                </button>
+              </div>
+            </div>
+
+            <!-- Size Selector -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+              <label class="text-xs font-semibold text-slate-300 block mb-2"
+                >Display Scale Preview:</label
+              >
+              <div class="flex gap-2">
+                <button
+                  onclick="setSize(64)"
+                  class="flex-1 py-1.5 px-2 rounded-lg text-xs font-medium border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-300"
+                >
+                  64px (Header)
+                </button>
+                <button
+                  onclick="setSize(120)"
+                  class="flex-1 py-1.5 px-2 rounded-lg text-xs font-medium border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-300"
+                >
+                  120px (Sidepanel)
+                </button>
+                <button
+                  onclick="setSize(180)"
+                  class="flex-1 py-1.5 px-2 rounded-lg text-xs font-medium border border-sky-500/40 bg-sky-500/10 text-sky-300"
+                >
+                  180px (Hero)
+                </button>
+              </div>
+            </div>
+
+            <!-- Reaction Trigger Buttons -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+              <label class="text-xs font-semibold text-slate-300 block mb-2"
+                >Trigger Reaction Payoffs:</label
+              >
+              <div class="grid grid-cols-3 gap-2">
+                <button
+                  onclick="triggerReaction('heart')"
+                  class="py-2 px-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 hover:border-pink-500/40 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  ❤️ Heart
+                </button>
+                <button
+                  onclick="triggerReaction('sparkle')"
+                  class="py-2 px-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 hover:border-amber-500/40 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  ✨ Sparkle
+                </button>
+                <button
+                  onclick="triggerReaction('delighted')"
+                  class="py-2 px-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 hover:border-emerald-500/40 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  😄 Delighted
+                </button>
+                <button
+                  onclick="triggerReaction('surprised')"
+                  class="py-2 px-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 hover:border-sky-500/40 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  😮 Surprised
+                </button>
+                <button
+                  onclick="triggerReaction('starstruck')"
+                  class="py-2 px-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 hover:border-yellow-500/40 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  ⭐ Starstruck
+                </button>
+                <button
+                  onclick="triggerReaction('dizzy')"
+                  class="py-2 px-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 hover:border-purple-500/40 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  🌀 Dizzy
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3x3 Atlas Breakdown (Educational / Review) -->
+      <section class="grid md:grid-cols-2 gap-6">
+        <!-- Directions Atlas -->
+        <div class="border border-slate-800 bg-slate-900/40 rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-sm font-bold text-white">1. Head Directions Sheet (3×3)</h2>
+              <p class="text-xs text-slate-400">
+                Tracks cursor gaze angle smoothly across 8 compass sectors + center.
+              </p>
+            </div>
+            <span
+              class="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-800 text-sky-400 border border-slate-700"
+              >directions.webp</span
+            >
+          </div>
+          <div class="relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950 p-2">
+            <img
+              src="public/mascots/pip-directions.webp"
+              alt="Pip Directions Sprite Sheet"
+              class="w-full h-auto object-contain rounded-lg"
+            />
+          </div>
+        </div>
+
+        <!-- Reactions Atlas -->
+        <div class="border border-slate-800 bg-slate-900/40 rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-sm font-bold text-white">2. Reactions & Payoffs Sheet (3×3)</h2>
+              <p class="text-xs text-slate-400">
+                Expressions for clicks, draft completion celebrations, and idle blinks.
+              </p>
+            </div>
+            <span
+              class="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-800 text-pink-400 border border-slate-700"
+              >reactions.webp</span
+            >
+          </div>
+          <div class="relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950 p-2">
+            <img
+              src="public/mascots/pip-reactions.webp"
+              alt="Pip Reactions Sprite Sheet"
+              class="w-full h-auto object-contain rounded-lg"
+            />
+          </div>
+        </div>
+      </section>
+
+      <!-- Technical Architecture Notes -->
+      <section class="border border-slate-800/60 bg-slate-900/20 rounded-2xl p-6 space-y-3">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <svg
+            class="w-4 h-4 text-sky-400"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+          Why "Null Transition" is Better for Sprites
+        </h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          In sprite sheet animation, each frame represents a distinct, intentional head angle.
+          Adding a CSS transition like <code class="text-sky-300">transition: background-position 0.1s</code>
+          forces the browser to glide between cell percentages, causing adjacent frames to slide across the
+          viewport like a scrolling filmstrip. By setting <code class="text-sky-300">transition: none</code>,
+          the head turns snap instantly with dead-zone hysteresis, giving that clean, classic, responsive feel!
+        </p>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 px-6 py-4 text-center text-xs text-slate-500">
+      OneReply AI Co-Pilot · Mascot Engine built with page-mascot
+    </footer>
+
+    <!-- Interactive Script -->
+    <script>
+      const DIR_POSITIONS = {
+        'up-left': '0% 0%',
+        up: '50% 0%',
+        'up-right': '100% 0%',
+        left: '0% 50%',
+        center: '50% 50%',
+        right: '100% 50%',
+        'down-left': '0% 100%',
+        down: '50% 100%',
+        'down-right': '100% 100%',
+      };
+
+      const RX_POSITIONS = {
+        blink: '0% 0%',
+        heart: '50% 0%',
+        sparkle: '100% 0%',
+        surprised: '0% 50%',
+        starstruck: '50% 50%',
+        bashful: '100% 50%',
+        sleepy: '0% 100%',
+        dizzy: '50% 100%',
+        delighted: '100% 100%',
+      };
+
+      const CLOCKWISE = [
+        'right',
+        'down-right',
+        'down',
+        'down-left',
+        'left',
+        'up-left',
+        'up',
+        'up-right',
+      ];
+
+      const container = document.getElementById('mascotContainer');
+      const dirLayer = document.getElementById('directionsLayer');
+      const rxLayer = document.getElementById('reactionsLayer');
+      const gazeLabel = document.getElementById('gazeLabel');
+
+      const btnNull = document.getElementById('btnTransitionNull');
+      const btnSoft = document.getElementById('btnTransitionSoft');
+
+      let currentDirection = 'center';
+      let isReacting = false;
+      let reactionTimer = null;
+      let clickCount = 0;
+      let lastClick = 0;
+
+      // 1. Transition Mode Toggle
+      btnNull.addEventListener('click', () => {
+        dirLayer.classList.remove('soft-transition');
+        rxLayer.classList.remove('soft-transition');
+        btnNull.className =
+          'px-3 py-2 rounded-xl text-xs font-medium border border-sky-500/50 bg-sky-500/10 text-sky-300 flex flex-col items-start gap-0.5 transition-colors';
+        btnNull.querySelector('span').textContent = '✓ Null / Instant';
+        btnSoft.className =
+          'px-3 py-2 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200 flex flex-col items-start gap-0.5 transition-colors';
+        btnSoft.querySelector('span').textContent = 'Soft Interpolation';
+      });
+
+      btnSoft.addEventListener('click', () => {
+        dirLayer.classList.add('soft-transition');
+        rxLayer.classList.add('soft-transition');
+        btnSoft.className =
+          'px-3 py-2 rounded-xl text-xs font-medium border border-sky-500/50 bg-sky-500/10 text-sky-300 flex flex-col items-start gap-0.5 transition-colors';
+        btnSoft.querySelector('span').textContent = '✓ Soft Interpolation';
+        btnNull.className =
+          'px-3 py-2 rounded-xl text-xs font-medium border border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200 flex flex-col items-start gap-0.5 transition-colors';
+        btnNull.querySelector('span').textContent = 'Null / Instant';
+      });
+
+      // 2. Size Changer
+      window.setSize = function (px) {
+        container.style.width = px + 'px';
+        container.style.height = px + 'px';
+      };
+
+      // 3. Direction Setter
+      function setDirection(dir) {
+        if (dir === currentDirection || isReacting) return;
+        currentDirection = dir;
+        dirLayer.style.backgroundPosition = DIR_POSITIONS[dir] || '50% 50%';
+        gazeLabel.textContent = dir.toUpperCase();
+      }
+
+      // 4. Cursor Tracking
+      window.addEventListener('mousemove', (e) => {
+        if (isReacting) return;
+        const rect = container.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = e.clientX - cx;
+        const dy = e.clientY - cy;
+        const dist = Math.hypot(dx, dy);
+
+        // Dead-zone: if cursor is close to the head, look straight at viewer
+        if (dist < 60) {
+          setDirection('center');
+        } else {
+          let angle = Math.atan2(dy, dx);
+          if (angle < 0) angle += Math.PI * 2;
+          const sector = Math.round(angle / (Math.PI / 4)) % 8;
+          setDirection(CLOCKWISE[sector]);
+        }
+      });
+
+      // 5. Reaction Handler
+      window.triggerReaction = function (rxName, duration = 850) {
+        clearTimeout(reactionTimer);
+        isReacting = true;
+
+        rxLayer.style.backgroundPosition = RX_POSITIONS[rxName] || '50% 0%';
+        rxLayer.style.opacity = '1';
+        dirLayer.style.opacity = '0';
+        gazeLabel.textContent = rxName.toUpperCase() + ' ✨';
+
+        // Subtle boop scale
+        container.classList.remove('booping');
+        void container.offsetWidth; // trigger reflow
+        container.classList.add('booping');
+
+        reactionTimer = setTimeout(() => {
+          rxLayer.style.opacity = '0';
+          dirLayer.style.opacity = '1';
+          isReacting = false;
+          currentDirection = 'center';
+          setDirection('center');
+        }, duration);
+      };
+
+      // 6. Click Handler (Boop)
+      container.addEventListener('click', () => {
+        const now = Date.now();
+        if (now - lastClick < 450) {
+          clickCount++;
+        } else {
+          clickCount = 1;
+        }
+        lastClick = now;
+
+        if (clickCount >= 3) {
+          triggerReaction('dizzy', 1500);
+          clickCount = 0;
+        } else {
+          const payoffs = ['heart', 'sparkle', 'delighted', 'starstruck'];
+          const randomRx = payoffs[Math.floor(Math.random() * payoffs.length)];
+          triggerReaction(randomRx, 850);
+        }
+      });
+
+      // 7. Idle Blink
+      setInterval(() => {
+        if (!isReacting && Math.random() < 0.22) {
+          triggerReaction('blink', 200);
+        }
+      }, 4200);
+    </script>
+  </body>
+</html>

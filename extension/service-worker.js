@@ -14,15 +14,14 @@ const REPLY_MODEL =
     ? __GEMINI_REPLY_MODEL__
     : "gemini-3.5-flash-lite";
 
-async function callGeminiWithFallback(ai, preferredModel, contents, config = { temperature: 1.1 }) {
+async function callGeminiWithFallback(ai, preferredModel, contents, config = { temperature: 1.0, maxOutputTokens: 220 }) {
   const models = [
     ...new Set(
       [
         preferredModel,
-        "gemini-3.6-flash",
-        "gemini-3.8-flash",
-        "gemini-3.1-flash-lite",
         "gemini-2.5-flash",
+        "gemini-3.1-flash-lite",
+        "gemini-3.8-flash",
       ].filter(Boolean),
     ),
   ];
@@ -64,7 +63,7 @@ async function callGeminiWithFallback(ai, preferredModel, contents, config = { t
           msg.includes("network");
 
         if (isTransient && attempt === 0) {
-          const delay = 750 + Math.floor(Math.random() * 300);
+          const delay = 250 + Math.floor(Math.random() * 150);
           await new Promise((resolve) => setTimeout(resolve, delay));
           continue; // Retry once on same model
         }
@@ -125,92 +124,62 @@ const TACTIC_INSTRUCTIONS = {
 
 function resolveTacticInstruction(tactic) {
   const key = String(tactic || "auto").toLowerCase().replace(/\s+/g, "_");
-  return TACTIC_INSTRUCTIONS[key] || TACTIC_INSTRUCTIONS.auto;
+  if (!key || key === "auto") return "";
+  const map = {
+    value_first: "TACTIC: Value first. Concrete insight without preamble.",
+    curiosity: "TACTIC: Curiosity. Ask an intriguing, pointed question.",
+    social_proof: "TACTIC: Real-world benchmark or field data.",
+    problem_fix: "TACTIC: Pinpoint the root bottleneck and suggest a fix.",
+    question: "TACTIC: Sharp conversational question.",
+    mini_story: "TACTIC: 1-sentence lived experience or war story.",
+    contrarian: "TACTIC: Contrarian. Respectful pushback against consensus.",
+    direct: "TACTIC: Direct take. High density, zero filler.",
+  };
+  return map[key] || "";
 }
 
 function resolveSpinInstruction(spin) {
   const key = String(spin || "steady").toLowerCase();
   return key.includes("provocative")
-    ? "SPIN: PROVOCATIVE. Edgy, high-conviction perspective that challenges assumptions and sparks debate."
-    : "SPIN: STEADY. Balanced, thoughtful, constructive tone.";
+    ? "SPIN: Provocative. Edgy, high-conviction perspective that challenges assumptions."
+    : "";
 }
 
 function resolvePitchInstruction(pitch) {
   const key = String(pitch || "off").toLowerCase();
   return key.includes("soft")
-    ? "PITCH: SOFT. Naturally bridge the conversation to your bio/project if relevant, without being pushy."
-    : "PITCH: OFF. Zero self-promotion or product pitching. Pure peer conversation.";
+    ? "PITCH: Soft. Naturally bridge to your project only if directly relevant."
+    : "";
 }
 
 const TONE_INSTRUCTIONS = {
-  friendly: `TONE: FRIENDLY & CONVERSATIONAL (NORMAL PEER).
-Warm, approachable peer camaraderie. Talk directly to the author like a smart friend in the same space. Validate their point casually with specific details from their post, and keep the dialogue flowing naturally.`,
-
-  casual: `TONE: CASUAL & RELAXED.
-Everyday, unforced human peer talk. Like texting a smart friend on Twitter. Down-to-earth, genuine reaction, zero pretense, natural light banter.`,
-
-  sharp: `TONE: SHARP & ANALYTICAL.
-Direct, counter-intuitive insight. Cut straight to the core tradeoff, paradox, or reality without being rude. High conviction, crisp, and intellectually sharp.`,
-
-  witty: `TONE: WITTY & LIGHT.
-Dry humor, playful tease, or self-aware callback playing off the author's setup. Understated and natural. ZERO forced puns or slapstick jokes.`,
-
-  bold: `TONE: BOLD & CONTRARIAN.
-Decisive, high-conviction perspective that challenges the consensus or stands out in the replies.`,
-
-  empathetic: `TONE: EMPATHETIC & VALIDATING.
-Supportive, lived-experience peer perspective. Validate the real hurdle, mystery, or experience. Thoughtful and grounded.`,
-
-  pro: `TONE: PROFESSIONAL / EXPERT.
-Concise, industry-grounded insight. Focused on practical execution, architecture, tradeoffs, or real-world outcomes. Clear and authoritative without jargon.`,
+  friendly: "TONE: Friendly, warm peer camaraderie on X.",
+  casual: "TONE: Casual, relaxed, everyday peer texting.",
+  sharp: "TONE: Sharp, direct, analytical insight.",
+  witty: "TONE: Witty, light humor, dry irony, playful banter.",
+  bold: "TONE: Bold, high-conviction stance.",
+  empathetic: "TONE: Empathetic, supportive, lived-experience perspective.",
+  pro: "TONE: Professional, crisp, grounded execution insight.",
 };
 
 function resolveToneInstruction(tone, isPostQuestion = false) {
   const key = String(tone || "").toLowerCase();
-  if (key.includes("casual")) {
-    return isPostQuestion
-      ? "TONE: CASUAL & RELAXED. Everyday human talk on X. Answer the author's question with a crisp take or down-to-earth analogy. Zero pretense. ZERO counter-questions."
-      : TONE_INSTRUCTIONS.casual;
-  }
-  if (key.includes("sharp") || key.includes("analytical")) {
-    return isPostQuestion
-      ? "TONE: SHARP & ANALYTICAL. Direct, counter-intuitive answer to their question. Cut straight to the core tradeoff, paradox, or reality. High conviction and intellectually sharp. ZERO counter-questions."
-      : TONE_INSTRUCTIONS.sharp;
-  }
-  if (key.includes("witty") || key.includes("humor")) {
-    return isPostQuestion
-      ? "TONE: WITTY & LIGHT. Dry humor or clever analogy playing off the author's question. Understated and natural. ZERO forced puns. ZERO counter-questions."
-      : TONE_INSTRUCTIONS.witty;
-  }
-  if (key.includes("bold") || key.includes("contrarian")) {
-    return isPostQuestion
-      ? "TONE: BOLD & CONTRARIAN. Decisive, high-conviction answer that challenges the premise or consensus on this question. ZERO counter-questions."
-      : TONE_INSTRUCTIONS.bold;
-  }
-  if (key.includes("empathetic") || key.includes("supportive")) {
-    return isPostQuestion
-      ? "TONE: EMPATHETIC & GROUNDED. Supportive, lived-experience answer validating the question. Thoughtful and grounded. ZERO counter-questions."
-      : TONE_INSTRUCTIONS.empathetic;
-  }
-  if (key.includes("pro") || key.includes("expert")) {
-    return isPostQuestion
-      ? "TONE: PROFESSIONAL / EXPERT. Concise, industry-grounded answer to their question focused on mechanics, architecture, or real-world tradeoffs. Clear and authoritative. ZERO counter-questions."
-      : TONE_INSTRUCTIONS.pro;
-  }
-  return isPostQuestion
-    ? "TONE: FRIENDLY & ENGAGING. Warm, approachable peer camaraderie. Answer their question directly with a relatable analogy or warm perspective. ZERO counter-questions."
-    : TONE_INSTRUCTIONS.friendly;
+  let baseTone = TONE_INSTRUCTIONS.friendly;
+  if (key.includes("casual")) baseTone = TONE_INSTRUCTIONS.casual;
+  else if (key.includes("sharp") || key.includes("analytical")) baseTone = TONE_INSTRUCTIONS.sharp;
+  else if (key.includes("witty") || key.includes("humor")) baseTone = TONE_INSTRUCTIONS.witty;
+  else if (key.includes("bold") || key.includes("contrarian")) baseTone = TONE_INSTRUCTIONS.bold;
+  else if (key.includes("empathetic") || key.includes("supportive")) baseTone = TONE_INSTRUCTIONS.empathetic;
+  else if (key.includes("pro") || key.includes("expert")) baseTone = TONE_INSTRUCTIONS.pro;
+
+  return isPostQuestion ? `${baseTone} ZERO counter-questions.` : baseTone;
 }
 
 function resolveStyleInstruction(style) {
   const key = String(style || "").toLowerCase();
-  if (key.includes("sharp")) {
-    return "STYLE: SHARP & PUNCHY. Active verbs, high intellectual density, tight pacing.";
-  }
-  if (key.includes("expert")) {
-    return "STYLE: EXPERT & NUANCED. Seasoned insider perspective, highlighting non-obvious mechanics.";
-  }
-  return "STYLE: PLAIN & NATURAL. Grounded, everyday vocabulary. No purple prose, no complex rhetorical flourishes.";
+  if (key.includes("sharp")) return "STYLE: Sharp, active verbs, high density.";
+  if (key.includes("expert")) return "STYLE: Expert, nuanced insider perspective.";
+  return "";
 }
 
 function resolveLengthConstraints(length, isPostQuestion = false) {
@@ -283,6 +252,15 @@ function lintReply(rawText, maxLen = 280, userTake = '', allowEmoji = true, isPo
 
   // 5. Strip hollow praise openers
   text = text.replace(/^(great post|incredible insights?|love this|so sleek!?)[!,.]*\s*/i, '');
+
+  // 5b. Deterministic AI Tell & Buzzword Eradication (WikiProject AI Cleanup)
+  text = text.replace(/\b(delve|tapestry|testament to|pivotal moment|evolving landscape)\b/gi, '')
+    .replace(/\bserves as a\b/gi, 'is a')
+    .replace(/\bstands as a\b/gi, 'is a')
+    .replace(/\bserves as\b/gi, 'is')
+    .replace(/\bstands as\b/gi, 'is')
+    .replace(/\bboasts\b/gi, 'has')
+    .replace(/\bfeatures\b/gi, 'has');
 
   // 6. Safeguard for Question Posts: Never end with or deflect with a counter-question unless explicitly requested!
   if (isPostQuestion && !allowQuestion && text.includes('?')) {
@@ -455,8 +433,14 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
         authorHandle,
         cardContext,
         quoteContext,
+        linkUrl,
+        linkDomain,
+        cardTitle,
+        cardDescription,
+        hasLink,
         hasImage,
         hasVideo,
+        isGif,
         imageAlt,
         images,
         take,
@@ -471,181 +455,117 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
         pitch = 'off',
         spin = 'steady',
         algoMode = false,
+        humanTone = false,
+        contextAware = true,
+        threadComments = [],
         previousDrafts
       } = message;
 
-      let userProfile = (profile || "").trim();
-      let userGuidance = (guidance || "").trim();
+      let userProfile = useMyVoice ? (profile || "").trim() : "";
+      let userGuidance = useMyVoice ? (guidance || "").trim() : "";
 
-      if (useMyVoice !== false) {
-        if (!userProfile) {
-          const stored = await chrome.storage.local.get([
-            "voiceProfile",
-            "voiceProfileMarkdown",
-            "customInstructions",
-          ]);
-          userProfile = (
-            stored.voiceProfile ||
-            stored.voiceProfileMarkdown ||
-            ""
-          ).trim();
-          if (!userGuidance) {
-            userGuidance = (stored.customInstructions || "").trim();
-          }
+      if (useMyVoice && !userProfile) {
+        const stored = await chrome.storage.local.get([
+          "voiceProfile",
+          "voiceProfileMarkdown",
+          "customInstructions",
+        ]);
+        userProfile = (
+          stored.voiceProfile ||
+          stored.voiceProfileMarkdown ||
+          ""
+        ).trim();
+        if (!userGuidance) {
+          userGuidance = (stored.customInstructions || "").trim();
         }
-      } else {
-        userProfile = "";
       }
 
-      const mediaFlags = [];
-      if (hasImage) mediaFlags.push('Image attached' + (imageAlt ? ` (alt text: "${imageAlt}")` : ''));
-      if (hasVideo) mediaFlags.push('Video attached');
-      const mediaInfo = mediaFlags.join(', ');
+      // Conditional context blocks based STRICTLY on active toggles & post media
+      const linkRuleBlock = (hasLink || linkDomain || cardContext)
+        ? `LINK CONTEXT: ${linkDomain || linkUrl || 'link'}${cardTitle ? ` ("${cardTitle}")` : ''}${cardContext ? ` - ${cardContext.slice(0, 80)}` : ''}. Directly engage with what is linked.`
+        : '';
+
+      const mediaRuleBlock = (hasImage || hasVideo || isGif)
+        ? `MEDIA CONTEXT: Author attached ${isGif ? 'a GIF reaction clip' : hasVideo ? 'a video' : 'an image/meme'}${imageAlt ? ` ("${imageAlt}")` : ''}. React naturally to this visual punchline.`
+        : '';
+
+      const threadContextBlock = (contextAware && Array.isArray(threadComments) && threadComments.length > 0)
+        ? `THREAD CONTEXT (${threadComments.length} replies - do NOT repeat or echo their exact points):\n${threadComments.slice(0, 3).map(c => `• ${c.handle}: "${c.text}"`).join('\n')}`
+        : '';
+
+      const userTakeBlock = take && take.trim()
+        ? `USER ANGLE (MANDATORY): Reply MUST express or build on: "${take.trim()}"`
+        : '';
+
+      const humanToneBlock = humanTone
+        ? `HUMAN TONE: Strictly purge AI tells (no "not just X but Y", no "-ing" participle riders, no buzzwords like delve/tapestry). Asymmetric human conversational rhythm.`
+        : '';
+
+      const algoBlock = algoMode
+        ? `ALGO BOOST: Maximize author reply probability (+75x). High-contrast opening words. Zero hashtags or links.`
+        : '';
 
       const isPostQuestion = isQuestionPost(post);
+      const pitchBlock = resolvePitchInstruction(pitch);
+      const tacticBlock = resolveTacticInstruction(tactic);
+      const spinBlock = resolveSpinInstruction(spin);
       const toneInstruction = resolveToneInstruction(tone, isPostQuestion);
       const styleInstruction = resolveStyleInstruction(style);
       const lengthInfo = resolveLengthConstraints(length, isPostQuestion);
-      const tacticInstruction = resolveTacticInstruction(tactic);
-      const pitchInstruction = resolvePitchInstruction(pitch);
-      const spinInstruction = resolveSpinInstruction(spin);
-
-      const algoBlock = algoMode
-        ? `======================================================
-ALGO MODE ACTIVE (X THREAD RANKING OPTIMIZATION):
-Optimize this reply specifically for X's open-source Heavy Ranker algorithm:
-1. MAXIMIZE AUTHOR ENGAGEMENT (The +75x Multiplier): The single highest in-thread ranking signal on X is getting the original author to reply back. Frame this reply with an irresistible, non-obvious hook or conversational bridge that practically compels the author to respond.
-2. DWELL TIME & SCROLL-STOPPING HOOK: Start with an immediate, high-contrast first 4-5 words that stop the scroll in the feed and pop out in notifications.
-3. HIGH INFORMATION DENSITY: Every word must add signal. Deliver a quotable, bookmarkable perspective.
-4. ZERO ALGO PENALTIES: Absolutely NO hashtags, NO links, NO generic praise ("great post"), and NO generic filler ("Thoughts?"). Strict human phrasing to avoid the "AI-generated" downvote penalty.
-======================================================`
-        : '';
 
       const emojiInstruction = allowEmoji !== false
-        ? 'EMOJIS: Use 1–2 natural conversational emojis (e.g. 🤔, 😅, 👀, 💡, 😂) that fit everyday human texting habits on X. NEVER use artificial hype emojis (🤝, ✨, 🚀).'
-        : 'EMOJIS: DO NOT use any emojis. Keep text 100% emoji-free.';
+        ? 'EMOJI: Max 1 natural conversational emoji. No hype emojis (🤝, ✨, 🚀).'
+        : 'EMOJI: Zero emojis.';
 
-      const voiceBlock = userProfile
-        ? `USER'S ADOPTED VOICE PROFILE (BASELINE PERSONA, CADENCE & REAL EXAMPLES):
-${userProfile}
+      const voiceBlock = (useMyVoice && userProfile)
+        ? `USER VOICE PROFILE:\n${userProfile}`
+        : '';
 
-CRITICAL VOICE MANDATE:
-You MUST adopt the user's authentic Voice Profile and Voice Anchors as the primary baseline foundation for rhythm, sentence length, and vocabulary habits. Blend the selected style (${style || 'Plain'}) and tone (${tone || 'Friendly'}) seamlessly into this personal voice.`
-        : `VOICE STYLE:
-Crisp, thoughtful, conversational X style.`;
+      const guidanceBlock = (useMyVoice && userGuidance)
+        ? `CUSTOM GUIDANCE: ${userGuidance}`
+        : '';
 
-      const postContextSection = `POST CONTEXT:
-Post: "${post || ''}"
-${authorHandle ? `Author: @${authorHandle}${postAuthor ? ` (${postAuthor})` : ''}` : ''}
-${cardContext ? `Link Preview: ${cardContext}` : ''}
-${quoteContext ? `Quoted Post: ${quoteContext}` : ''}
-${mediaInfo ? `Media: ${mediaInfo}` : ''}
-${images?.length ? `Post Image URLs: ${images.join(', ')}` : ''}`;
+      const postRule = isPostQuestion
+        ? `QUESTION POST: Direct answer or vivid analogy. NEVER answer with another question (zero question marks).`
+        : `STATEMENT POST: Normal peer reaction with specific reference to author's point.`;
 
-      const angleList = isPostQuestion ? QUESTION_ANGLES : STATEMENT_ANGLES;
-      const draftIndex = (previousDrafts || []).length;
-      // Guarantee high diversity even on initial generation or refresh
-      const randomSeed = Math.floor(Math.random() * angleList.length);
-      const angleIndex = (previousDrafts && previousDrafts.length > 0)
-        ? (draftIndex % angleList.length)
-        : randomSeed;
-      const currentAngle = angleList[angleIndex];
+      const diversityBlock = (previousDrafts && previousDrafts.length > 0)
+        ? `AVOID REPEATING: ${previousDrafts.slice(-3).map(d => `"${d}"`).join(', ')}`
+        : '';
 
-      const questionRuleBlock = isPostQuestion
-        ? `======================================================
-CRITICAL RULE: THIS POST IS ASKING A QUESTION!
-Author's question: "${post || ''}"
+      const promptParts = [
+        "You are an expert X (Twitter) reply writer. Write ONE authentic, human reply.",
+        `POST: "${post || ''}"${authorHandle ? ` by @${authorHandle}` : ''}${quoteContext ? ` (Quoting: "${quoteContext}")` : ''}`,
+        linkRuleBlock,
+        mediaRuleBlock,
+        threadContextBlock,
+        userTakeBlock,
+        voiceBlock,
+        guidanceBlock,
+        humanToneBlock,
+        algoBlock,
+        pitchBlock,
+        tacticBlock,
+        spinBlock,
+        postRule,
+        toneInstruction,
+        styleInstruction,
+        `LENGTH: Under ${lengthInfo.maxLen} characters.`,
+        emojiInstruction,
+        diversityBlock,
+        "ANTI-AI: No em dashes (—). No buzzwords (delve, testament, tapestry, landscape). No generic praise.",
+        `OUTPUT FORMAT:
+Return EXACTLY these five lines:
+MOOD: [one lowercase word]
+FIT: [High fit | Okay fit | Unfit]
+TAKEAWAY: [4-8 word takeaway]
+INTENT: [Perspective | Take | Analogy | Question]
+REPLY: [reply text]`
+      ].filter(Boolean);
 
-MANDATORY RULES FOR ANSWERING QUESTIONS:
-1. NEVER ANSWER A QUESTION WITH ANOTHER QUESTION!
-   - Do NOT include any question mark (?) anywhere in your reply.
-   - Do NOT ask counter-questions (e.g. "What will it solve?", "What do you think?", "Could it have emotions?"). Replying to a question with a question sounds evasive and low-effort.
-2. ANSWER DIRECTLY with ONE of these 3 winning formats:
-   - FORMAT A (VIVID ANALOGY): Connect the author's question to a memorable real-world comparison or intuitive mental picture that immediately demystifies it.
-   - FORMAT B (PARADIGM SHIFT / MENTAL MODEL): Reframe what they are asking from first principles, pointing out the non-obvious assumption behind the question.
-   - FORMAT C (CRISP DIRECT TAKE): Deliver a high-conviction answer rooted in practical reality.
-3. INTENT MUST BE: Analogy, Take, or Perspective (NEVER Question).
-======================================================`
-        : `======================================================
-CORE CONVERSATIONAL ENGINE FOR STATEMENT POSTS:
-When replying to an observation, claim, story, or debate:
-1. THE 2-BEAT CONVERSATIONAL STRUCTURE (MANDATORY FOR NATURAL REPLIES):
-   - BEAT 1 (PEER REACTION): Start with an authentic, relatable reaction validating, challenging, or laughing with the author's observation. Speak directly to the author as an engaged peer.
-   - BEAT 2 (CONVERSATIONAL HOOK): EITHER ask a pointed, curiosity-driven question about an overlooked nuance, OR share a sharp, grounded perspective on the broader reality.
-2. SPECIFICITY OVER GENERALITIES:
-   - Reference the author's actual entities, numbers, tools, or examples directly from their post text.
-   - NEVER give vague boilerplate that could fit under any random post.
-   - Pass the Specificity Test: This reply must ONLY make sense under this exact post.
-3. NATURAL BREATHING ROOM:
-   - DO NOT write an isolated, detached 1-line slogan or bumper sticker.
-   - Write 1–2 natural, flowing conversational sentences that sound like an effortless reply typed on a phone.
-4. INTENT: Can be "Perspective", "Take", or "Question".
-======================================================`;
+      const prompt = promptParts.join('\n\n');
 
-      const diversityBlock =
-        previousDrafts && previousDrafts.length > 0
-          ? `PREVIOUS DRAFTS ALREADY WRITTEN FOR THIS POST (DO NOT REUSE):
-${previousDrafts.map((d, i) => `${i + 1}. "${d}"`).join("\n")}
-
-CRITICAL DIVERSITY & ANGLE SHIFT (MANDATORY):
-You are STRICTLY FORBIDDEN from repeating the themes, keywords, or punchlines of the drafts above.
-FOR THIS REGENERATION, YOU MUST EXPLORE THIS EXACT DIFFERENT ANGLE:
--> ${currentAngle}`
-          : `CONVERSATIONAL FOCUS:
--> ${currentAngle}`;
-
-      const prompt = `You are a specialist X (Twitter) reply-writing partner. Write ONE authentic, human reply that belongs uniquely in this conversation.
-
-${questionRuleBlock}
-
-2. SPONTANEOUS NATURAL HUMAN CONVERSATION:
-   - Talk like a real, smart peer casually speaking their mind on X.
-   - Never sound like an omniscient professor, textbook, or cynical know-it-all.
-   - Zero pretense, completely grounded.
-3. ENGAGE THE ACTUAL TOPIC:
-   - Talk about the actual subject of the post.
-   - Never force out-of-context memes or unrelated jargon unless the post is explicitly about that topic.
-4. VOICE CADENCE:
-   - Adopt the cadence, rhythm, and sentence brevity from the Voice Profile, adapting naturally to the post.
-
-${postContextSection}
-
-USER'S OPTIONAL THOUGHT / ANGLE:
-${take || 'None supplied. Find the single most engaging conversational gap in the post.'}
-
-${voiceBlock}
-
-CUSTOM GUIDANCE:
-${userGuidance || 'None'}
-
-${tacticInstruction}
-${spinInstruction}
-${pitchInstruction}
-${toneInstruction}
-${styleInstruction}
-${lengthInfo.instruction}
-${emojiInstruction}
-
-${diversityBlock}
-
-${algoBlock}
-
-${algoMode ? 'ALGO MODE ACTIVE: Maximize probability of author reply and dwell time on X. Avoid any external links or hashtags.\n' : ''}ANTI-AI LAW:
-- Zero em dashes (—) or en dashes (–) or double hyphens (--).
-- Zero banned AI words (delve, testament, game-changer, landscape, pivotal, tapestry, nuance).
-- Zero hollow praise ("Great post!", "Love this!").
-- Zero generic filler questions ("What are your thoughts?", "Care to share?").
-- Zero skull/cynical death emojis (💀) or depressing dismissive remarks.
-
-OUTPUT FORMAT:
-Return EXACTLY these five lines. Do NOT use brackets, quotation marks, or markdown code blocks:
-MOOD: One lowercase word describing the author's sentiment (e.g. frustrated, curious, skeptical, celebratory, analytical, thoughtful)
-FIT: Pitch suitability (e.g. Okay fit for a pitch, High fit, Unfit for a pitch)
-TAKEAWAY: One-line 4 to 8 word takeaway of the post
-INTENT: ${algoMode ? 'Algo Rank' : (isPostQuestion ? 'Analogy (or Take, Perspective, Insight)' : 'Perspective (or Take, Insight, Question)')}
-REPLY: Raw reply text`;
-
-      const result = await callGeminiWithFallback(ai, REPLY_MODEL, prompt, { temperature: 1.15 });
+      const result = await callGeminiWithFallback(ai, REPLY_MODEL, prompt, { temperature: 1.0, maxOutputTokens: 200 });
       const rawOutput = (result.text || '').trim();
 
       const moodMatch = rawOutput.match(/MOOD:\s*([^\n]+)/i);
@@ -687,6 +607,15 @@ REPLY: Raw reply text`;
         authorHandle,
         cardContext,
         quoteContext,
+        linkUrl,
+        linkDomain,
+        cardTitle,
+        hasLink,
+        hasImage,
+        hasVideo,
+        isGif,
+        imageAlt,
+        images,
         profile,
         guidance,
         take,
@@ -695,30 +624,29 @@ REPLY: Raw reply text`;
         allowEmoji = true,
         useMyVoice = true,
         algoMode = false,
+        humanTone = false,
+        contextAware = true,
+        threadComments = [],
         previousDrafts
       } = message;
 
-      let userProfile = (profile || "").trim();
-      let userGuidance = (guidance || "").trim();
+      let userProfile = useMyVoice ? (profile || "").trim() : "";
+      let userGuidance = useMyVoice ? (guidance || "").trim() : "";
 
-      if (useMyVoice !== false) {
-        if (!userProfile) {
-          const stored = await chrome.storage.local.get([
-            "voiceProfile",
-            "voiceProfileMarkdown",
-            "customInstructions",
-          ]);
-          userProfile = (
-            stored.voiceProfile ||
-            stored.voiceProfileMarkdown ||
-            ""
-          ).trim();
-          if (!userGuidance) {
-            userGuidance = (stored.customInstructions || "").trim();
-          }
+      if (useMyVoice && !userProfile) {
+        const stored = await chrome.storage.local.get([
+          "voiceProfile",
+          "voiceProfileMarkdown",
+          "customInstructions",
+        ]);
+        userProfile = (
+          stored.voiceProfile ||
+          stored.voiceProfileMarkdown ||
+          ""
+        ).trim();
+        if (!userGuidance) {
+          userGuidance = (stored.customInstructions || "").trim();
         }
-      } else {
-        userProfile = "";
       }
 
       const isPostQuestion = isQuestionPost(post);
@@ -728,95 +656,96 @@ REPLY: Raw reply text`;
       let intent = 'Refined';
       switch (action) {
         case 'shorter':
-          actionInstruction = isPostQuestion
-            ? 'Cut this answer down to its bare essence (under 95 characters, 10–16 words) while preserving the core direct answer or analogy. ZERO counter-questions.'
-            : 'Cut this draft down to its bare essence (under 95 characters, 10–16 words) while preserving its core punch.';
+          actionInstruction = 'Cut this draft down to its bare essence (under 95 characters) while preserving punch.';
           break;
         case 'punchier':
-          actionInstruction = isPostQuestion
-            ? 'Make this answer punchier. Remove any preamble or weak opening. Start immediately with the active verb or vivid analogy. Make every word hit hard. ZERO counter-questions.'
-            : 'Make this draft punchier. Remove any preamble or weak opening. Start immediately with the active verb or sharp observation. Make every word hit hard.';
+          actionInstruction = 'Make this draft punchier. Remove weak openings. Start with the active verb or sharp take.';
           break;
         case 'more_human':
-          actionInstruction = isPostQuestion
-            ? 'Make this answer sound like a real person casually speaking their mind. Remove any stiff phrasing. Make it warm, spontaneous, and natural. ZERO counter-questions.'
-            : 'Make this draft sound like a real person casually speaking their mind. Remove any stiff phrasing or robotic cadence. Make it warm, spontaneous, and natural.';
+        case 'humanize':
+          actionInstruction = 'HUMANIZE: Strip all AI tells (no "not X but Y", no "-ing" riders, no robotic stiffness). Real human pulse and cadence.';
+          intent = 'Humanized';
           break;
         case 'bolder':
-          actionInstruction = 'Make this draft bolder and higher conviction. Take a decisive, contrarian, or clear stance without being rude.';
+          actionInstruction = 'Make this draft bolder and higher conviction. Clear contrarian stance without being rude.';
           break;
         case 'witty':
-          actionInstruction = isPostQuestion
-            ? 'Add light dry humor, subtle irony, or a clever analogy answering the author\'s question. Natural, understated, and human. ZERO counter-questions.'
-            : 'Add light dry humor, subtle irony, or a playful tease off the author\'s premise. Natural, understated, and human.';
+          actionInstruction = 'Add light dry humor, subtle irony, or a clever tease off the premise. Understated and human.';
           break;
         case 'softer_pitch':
-          actionInstruction = 'Soften any promotional or assertive edge. Make it warm, respectful, and peer-to-peer with zero hard pitch.';
+          actionInstruction = 'Soften any promotional edge. Warm, peer-to-peer with zero hard pitch.';
           intent = 'Soft Pitch';
           break;
         case 'question':
-          actionInstruction = 'Turn or sharpen this draft into an exact, pointed conversational question that the author will feel compelled to answer. Avoid generic questions.';
+          actionInstruction = 'Turn or sharpen this draft into an exact, pointed conversational question.';
           intent = 'Question';
           break;
         default:
           actionInstruction = 'Refine and polish this reply to be more natural, human, and impactful.';
       }
 
+      const linkRuleBlock = (hasLink || linkDomain)
+        ? `LINK CONTEXT: ${linkDomain || linkUrl || 'link'}${cardTitle ? ` ("${cardTitle}")` : ''}.`
+        : '';
+
+      const mediaRuleBlock = (hasImage || hasVideo || isGif)
+        ? `MEDIA CONTEXT: Author attached ${isGif ? 'a GIF' : hasVideo ? 'a video' : 'an image'}${imageAlt ? ` ("${imageAlt}")` : ''}.`
+        : '';
+
+      const threadContextBlock = (contextAware && Array.isArray(threadComments) && threadComments.length > 0)
+        ? `THREAD CONTEXT (${threadComments.length} replies - do NOT repeat them):\n${threadComments.slice(0, 3).map(c => `• ${c.handle}: "${c.text}"`).join('\n')}`
+        : '';
+
+      const userTakeBlock = take && take.trim()
+        ? `USER ANGLE: Preserve this core point: "${take.trim()}"`
+        : '';
+
+      const humanToneBlock = (humanTone || action === 'more_human' || action === 'humanize')
+        ? `HUMAN TONE: Strictly purge all AI tells (no "not just X but Y", no "-ing" riders, no robotic buzzwords).`
+        : '';
+
+      const algoBlock = algoMode
+        ? `ALGO BOOST: High-contrast first words. Zero links/hashtags.`
+        : '';
+
+      const voiceBlock = (useMyVoice && userProfile)
+        ? `USER VOICE PROFILE:\n${userProfile}`
+        : '';
+
+      const guidanceBlock = (useMyVoice && userGuidance)
+        ? `CUSTOM GUIDANCE: ${userGuidance}`
+        : '';
+
       const emojiInstruction = allowEmoji !== false
-        ? 'EMOJIS: Allow 1–2 natural conversational emojis (e.g. 🤔, 😅, 👀) where appropriate. No hype emojis (🤝, ✨, 🚀).'
-        : 'EMOJIS: DO NOT use any emojis.';
+        ? 'EMOJI: Allow 1 natural conversational emoji where fitting.'
+        : 'EMOJI: Zero emojis.';
 
-      const voiceBlock = userProfile
-        ? `USER'S ADOPTED VOICE PROFILE (BASELINE PERSONA & ANCHORS):
-${userProfile}
+      const diversityBlock = (previousDrafts && previousDrafts.length > 0)
+        ? `AVOID REPEATING: ${previousDrafts.slice(-3).map(d => `"${d}"`).join(', ')}`
+        : '';
 
-CRITICAL VOICE MANDATE:
-Retain the user's authentic voice, cadence, and rhythm while applying the requested refinement.`
-        : `VOICE STYLE:
-Crisp, thoughtful, conversational X style.`;
+      const refinePromptParts = [
+        "You are an expert X reply editor. Rewrite the draft according to the instruction.",
+        `REFINEMENT: ${actionInstruction}`,
+        `ORIGINAL POST: "${post || ''}"${authorHandle ? ` by @${authorHandle}` : ''}`,
+        linkRuleBlock,
+        mediaRuleBlock,
+        threadContextBlock,
+        userTakeBlock,
+        `CURRENT DRAFT: "${draft || ''}"`,
+        voiceBlock,
+        guidanceBlock,
+        humanToneBlock,
+        algoBlock,
+        `LENGTH: Under ${lengthInfo.maxLen} characters.`,
+        emojiInstruction,
+        diversityBlock,
+        "ANTI-AI: No em dashes (—). No buzzwords. Output ONLY the refined reply text with no quotation marks, no preamble, and no explanation."
+      ].filter(Boolean);
 
-      const prompt = `You are an expert X reply editor.
-Rewrite the draft reply below according to the specific refinement instruction.
+      const prompt = refinePromptParts.join('\n\n');
 
-REFINEMENT INSTRUCTION: ${actionInstruction}
-
-ORIGINAL POST:
-Author: @${authorHandle || 'author'}
-Content: "${post || ''}"
-${cardContext ? `Link Preview Card: "${cardContext}"` : ''}
-${quoteContext ? `Quoted Post: "${quoteContext}"` : ''}
-
-CURRENT DRAFT TO REVISE:
-"${draft || ''}"
-
-${voiceBlock}
-
-CUSTOM RULES:
-${userGuidance || 'None'}
-
-${lengthInfo.instruction}
-${emojiInstruction}
-
-CRITICAL TOPIC RELEVANCE:
-Engage with the post's actual subject. Do NOT force coding/programming jokes unless the original post is explicitly about coding.
-${previousDrafts && previousDrafts.length > 0 ? `
-ALREADY GENERATED FOR THIS POST (DO NOT REPEAT):
-${previousDrafts.map((d, i) => `${i + 1}. "${d}"`).join('\n')}
-
-CRITICAL DIVERSITY MANDATE:
-You MUST generate a completely distinct reply.
-1. DO NOT reuse the same opening words, phrasing, or syntax as any draft above.
-2. DO NOT reuse any punchlines, questions, or metaphors from previous drafts.
-3. Take a fresh, alternative angle on the author's premise.` : ''}
-
-${algoMode ? 'ALGO MODE ACTIVE: Maximize probability of author reply and dwell time on X. Avoid any external links or hashtags.\n' : ''}ANTI-AI LAW:
-- Zero em dashes (—) or en dashes (–) or double hyphens (--).
-- Zero banned AI words (delve, testament, game-changer, landscape, pivotal, tapestry, nuance).
-- Zero hollow praise or generic "what are your thoughts?" filler.
-- Zero hype emojis (🤝, ✨, 🚀).
-- Output ONLY the refined reply text with no quotation marks, no preamble, and no explanation.`;
-
-      const result = await callGeminiWithFallback(ai, REPLY_MODEL, prompt, { temperature: 1.1 });
+      const result = await callGeminiWithFallback(ai, REPLY_MODEL, prompt, { temperature: 0.95, maxOutputTokens: 100 });
       const text = lintReply(result.text || '', lengthInfo.maxLen, take, allowEmoji, isPostQuestion, action === 'question');
       const freshness = calculateNovelty(text, previousDrafts);
       sendResponse({ text, intent, freshness });

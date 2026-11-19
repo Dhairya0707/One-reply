@@ -135,6 +135,8 @@ let selectedTactic = "auto";
 let selectedPitch = "off";
 let selectedSpin = "steady";
 let algoMode = false;
+let humanTone = false; // Extra human tone (default: OFF, optional feature)
+let contextAware = true; // Context awareness: thread comments & mood (default: ON)
 let userPoint = "";
 let generationStartTime = 0;
 
@@ -152,6 +154,8 @@ async function saveDialSettings() {
       pitch: selectedPitch,
       spin: selectedSpin,
       algoMode,
+      humanTone,
+      contextAware,
     },
   });
 }
@@ -222,6 +226,30 @@ function syncDialsUIToState() {
     pitchVal.textContent = isPitchOn ? "soft" : "off";
     pitchVal.className = `option-pill-badge ${isPitchOn ? "on" : "off"}`;
   }
+
+  // 8. Human Tone toggle (Anti-AI slop, default off)
+  const btnHuman = $("btnToggleHumanTone");
+  if (btnHuman) {
+    btnHuman.classList.toggle("active", humanTone);
+    btnHuman.setAttribute("aria-checked", String(humanTone));
+  }
+  const humanVal = $("dialHumanToneVal");
+  if (humanVal) {
+    humanVal.textContent = humanTone ? "on" : "off";
+    humanVal.className = `option-pill-badge ${humanTone ? "on" : "off"}`;
+  }
+
+  // 9. Context Awareness toggle (Thread & room awareness, default on)
+  const btnContext = $("btnToggleContextAware");
+  if (btnContext) {
+    btnContext.classList.toggle("active", contextAware);
+    btnContext.setAttribute("aria-checked", String(contextAware));
+  }
+  const contextVal = $("dialContextAwareVal");
+  if (contextVal) {
+    contextVal.textContent = contextAware ? "on" : "off";
+    contextVal.className = `option-pill-badge ${contextAware ? "on" : "off"}`;
+  }
 }
 
 async function loadDialSettings() {
@@ -246,6 +274,8 @@ async function loadDialSettings() {
   if (saved.pitch) selectedPitch = saved.pitch;
   if (saved.spin) selectedSpin = saved.spin;
   if (typeof saved.algoMode === "boolean") algoMode = saved.algoMode;
+  if (typeof saved.humanTone === "boolean") humanTone = saved.humanTone;
+  if (typeof saved.contextAware === "boolean") contextAware = saved.contextAware;
   if (typeof saved.useMyVoice === "boolean") {
     useMyVoice = saved.useMyVoice;
   } else {
@@ -263,6 +293,8 @@ function updateDialsSummary() {
     if (useMyVoice && hasVoiceProfile) opts.push("Voice");
     if (!allowEmoji) opts.push("No emoji");
     if (algoMode) opts.push("Algo");
+    if (humanTone) opts.push("Human");
+    if (!contextAware) opts.push("Thread off");
     if (selectedPitch !== "off") opts.push("Pitch");
     const extra = opts.length > 0 ? ` · ${opts.join(", ")}` : "";
     summaryEl.textContent = `${selectedStyle}, ${selectedTone}, ${selectedLength}${extra}`;
@@ -408,25 +440,256 @@ function renderPost(post) {
     }
   }
 
+  // -------------------------------------------------------------
+  // Link / URL Context Indicator
+  // -------------------------------------------------------------
+  const linkBadge = $("postLinkBadge");
+  const linkBadgeText = $("postLinkBadgeText");
+  const draftLinkBadge = $("draftLinkContextBadge");
+  const draftLinkBadgeText = $("draftLinkContextBadgeText");
+  const linkPreviewRow = $("postLinkPreviewRow");
+  const linkDomainEl = $("postLinkDomainText");
+  const linkTitleEl = $("postLinkTitleText");
+  const linkAnchor = $("postLinkAnchor");
+
+  let linkDomain = post?.linkDomain || null;
+  let linkUrl = post?.linkUrl || null;
+  let cardTitle = post?.cardTitle || null;
+  let cardContext = post?.cardContext || null;
+
+  // Defensive fallback: check post.text if linkDomain is missing
+  if (!linkDomain && post?.text) {
+    const normText = post.text.replace(/https?:\/\/\s+/gi, "https://");
+    const domainMatch = normText.match(
+      /\b([a-zA-Z0-9.-]+\.(?:com|org|net|io|ai|co|xyz|dev|app|so|me|tv|sh|gg|is|tech|info|edu|gov|ca|uk|in|de|fr|jp|au|space|site|online|live|club|design|art))\b/i,
+    );
+    if (domainMatch) {
+      const candidate = domainMatch[1].toLowerCase().replace(/^www\./, "").replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]+$/, "");
+      if (!candidate.includes("twitter.com") && !candidate.includes("x.com") && !candidate.includes("t.co")) {
+        linkDomain = candidate;
+        if (!linkUrl || linkUrl.includes("t.co")) {
+          linkUrl = `https://${linkDomain}`;
+        }
+      }
+    }
+  }
+
+  // Also resolve domain from linkUrl if needed
+  if (linkUrl && !linkDomain) {
+    try {
+      const u = new URL(linkUrl, "https://x.com");
+      if (!u.hostname.includes("twitter.com") && !u.hostname.includes("x.com") && !u.hostname.includes("t.co")) {
+        linkDomain = u.hostname.replace(/^www\./, "");
+      }
+    } catch {}
+  }
+
+  if (linkDomain && (!linkUrl || linkUrl.includes("t.co"))) {
+    linkUrl = `https://${linkDomain}`;
+  }
+
+  const hasLink = Boolean(
+    post?.hasLink || linkDomain || (linkUrl && !linkUrl.includes("t.co")) || cardContext,
+  );
+
+  // Synchronize link properties back into post object
+  if (post) {
+    post.linkDomain = linkDomain;
+    post.linkUrl = linkUrl;
+    post.hasLink = hasLink;
+  }
+
+  const linkTitle =
+    cardTitle ||
+    (cardContext ? cardContext.slice(0, 50) : "Linked page referenced in post");
+
+  if (hasLink && (linkDomain || linkUrl)) {
+    if (linkBadge) {
+      linkBadge.classList.remove("hidden");
+      if (linkBadgeText) {
+        linkBadgeText.textContent = "Link";
+      }
+    }
+    if (draftLinkBadge) {
+      draftLinkBadge.classList.remove("hidden");
+      if (draftLinkBadgeText) {
+        draftLinkBadgeText.textContent = "Link context";
+      }
+    }
+    if (linkPreviewRow) {
+      linkPreviewRow.classList.remove("hidden");
+      if (linkDomainEl)
+        linkDomainEl.textContent = linkDomain || linkUrl || "Linked resource";
+      if (linkTitleEl) linkTitleEl.textContent = linkTitle;
+      if (linkAnchor && linkUrl) {
+        linkAnchor.href = linkUrl;
+        linkAnchor.style.display = "inline-flex";
+      }
+      if (linkUrl) {
+        linkPreviewRow.style.cursor = "pointer";
+        linkPreviewRow.title = `Click to visit ${linkDomain || 'link'}`;
+        linkPreviewRow.onclick = (e) => {
+          if (e.target.closest("#postLinkAnchor")) return;
+          window.open(linkUrl, "_blank");
+        };
+      }
+    }
+  } else {
+    if (linkBadge) linkBadge.classList.add("hidden");
+    if (draftLinkBadge) draftLinkBadge.classList.add("hidden");
+    if (linkPreviewRow) linkPreviewRow.classList.add("hidden");
+  }
+
+  // -------------------------------------------------------------
+  // Media / GIF / Video Context Indicator
+  // -------------------------------------------------------------
+  const mediaBadge = $("postMediaBadge");
+  const mediaBadgeText = $("postMediaBadgeText");
+  const draftMediaBadge = $("draftMediaContextBadge");
+  const draftMediaBadgeText = $("draftMediaContextBadgeText");
+  const mediaPreviewRow = $("postMediaPreviewRow");
+  const mediaTitleEl = $("postMediaTitleText");
+  const mediaThumb = $("postMediaThumbnail");
+  const mediaAlt = $("postMediaAltText");
+
+  const hasImage = Boolean(
+    post?.hasImage || (post?.images && post.images.length > 0),
+  );
+  const hasVideo = Boolean(post?.hasVideo);
+  const isGif = Boolean(post?.isGif);
+  const imageUrl = post?.videoPoster || post?.images?.[0] || null;
+  const imageAltText = post?.imageAlt || "";
+
+  if (hasImage || hasVideo || isGif) {
+    if (mediaBadge) {
+      mediaBadge.classList.remove("hidden");
+      if (mediaBadgeText) {
+        mediaBadgeText.textContent = isGif
+          ? "GIF"
+          : hasVideo
+            ? "Video"
+            : "Image";
+      }
+    }
+    if (draftMediaBadge) {
+      draftMediaBadge.classList.remove("hidden");
+      if (draftMediaBadgeText) {
+        draftMediaBadgeText.textContent = isGif
+          ? "GIF context"
+          : hasVideo
+            ? "Video context"
+            : "Image context";
+      }
+    }
+    if (mediaPreviewRow) {
+      mediaPreviewRow.classList.remove("hidden");
+      if (mediaTitleEl) {
+        mediaTitleEl.textContent = isGif
+          ? "Attached GIF included in AI context"
+          : hasVideo
+            ? "Attached video clip included in AI context"
+            : "Attached image included in AI context";
+      }
+      if (mediaThumb && imageUrl) {
+        mediaThumb.src = imageUrl;
+        mediaThumb.style.display = "block";
+      } else if (mediaThumb) {
+        mediaThumb.style.display = "none";
+      }
+      if (mediaAlt) {
+        mediaAlt.textContent = imageAltText
+          ? `Alt: "${imageAltText}"`
+          : "Visual context included in AI prompt";
+      }
+      if (imageUrl) {
+        mediaPreviewRow.style.cursor = "pointer";
+        mediaPreviewRow.title = "Click to open image in new tab";
+        mediaPreviewRow.onclick = (e) => {
+          e.stopPropagation();
+          window.open(imageUrl, "_blank");
+        };
+      }
+    }
+  } else {
+    if (mediaBadge) mediaBadge.classList.add("hidden");
+    if (draftMediaBadge) draftMediaBadge.classList.add("hidden");
+    if (mediaPreviewRow) mediaPreviewRow.classList.add("hidden");
+  }
+
+  // -------------------------------------------------------------
+  // Thread Context & Room Awareness Indicator
+  // -------------------------------------------------------------
+  const draftThreadBadge = $("draftThreadContextBadge");
+  const threadPreviewRow = $("postThreadPreviewRow");
+  const threadCommentsList = $("postThreadCommentsList");
+  const threadPreviewTitle = $("postThreadPreviewTitle");
+
+  const threadComments = post?.threadComments || [];
+  if (contextAware && threadComments.length > 0) {
+    if (draftThreadBadge) draftThreadBadge.classList.remove("hidden");
+    if (threadPreviewRow) {
+      threadPreviewRow.classList.remove("hidden");
+      if (threadPreviewTitle) {
+        const count = threadComments.length;
+        threadPreviewTitle.textContent = `Thread awareness (${count} ${count === 1 ? 'reply' : 'replies'} analyzed)`;
+      }
+      if (threadCommentsList) {
+        threadCommentsList.innerHTML = "";
+        threadComments.forEach((c) => {
+          const item = document.createElement("div");
+          item.className = "thread-comment-item";
+          const author = document.createElement("span");
+          author.className = "thread-comment-author";
+          author.textContent = c.handle ? `${c.handle}: ` : "User: ";
+          const text = document.createElement("span");
+          text.textContent = c.text;
+          item.appendChild(author);
+          item.appendChild(text);
+          threadCommentsList.appendChild(item);
+        });
+      }
+    }
+  } else {
+    if (draftThreadBadge) draftThreadBadge.classList.add("hidden");
+    if (threadPreviewRow) threadPreviewRow.classList.add("hidden");
+  }
+
+  // Top collapsed bar thread badge
+  const topThreadBadge = $("postThreadBadge");
+  if (topThreadBadge) {
+    if (contextAware && threadComments.length > 0) {
+      topThreadBadge.classList.remove("hidden");
+      const textEl = $("postThreadBadgeText");
+      if (textEl) {
+        textEl.textContent = `${threadComments.length} ${threadComments.length === 1 ? "reply" : "replies"}`;
+      }
+      topThreadBadge.title = `Context awareness: ${threadComments.length} ${threadComments.length === 1 ? "reply" : "replies"} included for room vibe & sarcasm calibration`;
+    } else {
+      topThreadBadge.classList.add("hidden");
+    }
+  }
+
   const postText = post?.text || "";
   $("postText").textContent =
     postText || "No post detected. Open an X post, then refresh.";
-  $("postLink").textContent = post?.url || "";
-  $("postLink").href = post?.url || "#";
-  $("postLink").style.display = post?.url ? "inline-block" : "none";
-
-  // Collapsible clamp for posts longer than 3 lines / ~140 chars
-  const toggleExpandBtn = $("btnTogglePostExpand");
-  if (toggleExpandBtn) {
-    if (postText && (postText.length > 140 || postText.includes("\n"))) {
-      toggleExpandBtn.classList.remove("hidden");
-      $("postText").classList.toggle("clamped", !isPostExpanded);
-      toggleExpandBtn.textContent = isPostExpanded ? "Show less" : "Show more";
-    } else {
-      toggleExpandBtn.classList.add("hidden");
-      $("postText").classList.remove("clamped");
+  const summaryEl = $("postTextSummary");
+  if (summaryEl) {
+    summaryEl.textContent = postText
+      ? `"${postText.replace(/\s+/g, " ").slice(0, 42).trim()}…"`
+      : "Looking for active post…";
+  }
+  const postLinkEl = $("postLink");
+  if (postLinkEl) {
+    postLinkEl.href = post?.url || "#";
+    postLinkEl.style.display = post?.url ? "inline-flex" : "none";
+    const postLinkTextEl = $("postLinkText");
+    if (postLinkTextEl) {
+      postLinkTextEl.textContent = post?.authorHandle ? `Open ${post.authorHandle}'s post ↗` : "View post on X ↗";
     }
   }
+
+  // Expand / collapse state
+  setPostExpanded(isPostExpanded);
 
   // Ensure post display is visible and edit wrap is hidden
   if ($("postDisplayWrap")) $("postDisplayWrap").style.display = "block";
@@ -444,12 +707,67 @@ function renderPost(post) {
 }
 
 // Post Expand / Collapse Toggle
-$("btnTogglePostExpand")?.addEventListener("click", () => {
-  isPostExpanded = !isPostExpanded;
-  $("postText").classList.toggle("clamped", !isPostExpanded);
-  $("btnTogglePostExpand").textContent = isPostExpanded
-    ? "Show less"
-    : "Show more";
+function setPostExpanded(expanded) {
+  isPostExpanded = expanded;
+  const card = $("postCard");
+  if (card) card.classList.toggle("expanded", isPostExpanded);
+  const btn = $("btnTogglePostExpand");
+  if (btn) btn.setAttribute("aria-expanded", String(isPostExpanded));
+}
+
+// Helper to expand and highlight context rows
+function expandAndHighlightRow(rowId) {
+  setPostExpanded(true);
+  const row = $(rowId);
+  if (row) {
+    row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    row.classList.add("highlight-pulse");
+    setTimeout(() => row.classList.remove("highlight-pulse"), 1200);
+  }
+}
+
+// Click anywhere on top summary bar to toggle expansion
+$("postSummaryBar")?.addEventListener("click", (e) => {
+  if (e.target.closest("#refresh") || e.target.closest("#btnTogglePostExpand")) return;
+  setPostExpanded(!isPostExpanded);
+});
+
+$("btnTogglePostExpand")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setPostExpanded(!isPostExpanded);
+});
+
+$("btnTogglePostExpandTrigger")?.addEventListener("click", () => {
+  setPostExpanded(!isPostExpanded);
+});
+
+// Top bar badges click expands drawer & highlights context row
+$("postMediaBadge")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  expandAndHighlightRow("postMediaPreviewRow");
+});
+
+$("postLinkBadge")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  expandAndHighlightRow("postLinkPreviewRow");
+});
+
+$("postThreadBadge")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  expandAndHighlightRow("postThreadPreviewRow");
+});
+
+// Composer context chips click expands drawer & highlights context row
+$("draftMediaContextBadge")?.addEventListener("click", () => {
+  expandAndHighlightRow("postMediaPreviewRow");
+});
+
+$("draftLinkContextBadge")?.addEventListener("click", () => {
+  expandAndHighlightRow("postLinkPreviewRow");
+});
+
+$("draftThreadContextBadge")?.addEventListener("click", () => {
+  expandAndHighlightRow("postThreadPreviewRow");
 });
 
 // Post Manual Edit & Paste Mode
@@ -579,15 +897,41 @@ $("btnTogglePointInput")?.addEventListener("click", () => {
 });
 
 $("btnSavePoint")?.addEventListener("click", () => {
-  userPoint = $("take").value.trim();
-  $("pointDisplay").textContent = userPoint || "None";
-  $("pointInputWrap").classList.add("hidden");
+  userPoint = $("take")?.value.trim() || "";
+  const display = $("pointDisplay");
+  if (display) display.textContent = userPoint || "None";
+  const wrap = $("pointInputWrap");
+  if (wrap) wrap.classList.add("hidden");
+  if (currentPost?.text) {
+    generateReply();
+  }
 });
 
 $("take")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
-    $("btnSavePoint").click();
+    $("btnSavePoint")?.click();
+  }
+});
+
+// Click parameter summary pill to toggle drawer
+$("dialsSummaryText")?.addEventListener("click", () => {
+  $("btnToggleAdjust")?.click();
+});
+
+// Keyboard shortcut: Cmd+Enter (Mac) / Ctrl+Enter (Win) to insert or generate
+window.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    if (document.activeElement === $("take")) {
+      e.preventDefault();
+      $("btnSavePoint")?.click();
+      return;
+    }
+    const insertBtn = $("btnInsertReply");
+    if (insertBtn && !insertBtn.disabled && $("result")?.value.trim()) {
+      e.preventDefault();
+      insertBtn.click();
+    }
   }
 });
 
@@ -707,6 +1051,32 @@ $("btnToggleMyVoice")?.addEventListener("click", () => {
   saveDialSettings();
 });
 
+// Human Tone switch toggle (Off by default, as requested)
+$("btnToggleHumanTone")?.addEventListener("click", () => {
+  humanTone = !humanTone;
+  syncDialsUIToState();
+  updateDialsSummary();
+  saveDialSettings();
+});
+
+// Context Awareness switch toggle (On by default)
+$("btnToggleContextAware")?.addEventListener("click", () => {
+  contextAware = !contextAware;
+  syncDialsUIToState();
+  updateDialsSummary();
+  saveDialSettings();
+  if (currentPost) renderPost(currentPost);
+  chrome.tabs?.query({ active: true, currentWindow: true }, (tabs) => {
+    if (tabs[0]?.id) {
+      chrome.tabs.sendMessage(
+        tabs[0].id,
+        { type: "SET_CONTEXT_AWARENESS", enabled: contextAware },
+        () => void chrome.runtime.lastError
+      );
+    }
+  });
+});
+
 // Tone pills
 document.querySelectorAll("#tonePills .tone-pill").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -749,13 +1119,40 @@ async function generateReply() {
   if ($("btnDrawerGenerate")) $("btnDrawerGenerate").disabled = true;
   $("status").textContent = "";
 
+  // Skeleton Loading Animation State
+  const skeletonEl = $("composerSkeleton");
+  const skeletonStatusText = $("skeletonStatusText");
+  const resultTextarea = $("result");
+
+  if (skeletonEl) skeletonEl.classList.remove("hidden");
+  if (resultTextarea) resultTextarea.classList.add("drafting-hidden");
+
+  let statusTimer1 = null;
+  let statusTimer2 = null;
+  let statusTimer3 = null;
+
+  if (skeletonStatusText) {
+    skeletonStatusText.textContent = "Reading post & thread context…";
+    statusTimer1 = setTimeout(() => {
+      if (skeletonStatusText) skeletonStatusText.textContent = "Calibrating room vibe & peer angle…";
+    }, 2400);
+    statusTimer2 = setTimeout(() => {
+      if (skeletonStatusText) skeletonStatusText.textContent = "Purging AI tells & applying your voice…";
+    }, 5200);
+    statusTimer3 = setTimeout(() => {
+      if (skeletonStatusText) skeletonStatusText.textContent = "Polishing conversational reply…";
+    }, 8000);
+  }
+
   generationStartTime = performance.now();
 
-  const saved = await chrome.storage.local.get([
-    "voiceProfile",
-    "voiceProfileMarkdown",
-    "customInstructions",
-  ]);
+  const saved = useMyVoice
+    ? await chrome.storage.local.get([
+        "voiceProfile",
+        "voiceProfileMarkdown",
+        "customInstructions",
+      ])
+    : {};
 
   chrome.runtime.sendMessage(
     {
@@ -763,27 +1160,42 @@ async function generateReply() {
       post: currentPost.text,
       postAuthor: currentPost.authorName || "",
       authorHandle: currentPost.authorHandle || "",
+      linkUrl: currentPost.linkUrl || null,
+      linkDomain: currentPost.linkDomain || null,
+      cardTitle: currentPost.cardTitle || null,
+      cardDescription: currentPost.cardDescription || null,
       cardContext: currentPost.cardContext || null,
       quoteContext: currentPost.quoteContext || null,
+      hasLink: Boolean(currentPost.hasLink),
       hasImage: Boolean(currentPost.hasImage),
       hasVideo: Boolean(currentPost.hasVideo),
+      isGif: Boolean(currentPost.isGif),
       imageAlt: currentPost.imageAlt || null,
       images: currentPost.images || [],
-      take: userPoint,
-      profile: (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim(),
-      guidance: saved.customInstructions || "",
+      take: (userPoint || "").trim() || null,
+      profile: useMyVoice ? (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim() : "",
+      guidance: useMyVoice ? (saved.customInstructions || "").trim() : "",
       tone: selectedTone,
       style: selectedStyle,
       length: selectedLength,
-      allowEmoji,
-      useMyVoice,
+      allowEmoji: Boolean(allowEmoji),
+      useMyVoice: Boolean(useMyVoice),
       tactic: selectedTactic,
-      pitch: selectedPitch,
-      spin: selectedSpin,
-      algoMode,
+      pitch: selectedPitch || "off",
+      spin: selectedSpin || "steady",
+      algoMode: Boolean(algoMode),
+      humanTone: Boolean(humanTone),
+      contextAware: Boolean(contextAware),
+      threadComments: contextAware ? (currentPost.threadComments || []).slice(0, 3) : [],
       previousDrafts,
     },
     (response) => {
+      clearTimeout(statusTimer1);
+      clearTimeout(statusTimer2);
+      clearTimeout(statusTimer3);
+      if (skeletonEl) skeletonEl.classList.add("hidden");
+      if (resultTextarea) resultTextarea.classList.remove("drafting-hidden");
+
       $("btnRegenerate").disabled = false;
       $("btnInsertReply").disabled = false;
       if ($("btnDrawerGenerate")) $("btnDrawerGenerate").disabled = false;
@@ -853,6 +1265,32 @@ async function generateReply() {
       if (typeof response?.freshness === "number") {
         const freshEl = $("freshnessBadge");
         if (freshEl) freshEl.textContent = `Variation ${response.freshness}%`;
+      }
+
+      // Preserve and ensure media and link context chips remain visible in composer
+      if (currentPost?.hasLink || currentPost?.linkDomain) {
+        const draftLink = $("draftLinkContextBadge");
+        const draftLinkText = $("draftLinkContextBadgeText");
+        if (draftLink) {
+          draftLink.classList.remove("hidden");
+          if (draftLinkText) {
+            draftLinkText.textContent = "Link context";
+          }
+        }
+      }
+      if (currentPost?.hasImage || currentPost?.hasVideo || currentPost?.isGif) {
+        const draftMedia = $("draftMediaContextBadge");
+        const draftMediaText = $("draftMediaContextBadgeText");
+        if (draftMedia) {
+          draftMedia.classList.remove("hidden");
+          if (draftMediaText) {
+            draftMediaText.textContent = currentPost.isGif ? "GIF context" : currentPost.hasVideo ? "Video context" : "Image context";
+          }
+        }
+      }
+      if (contextAware && currentPost?.threadComments?.length > 0) {
+        const draftThread = $("draftThreadContextBadge");
+        if (draftThread) draftThread.classList.remove("hidden");
       }
 
       if (generated && !previousDrafts.includes(generated)) {
@@ -934,14 +1372,17 @@ async function refineDraft(action, buttonEl) {
   buttonEl.disabled = true;
   const latencyEl = $("generationLatency");
   if (latencyEl) latencyEl.textContent = "Refining…";
+  $("result")?.classList.add("is-refining");
 
   const refineStartTime = performance.now();
 
-  const saved = await chrome.storage.local.get([
-    "voiceProfile",
-    "voiceProfileMarkdown",
-    "customInstructions",
-  ]);
+  const saved = useMyVoice
+    ? await chrome.storage.local.get([
+        "voiceProfile",
+        "voiceProfileMarkdown",
+        "customInstructions",
+      ])
+    : {};
 
   chrome.runtime.sendMessage(
     {
@@ -950,20 +1391,33 @@ async function refineDraft(action, buttonEl) {
       draft,
       post: currentPost.text,
       authorHandle: currentPost.authorHandle || "",
+      linkUrl: currentPost.linkUrl || null,
+      linkDomain: currentPost.linkDomain || null,
+      cardTitle: currentPost.cardTitle || null,
       cardContext: currentPost.cardContext || null,
       quoteContext: currentPost.quoteContext || null,
-      profile: (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim(),
-      guidance: saved.customInstructions || "",
+      hasLink: Boolean(currentPost.hasLink),
+      hasImage: Boolean(currentPost.hasImage),
+      hasVideo: Boolean(currentPost.hasVideo),
+      isGif: Boolean(currentPost.isGif),
+      imageAlt: currentPost.imageAlt || null,
+      images: currentPost.images || [],
+      profile: useMyVoice ? (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim() : "",
+      guidance: useMyVoice ? (saved.customInstructions || "").trim() : "",
       tone: selectedTone,
       style: selectedStyle,
       length: selectedLength,
-      allowEmoji,
-      useMyVoice,
-      algoMode,
-      take: userPoint,
+      allowEmoji: Boolean(allowEmoji),
+      useMyVoice: Boolean(useMyVoice),
+      algoMode: Boolean(algoMode),
+      humanTone: Boolean(humanTone),
+      contextAware: Boolean(contextAware),
+      threadComments: contextAware ? (currentPost.threadComments || []).slice(0, 3) : [],
+      take: (userPoint || "").trim() || null,
       previousDrafts,
     },
     (response) => {
+      $("result")?.classList.remove("is-refining");
       buttonEl.textContent = originalText;
       buttonEl.disabled = false;
 
@@ -1011,7 +1465,7 @@ async function refineDraft(action, buttonEl) {
   );
 }
 
-document.querySelectorAll(".refine-pill").forEach((btn) => {
+document.querySelectorAll(".refine-chip, .refine-pill").forEach((btn) => {
   btn.onclick = () => {
     const action = btn.dataset.action;
     if (action) refineDraft(action, btn);
@@ -1176,7 +1630,7 @@ function renderPostsPreview(posts, handle) {
   const list = $("postsPreviewList");
   const countEl = $("postsPreviewCount");
 
-  countEl.textContent = posts.length;
+  countEl.textContent = `${posts.length} / 40`;
 
   if (!posts || posts.length === 0) {
     postSampleIndex = 0;
@@ -1191,23 +1645,38 @@ function renderPostsPreview(posts, handle) {
   list.innerHTML = "";
 
   posts.forEach((item, index) => {
-    const row = document.createElement("div");
-    row.className = "sample-preview-item";
-    row.classList.toggle("active", index === postSampleIndex);
+    const rawText = item.text || (typeof item === "string" ? item : "");
+    const charCount = rawText.length;
 
-    const indexSpan = document.createElement("span");
-    indexSpan.className = "sample-index";
-    indexSpan.textContent = String(index + 1).padStart(2, "0");
+    const card = document.createElement("div");
+    card.className = "sample-preview-card sample-preview-item";
+    card.classList.toggle("active", index === postSampleIndex);
 
-    const snippetSpan = document.createElement("span");
-    snippetSpan.className = "sample-snippet";
-    snippetSpan.textContent =
-      item.text || (typeof item === "string" ? item : "");
+    const header = document.createElement("div");
+    header.className = "sample-card-header";
+
+    const badgeGroup = document.createElement("div");
+    badgeGroup.className = "sample-badge-group";
+
+    const indexPill = document.createElement("span");
+    indexPill.className = "sample-index-pill";
+    indexPill.textContent = `#${String(index + 1).padStart(2, "0")}`;
+
+    const charPill = document.createElement("span");
+    charPill.className = "sample-meta-pill";
+    charPill.textContent = `${charCount} chars`;
+
+    badgeGroup.append(indexPill, charPill);
 
     const deleteBtn = document.createElement("button");
     deleteBtn.className = "delete-sample-btn";
-    deleteBtn.textContent = "×";
+    deleteBtn.type = "button";
     deleteBtn.title = "Remove this post sample";
+    deleteBtn.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 6L6 18M6 6l12 12"/>
+      </svg>
+    `;
     deleteBtn.onclick = async (e) => {
       e.stopPropagation();
       const updated = posts.filter((_, i) => i !== index);
@@ -1215,8 +1684,14 @@ function renderPostsPreview(posts, handle) {
       refreshVoiceStudio();
     };
 
-    row.append(indexSpan, snippetSpan, deleteBtn);
-    list.appendChild(row);
+    header.append(badgeGroup, deleteBtn);
+
+    const body = document.createElement("div");
+    body.className = "sample-card-body sample-snippet";
+    body.textContent = rawText;
+
+    card.append(header, body);
+    list.appendChild(card);
   });
   $("postsSamplePosition").textContent =
     `${postSampleIndex + 1} of ${posts.length}`;
@@ -1227,7 +1702,7 @@ function renderRepliesPreview(replies, handle) {
   const list = $("repliesPreviewList");
   const countEl = $("repliesPreviewCount");
 
-  countEl.textContent = replies.length;
+  countEl.textContent = `${replies.length} / 50`;
 
   if (!replies || replies.length === 0) {
     replySampleIndex = 0;
@@ -1242,23 +1717,38 @@ function renderRepliesPreview(replies, handle) {
   list.innerHTML = "";
 
   replies.forEach((item, index) => {
-    const row = document.createElement("div");
-    row.className = "sample-preview-item";
-    row.classList.toggle("active", index === replySampleIndex);
+    const rawText = item.text || (typeof item === "string" ? item : "");
+    const charCount = rawText.length;
 
-    const indexSpan = document.createElement("span");
-    indexSpan.className = "sample-index";
-    indexSpan.textContent = String(index + 1).padStart(2, "0");
+    const card = document.createElement("div");
+    card.className = "sample-preview-card sample-preview-item";
+    card.classList.toggle("active", index === replySampleIndex);
 
-    const snippetSpan = document.createElement("span");
-    snippetSpan.className = "sample-snippet";
-    snippetSpan.textContent =
-      item.text || (typeof item === "string" ? item : "");
+    const header = document.createElement("div");
+    header.className = "sample-card-header";
+
+    const badgeGroup = document.createElement("div");
+    badgeGroup.className = "sample-badge-group";
+
+    const indexPill = document.createElement("span");
+    indexPill.className = "sample-index-pill";
+    indexPill.textContent = `#${String(index + 1).padStart(2, "0")}`;
+
+    const charPill = document.createElement("span");
+    charPill.className = "sample-meta-pill";
+    charPill.textContent = `${charCount} chars`;
+
+    badgeGroup.append(indexPill, charPill);
 
     const deleteBtn = document.createElement("button");
     deleteBtn.className = "delete-sample-btn";
-    deleteBtn.textContent = "×";
+    deleteBtn.type = "button";
     deleteBtn.title = "Remove this reply sample";
+    deleteBtn.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 6L6 18M6 6l12 12"/>
+      </svg>
+    `;
     deleteBtn.onclick = async (e) => {
       e.stopPropagation();
       const updated = replies.filter((_, i) => i !== index);
@@ -1266,8 +1756,14 @@ function renderRepliesPreview(replies, handle) {
       refreshVoiceStudio();
     };
 
-    row.append(indexSpan, snippetSpan, deleteBtn);
-    list.appendChild(row);
+    header.append(badgeGroup, deleteBtn);
+
+    const body = document.createElement("div");
+    body.className = "sample-card-body sample-snippet";
+    body.textContent = rawText;
+
+    card.append(header, body);
+    list.appendChild(card);
   });
   $("repliesSamplePosition").textContent =
     `${replySampleIndex + 1} of ${replies.length}`;
@@ -1298,16 +1794,16 @@ $("btnTogglePostsPreview").onclick = () => {
   postsPreviewVisible = !postsPreviewVisible;
   $("postsPreviewList").classList.toggle("hidden", !postsPreviewVisible);
   $("btnTogglePostsPreview").textContent = postsPreviewVisible
-    ? "Hide samples"
-    : "Show samples";
+    ? "Hide"
+    : "Show";
 };
 
 $("btnToggleRepliesPreview").onclick = () => {
   repliesPreviewVisible = !repliesPreviewVisible;
   $("repliesPreviewList").classList.toggle("hidden", !repliesPreviewVisible);
   $("btnToggleRepliesPreview").textContent = repliesPreviewVisible
-    ? "Hide samples"
-    : "Show samples";
+    ? "Hide"
+    : "Show";
 };
 
 // -------------------------------------------------------------
@@ -1499,7 +1995,7 @@ $("btnScanPosts").onclick = async () => {
       // Automatically expand preview after scan
       postsPreviewVisible = true;
       $("postsPreviewList").classList.remove("hidden");
-      $("btnTogglePostsPreview").textContent = "Hide samples";
+      $("btnTogglePostsPreview").textContent = "Hide";
     }
   } catch (err) {
     $("postsScanStatus").textContent = err.message || "Scan interrupted.";
@@ -1574,7 +2070,7 @@ $("btnScanReplies").onclick = async () => {
       // Automatically expand preview after scan
       repliesPreviewVisible = true;
       $("repliesPreviewList").classList.remove("hidden");
-      $("btnToggleRepliesPreview").textContent = "Hide samples";
+      $("btnToggleRepliesPreview").textContent = "Hide";
     }
   } catch (err) {
     $("repliesScanStatus").textContent = err.message || "Scan interrupted.";

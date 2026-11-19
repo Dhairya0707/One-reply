@@ -8,358 +8,940 @@
   </head>
   <body>
     <div class="app-container">
-      <!-- ==================== VIEW 1: DRAFTING ==================== -->
+      <!-- ==================== VIEW 1: MAIN DRAFTING ==================== -->
       <section id="view-drafting" class="view">
+        <!-- Compact Co-pilot Status Header (36px, No Duplicate Logo) -->
         <header class="app-header">
-          <div class="brand">
-            <div class="mark" aria-hidden="true">1</div>
-            <div class="brand-text">
-              <strong>OneReply</strong>
-              <small>X reply assistant</small>
-            </div>
+          <div class="header-left">
+            <span class="session-pill">
+              <span class="status-pulse-dot" aria-hidden="true"></span>
+              <span id="sessionStatusText" class="session-text"
+                >Co-pilot active</span
+              >
+            </span>
           </div>
-          <button
-            id="btnVoiceStatus"
-            class="voice-pill setup"
-            type="button"
-            title="Open voice studio"
-            aria-label="Voice studio status"
-          >
-            <span class="pill-indicator" aria-hidden="true"></span>
-            <span id="txtVoiceStatus">Set up voice</span>
-          </button>
+          <div class="header-right">
+            <button
+              id="btnVoiceStatus"
+              class="voice-pill setup"
+              type="button"
+              title="Open voice studio"
+              aria-label="Voice studio status"
+            >
+              <span class="pill-indicator" aria-hidden="true"></span>
+              <span id="txtVoiceStatus">Set up voice</span>
+            </button>
+          </div>
         </header>
 
-        <!-- Main Scrollable Feed -->
+        <!-- Main Scrollable Body with Protected Gutters -->
         <div class="scroll-body">
-          <!-- Voice Onboarding Callout -->
+          <!-- Voice Onboarding Callout (Conditional) -->
           <div id="voiceCallout" class="callout-card hidden">
-            <div class="callout-body">
-              <div class="callout-title">Voice profile not set up</div>
-              <p class="callout-desc">
-                Adopt your authentic tone from your past posts and replies for personalized drafts.
-              </p>
+            <div class="callout-title">
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7.5v5m0 3.5h.01" />
+              </svg>
+              <span>Voice profile not set up</span>
             </div>
+            <p class="callout-desc">
+              Adopt your authentic tone from past posts and replies for
+              personalized drafts.
+            </p>
             <button
               id="btnSetupVoiceCallout"
-              class="btn-action secondary full-width"
+              class="btn-primary-docked"
+              style="height: 30px; font-size: 11.5px"
               type="button"
             >
               Set up voice
             </button>
           </div>
 
-          <!-- Active Post Card -->
-          <section class="card post-card" id="postCard" aria-label="Source post">
-            <div class="card-header-row">
-              <div class="author-block">
-                <div id="postAuthorAvatar" class="avatar-circle" aria-hidden="true">A</div>
-                <div class="author-info">
-                  <span id="postAuthorName" class="author-name">Author</span>
-                  <span id="postAuthorHandle" class="author-handle">@author</span>
+          <!-- Collapsed Target Context Strip (Protected Width & Truncation) -->
+          <section
+            class="post-strip-chassis"
+            id="postCard"
+            aria-label="Target post context"
+          >
+            <!-- 34px Compact Summary Bar -->
+            <div class="post-summary-bar" id="postSummaryBar">
+              <div class="summary-left" id="btnTogglePostExpandTrigger">
+                <div
+                  id="postAuthorAvatar"
+                  class="avatar-micro"
+                  aria-hidden="true"
+                >
+                  A
+                </div>
+                <span id="postAuthorName" class="summary-author">Author</span>
+                <span id="postAuthorHandle" style="display: none">@author</span>
+                <span class="summary-snippet" id="postTextSummary"
+                  >Looking for active post…</span
+                >
+              </div>
+              <div class="summary-right">
+                <span
+                  id="postLinkBadge"
+                  class="badge-micro link-badge hidden"
+                  title="Link detected — included in AI context"
+                >
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                    />
+                    <path
+                      d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                    />
+                  </svg>
+                  <span id="postLinkBadgeText">Link context</span>
+                </span>
+                <span
+                  id="postMediaBadge"
+                  class="badge-micro media hidden"
+                  title="Media detected — included in AI context"
+                >
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect x="3" y="3.5" width="18" height="17" rx="4" />
+                    <circle cx="8.5" cy="8.5" r="1.75" />
+                    <path d="m21 15.5-4.2-4.2a2 2 0 0 0-2.8 0L5 20" />
+                  </svg>
+                  <span id="postMediaBadgeText">Image</span>
+                </span>
+                <span
+                  id="postThreadBadge"
+                  class="badge-micro thread-badge hidden"
+                  title="Context awareness: Other replies in this thread included in AI context"
+                >
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+                    />
+                  </svg>
+                  <span id="postThreadBadgeText">Context</span>
+                </span>
+                <span id="postFitBadge" class="badge-micro fit">High fit</span>
+                <span
+                  id="postCategoryBadge"
+                  class="badge-micro"
+                  style="display: none"
+                  >Curious</span
+                >
+                <button
+                  id="refresh"
+                  class="ghost-icon-btn"
+                  type="button"
+                  title="Refresh post from active tab"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9m0 0V4.5m0 4.5H15"
+                    />
+                  </svg>
+                  <span id="refreshText" style="display: none">Refresh</span>
+                </button>
+                <button
+                  id="btnTogglePostExpand"
+                  class="ghost-icon-btn"
+                  type="button"
+                  title="Toggle full context"
+                  aria-expanded="false"
+                >
+                  <svg
+                    class="chevron-icon"
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="m6.5 9.5 5.5 5 5.5-5" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Expandable Details Drawer -->
+            <div id="postExpandedContent" class="post-expanded-content">
+              <div id="postDisplayWrap">
+                <div id="postText" class="full-post-body">
+                  Looking for an active post on X…
                 </div>
               </div>
-              <div class="post-header-actions">
+
+              <!-- Post Manual Edit Mode -->
+              <div
+                id="postEditWrap"
+                class="post-edit-wrap"
+                style="display: none"
+              >
+                <textarea
+                  id="postEditText"
+                  class="post-edit-textarea"
+                  rows="3"
+                  placeholder="Paste or edit the post text here…"
+                  aria-label="Edit post text"
+                ></textarea>
+                <div style="display: flex; gap: 6px; justify-content: flex-end">
+                  <button
+                    id="btnDoneEditPost"
+                    class="btn-primary-docked"
+                    style="height: 26px; padding: 0 10px; font-size: 11px"
+                    type="button"
+                  >
+                    Save
+                  </button>
+                  <button
+                    id="btnCancelEditPost"
+                    class="btn-secondary-docked"
+                    style="height: 26px; padding: 0 10px; font-size: 11px"
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+
+              <!-- Attached Media Preview Box -->
+              <div
+                id="postMediaPreviewRow"
+                class="post-media-preview-box hidden"
+              >
+                <div class="media-preview-left">
+                  <img
+                    id="postMediaThumbnail"
+                    class="media-thumb-img"
+                    alt="Post media preview"
+                    style="display: none"
+                  />
+                  <div class="media-info-text">
+                    <span id="postMediaTitleText" class="media-info-title"
+                      >Attached image included in AI context</span
+                    >
+                    <span id="postMediaAltText" class="media-info-alt"></span>
+                  </div>
+                </div>
+                <span class="media-detected-pill">AI Context ✓</span>
+              </div>
+
+              <!-- Attached Link & Resource Preview Box -->
+              <div id="postLinkPreviewRow" class="post-link-preview-box hidden">
+                <div class="link-preview-left">
+                  <div class="link-preview-icon">
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path
+                        d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                      />
+                      <path
+                        d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                      />
+                    </svg>
+                  </div>
+                  <div class="link-info-text">
+                    <span id="postLinkDomainText" class="link-info-domain"
+                      >omfgdogs.com</span
+                    >
+                    <span id="postLinkTitleText" class="link-info-title"
+                      >Linked resource</span
+                    >
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px">
+                  <span class="media-detected-pill">Link Context ✓</span>
+                  <a
+                    id="postLinkAnchor"
+                    class="link-open-btn"
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open link in new tab"
+                  >
+                    ↗
+                  </a>
+                </div>
+              </div>
+
+              <!-- Attached Thread & Existing Comments Context Box -->
+              <div
+                id="postThreadPreviewRow"
+                class="post-thread-preview-box hidden"
+              >
+                <div class="thread-preview-header">
+                  <div class="thread-preview-left">
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    <span id="postThreadPreviewTitle" class="thread-preview-title">Thread awareness</span>
+                  </div>
+                  <span class="media-detected-pill">Room Vibe ✓</span>
+                </div>
+                <div id="postThreadCommentsList" class="thread-comments-mini-list"></div>
+              </div>
+
+              <div id="postTakeawayStrip" class="post-takeaway-box">
+                <span class="takeaway-tag">Worth picking up</span>
+                <span id="postTakeawayText" class="takeaway-val"
+                  >Loading post context…</span
+                >
+              </div>
+
+              <div class="post-meta-footer">
+                <a
+                  id="postLink"
+                  class="post-link-tag"
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Open original post on X"
+                >
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="margin-right: 3px; flex-shrink: 0;"
+                  >
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                    <polyline points="15 3 21 3 21 9" />
+                    <line x1="10" y1="14" x2="21" y2="3" />
+                  </svg>
+                  <span id="postLinkText">View post on X</span>
+                </a>
                 <button
                   id="btnEditPost"
                   class="ghost-icon-btn"
+                  style="width: auto; padding: 0 6px; font-size: 11px"
                   type="button"
-                  title="Edit post text"
                 >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="margin-right: 3px"
+                  >
+                    <path
+                      d="M13.5 4.5l6 6M4 20l4.2-.8L20 7.4a2.2 2.2 0 0 0-3.1-3.1L5.1 16.1 4 20z"
+                    />
                   </svg>
                   <span id="btnEditPostText">Edit</span>
                 </button>
-                <button id="refresh" class="ghost-icon-btn" type="button" title="Refresh post from active tab">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-                  </svg>
-                  <span id="refreshText">Refresh</span>
-                </button>
+              </div>
+
+              <div id="postCardMeta" class="post-card-meta hidden"></div>
+            </div>
+          </section>
+
+          <!-- Inline Seed Bar ("Your Point") -->
+          <div id="pointStrip" class="seed-bar-capsule">
+            <svg
+              class="seed-icon"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              fill-opacity="0.15"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M12 3c0 4.5-2.5 7-7 7 4.5 0 7 2.5 7 7 0-4.5 2.5-7 7-7-4.5 0-7-2.5-7-7z"
+              />
+            </svg>
+            <input
+              id="take"
+              class="seed-input"
+              type="text"
+              placeholder="Add your angle or point (press Enter to draft)…"
+              aria-label="Your reply point"
+            />
+            <button
+              id="btnSavePoint"
+              class="seed-enter-btn"
+              type="button"
+              title="Draft with this point"
+            >
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M18 7v6a3 3 0 0 1-3 3H5m0 0 4-4m-4 4 4 4" />
+              </svg>
+            </button>
+
+            <!-- Compatibility anchors for existing JS logic -->
+            <div id="pointDisplayWrap" style="display: none">
+              <span id="pointDisplay">None</span>
+              <button id="btnTogglePointInput" type="button"></button>
+            </div>
+            <div id="pointInputWrap" style="display: none"></div>
+          </div>
+
+          <!-- Hero Reply Composer (The Core Writing Canvas) -->
+          <section
+            id="resultSection"
+            class="hero-reply-card"
+            aria-label="Reply drafting"
+          >
+            <!-- Composer Header -->
+            <div class="composer-header-row">
+              <div class="reply-target-block">
+                <span class="reply-target-label">Replying to</span>
+                <span id="replyingTargetHandle" class="reply-target-handle"
+                  >@author</span
+                >
+              </div>
+              <div class="telemetry-block">
+                <span id="generationLatency" class="latency-indicator"
+                  >Ready</span
+                >
+                <span id="charCount" class="char-counter" aria-live="polite"
+                  >0 / 280</span
+                >
               </div>
             </div>
 
-            <!-- Post Display Mode -->
-            <div id="postDisplayWrap">
-              <div id="postText" class="post-preview clamped">
-                Looking for an active post on X…
+            <!-- Live Direct-Editable Draft Textarea & Skeleton Loading Frame -->
+            <div class="composer-body-rel">
+              <textarea
+                id="result"
+                class="composer-textarea"
+                rows="5"
+                placeholder="Drafting in your natural voice…"
+                aria-label="Generated reply"
+              ></textarea>
+
+              <div id="composerSkeleton" class="composer-skeleton-loader hidden" aria-hidden="true">
+                <div class="skeleton-shimmer-body">
+                  <div class="skeleton-line skeleton-line-title"></div>
+                  <div class="skeleton-line skeleton-line-body-1"></div>
+                  <div class="skeleton-line skeleton-line-body-2"></div>
+                  <div class="skeleton-line skeleton-line-tail"></div>
+                </div>
+                <div class="skeleton-footer">
+                  <span class="skeleton-badge">
+                    <span class="skeleton-pulsing-orbit"></span>
+                    <span id="skeletonStatusText">Drafting in your natural voice…</span>
+                  </span>
+                </div>
               </div>
-              <button
-                id="btnTogglePostExpand"
-                class="toggle-expand-btn hidden"
-                type="button"
+            </div>
+
+            <!-- Metadata Chips -->
+            <div class="composer-meta-strip">
+              <span id="freshnessBadge" class="meta-chip">Variation</span>
+              <span id="intentBadge" class="meta-chip">Reply</span>
+              <span
+                id="draftMediaContextBadge"
+                class="meta-chip media-chip hidden"
+                title="Draft reflects image & visual context"
               >
-                Show more
+                <svg
+                  width="11"
+                  height="11"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  style="margin-right: 3px"
+                >
+                  <rect x="3" y="3.5" width="18" height="17" rx="4" />
+                  <circle cx="8.5" cy="8.5" r="1.75" />
+                  <path d="m21 15.5-4.2-4.2a2 2 0 0 0-2.8 0L5 20" />
+                </svg>
+                <span id="draftMediaContextBadgeText">Image context</span>
+              </span>
+              <span
+                id="draftLinkContextBadge"
+                class="meta-chip link-chip hidden"
+                title="Draft reflects linked page or website context"
+              >
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  style="margin-right: 3px"
+                >
+                  <path
+                    d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                  />
+                  <path
+                    d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                  />
+                </svg>
+                <span id="draftLinkContextBadgeText">Link context</span>
+              </span>
+              <span
+                id="draftThreadContextBadge"
+                class="meta-chip thread-chip hidden"
+                title="Draft calibrated to thread mood, sarcasm & existing comments"
+              >
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  style="margin-right: 3px"
+                >
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span id="draftThreadContextBadgeText">Context aware</span>
+              </span>
+            </div>
+
+            <!-- 1-Tap Refinement Strip with Edge Fading -->
+            <div class="refine-strip-wrapper">
+              <div class="refine-strip-container" aria-label="Refine draft">
+                <button
+                  class="refine-chip"
+                  data-action="shorter"
+                  type="button"
+                  title="Shorten the draft"
+                >
+                  Shorter
+                </button>
+                <button
+                  class="refine-chip"
+                  data-action="punchier"
+                  type="button"
+                  title="Make the point more direct"
+                >
+                  More direct
+                </button>
+                <button
+                  class="refine-chip"
+                  data-action="softer_pitch"
+                  type="button"
+                  title="Reduce self-promotion"
+                >
+                  Less promotional
+                </button>
+                <button
+                  class="refine-chip"
+                  data-action="more_human"
+                  type="button"
+                  title="Remove AI tells, clichés and em dashes (Humanizer)"
+                >
+                  Humanize
+                </button>
+                <button
+                  class="refine-chip"
+                  data-action="bolder"
+                  type="button"
+                  title="Make the stance more assertive"
+                >
+                  More assertive
+                </button>
+                <button
+                  class="refine-chip"
+                  data-action="witty"
+                  type="button"
+                  title="Add understated humor"
+                >
+                  Add humor
+                </button>
+                <button
+                  class="refine-chip"
+                  data-action="question"
+                  type="button"
+                  title="End with a question"
+                >
+                  Add a question
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Contextual Status Message Notice -->
+          <div id="status" class="status-msg" role="status"></div>
+
+          <p class="app-disclaimer">
+            Review and edit before posting. OneReply never auto-posts.
+          </p>
+        </div>
+
+        <!-- Docked Bottom Control & Action Deck -->
+        <div id="dockedDeck" class="docked-deck">
+          <!-- Compact Parameter Summary Bar -->
+          <div class="params-summary-bar">
+            <div class="params-pills-row" id="paramsPillsRow">
+              <span
+                id="dialsSummaryText"
+                class="param-pill"
+                title="Click to adjust style, tone, and features"
+                >Plain, Friendly, Short</span
+              >
+            </div>
+            <button
+              id="btnToggleAdjust"
+              class="adjust-trigger-btn"
+              type="button"
+              aria-expanded="false"
+              aria-controls="adjustDrawer"
+            >
+              <span>Adjust</span>
+              <svg
+                width="10"
+                height="10"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m6.5 9.5 5.5 5 5.5-5" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Compact Adjust Matrix Sheet -->
+          <div
+            id="adjustDrawer"
+            class="adjust-matrix-drawer collapsed"
+            aria-label="Draft settings"
+          >
+            <div class="drawer-top-row">
+              <span class="drawer-title">Draft parameters</span>
+              <button
+                id="btnCloseAdjust"
+                class="drawer-close-btn"
+                type="button"
+                aria-label="Close parameters"
+              >
+                <svg
+                  width="11"
+                  height="11"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m17 7-10 10M7 7l10 10" />
+                </svg>
               </button>
             </div>
 
-            <!-- Post Manual Edit Mode -->
-            <div id="postEditWrap" class="post-edit-wrap" style="display: none;">
-              <textarea
-                id="postEditText"
-                class="styled-textarea post-edit-textarea"
-                rows="4"
-                placeholder="Paste or edit the post text here…"
-                aria-label="Edit post text"
-              ></textarea>
-              <div class="post-edit-actions">
-                <button
-                  id="btnDoneEditPost"
-                  class="btn-action primary small"
-                  type="button"
+            <!-- Row 1: Style & Length -->
+            <div class="matrix-row-dual">
+              <div class="matrix-field">
+                <span class="matrix-label">Style</span>
+                <div
+                  class="segmented-track"
+                  id="styleSegments"
+                  role="group"
+                  aria-label="Writing style"
                 >
-                  Save
-                </button>
-                <button
-                  id="btnCancelEditPost"
-                  class="ghost-btn small"
-                  type="button"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-
-            <!-- Tags & Takeaway Bento Strip -->
-            <div class="post-meta-strip">
-              <div class="post-tags-row">
-                <span id="postCategoryBadge" class="post-badge">Curious</span>
-                <span id="postFitBadge" class="post-badge fit">High fit</span>
-              </div>
-              <div id="postTakeawayStrip" class="takeaway-strip">
-                <span class="takeaway-label">Worth picking up:</span>
-                <strong id="postTakeawayText" class="takeaway-text">Loading post context…</strong>
-              </div>
-            </div>
-
-            <div id="postCardMeta" class="post-card-meta hidden"></div>
-            <a id="postLink" class="post-link" target="_blank" rel="noreferrer"></a>
-          </section>
-
-          <!-- Inline Your Angle Strip -->
-          <div id="pointStrip" class="point-strip-card">
-            <div class="point-row">
-              <span class="point-label">Your point</span>
-              <div id="pointDisplayWrap" class="point-display-wrap">
-                <span id="pointDisplay" class="point-display-text">None</span>
-                <button id="btnTogglePointInput" class="point-edit-link" type="button">Edit</button>
-              </div>
-            </div>
-            <div id="pointInputWrap" class="point-input-wrap hidden">
-              <input
-                id="take"
-                class="point-input"
-                type="text"
-                placeholder="Add your angle or leave empty to auto-fit…"
-                aria-label="Your reply point"
-              />
-              <button id="btnSavePoint" class="point-save-btn" type="button">Save</button>
-            </div>
-          </div>
-
-          <!-- Hero Reply Card -->
-          <section id="resultSection" class="card hero-reply-card" aria-label="Reply drafting">
-            <div class="hero-header-row">
-              <div class="replying-to-block">
-                <div class="avatar-circle you-avatar" aria-hidden="true">Y</div>
-                <div class="replying-text-block">
-                  <span class="replying-label">Replying to</span>
-                  <span id="replyingTargetHandle" class="replying-handle">@author</span>
+                  <button
+                    class="segment-btn active"
+                    data-style="Plain"
+                    type="button"
+                  >
+                    Plain
+                  </button>
+                  <button class="segment-btn" data-style="Sharp" type="button">
+                    Sharp
+                  </button>
+                  <button class="segment-btn" data-style="Expert" type="button">
+                    Expert
+                  </button>
                 </div>
               </div>
-              <div id="generationLatency" class="latency-badge tabular">Ready</div>
-            </div>
-
-            <textarea
-              id="result"
-              class="styled-textarea hero-result-textarea"
-              rows="3"
-              placeholder="Drafting in your natural voice…"
-              aria-label="Generated reply"
-            ></textarea>
-
-            <!-- Status & Metadata Badges -->
-            <div class="draft-meta-row">
-              <span id="charCount" class="pill-badge char-badge tabular" aria-live="polite">0 / 280</span>
-              <span id="freshnessBadge" class="pill-badge fresh-badge">Variation</span>
-              <span id="intentBadge" class="pill-badge intent-badge">Reply</span>
-            </div>
-
-            <!-- 1-Tap Refine Chips -->
-            <div class="refine-pills-row" aria-label="Refine draft">
-              <button class="refine-pill" data-action="shorter" type="button" title="Shorten the draft">Shorter</button>
-              <button class="refine-pill" data-action="punchier" type="button" title="Make the point more direct">More direct</button>
-              <button class="refine-pill" data-action="softer_pitch" type="button" title="Reduce self-promotion">Less promotional</button>
-              <button class="refine-pill" data-action="more_human" type="button" title="Use more natural language">More natural</button>
-              <button class="refine-pill" data-action="bolder" type="button" title="Make the stance more assertive">More assertive</button>
-              <button class="refine-pill" data-action="witty" type="button" title="Add understated humor">Add humor</button>
-              <button class="refine-pill" data-action="question" type="button" title="End with a question">Add a question</button>
-            </div>
-          </section>
-
-          <div id="status" class="status-msg" role="status"></div>
-
-          <footer class="app-footer">
-            Review and edit before posting. OneReply never posts for you.
-          </footer>
-        </div>
-
-        <!-- Pinned Bottom Control & Action Deck -->
-        <div id="dockedDeck" class="docked-action-deck">
-          <!-- Expandable Inline Adjust Drawer -->
-          <div id="adjustDrawer" class="adjust-drawer collapsed" aria-label="Draft settings">
-            <div class="drawer-header">
-              <div>
-                <h2 class="drawer-title">Draft settings</h2>
-                <p class="drawer-subtitle">Changes apply to the next draft.</p>
+              <div class="matrix-field">
+                <span class="matrix-label">Length</span>
+                <div
+                  class="segmented-track"
+                  id="lengthSegments"
+                  role="group"
+                  aria-label="Draft length"
+                >
+                  <button
+                    class="segment-btn active"
+                    data-length="Short"
+                    type="button"
+                  >
+                    S
+                  </button>
+                  <button
+                    class="segment-btn"
+                    data-length="Medium"
+                    type="button"
+                  >
+                    M
+                  </button>
+                  <button class="segment-btn" data-length="Full" type="button">
+                    L
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div class="setting-field">
-              <span class="dial-label">Writing style</span>
-              <div class="segmented-control" id="styleSegments" role="group" aria-label="Writing style">
-                <button class="segment-btn active" data-style="Plain" type="button">Plain</button>
-                <button class="segment-btn" data-style="Sharp" type="button">Sharp</button>
-                <button class="segment-btn" data-style="Expert" type="button">Expert</button>
-              </div>
-            </div>
-
-            <div class="setting-row">
-              <div class="setting-field">
-                <label class="dial-label" for="toneSelect">Tone</label>
-                <select id="toneSelect" class="setting-select">
+            <!-- Row 2: Tone & Approach Dropdowns -->
+            <div class="matrix-row-dual">
+              <div class="matrix-field">
+                <label class="matrix-label" for="toneSelect">Tone</label>
+                <select id="toneSelect" class="select-trigger-hairline">
                   <option value="Friendly">Friendly</option>
                   <option value="Casual">Casual</option>
                   <option value="Witty">Witty</option>
                   <option value="Pro">Professional</option>
                 </select>
               </div>
-              <div class="setting-field">
-                <label class="dial-label" for="tacticSelect">Approach</label>
-                <select id="tacticSelect" class="setting-select">
-                  <option value="auto">Match the post</option>
-                  <option value="value_first">Add an insight</option>
-                  <option value="question">Ask a question</option>
-                  <option value="contrarian">Offer another view</option>
+              <div class="matrix-field">
+                <label class="matrix-label" for="tacticSelect">Approach</label>
+                <select id="tacticSelect" class="select-trigger-hairline">
+                  <option value="auto">Match post</option>
+                  <option value="value_first">Add insight</option>
+                  <option value="question">Ask question</option>
+                  <option value="contrarian">Another view</option>
                 </select>
               </div>
             </div>
 
-            <div class="setting-field">
-              <span class="dial-label">Length</span>
-              <div class="segmented-control" id="lengthSegments" role="group" aria-label="Draft length">
-                <button class="segment-btn active" data-length="Short" type="button">Short</button>
-                <button class="segment-btn" data-length="Medium" type="button">Medium</button>
-                <button class="segment-btn" data-length="Full" type="button">Full</button>
-              </div>
-            </div>
-
-            <div class="setting-field">
-              <span class="dial-label">Features & options</span>
-              <div class="options-bento-grid">
-                <!-- Option 1: Personal Voice -->
+            <!-- Row 3: Feature Micro-Toggle Grid (6 Signals) -->
+            <div class="matrix-field">
+              <span class="matrix-label">Features & signals</span>
+              <div class="features-micro-grid">
+                <!-- Voice Profile -->
                 <button
                   id="btnToggleMyVoice"
-                  class="option-toggle-card active"
+                  class="micro-toggle-chip active"
                   type="button"
                   role="switch"
                   aria-checked="true"
                   title="Use your synthesized voice profile"
                 >
-                  <div class="option-toggle-header">
-                    <span class="option-name">Voice profile</span>
-                    <span id="dialVoiceVal" class="option-pill-badge on">on</span>
-                  </div>
-                  <span class="option-desc">Draft with trained voice</span>
+                  <span>Voice profile</span>
+                  <span class="toggle-dot" aria-hidden="true"></span>
+                  <span id="dialVoiceVal" class="option-pill-badge on">on</span>
                 </button>
 
-                <!-- Option 2: Allow Emojis -->
+                <!-- Emojis -->
                 <button
                   id="btnToggleEmoji"
-                  class="option-toggle-card active"
+                  class="micro-toggle-chip active"
                   type="button"
                   role="switch"
                   aria-checked="true"
                   title="Allow contextual emojis in replies"
                 >
-                  <div class="option-toggle-header">
-                    <span class="option-name">Emojis</span>
-                    <span id="dialEmojiVal" class="option-pill-badge on">on</span>
-                  </div>
-                  <span class="option-desc">Subtle natural expression</span>
+                  <span>Emojis</span>
+                  <span class="toggle-dot" aria-hidden="true"></span>
+                  <span id="dialEmojiVal" class="option-pill-badge on">on</span>
                 </button>
 
-                <!-- Option 3: Algo Boost -->
+                <!-- Human Tone (Anti-AI Slop, Optional Feature) -->
+                <button
+                  id="btnToggleHumanTone"
+                  class="micro-toggle-chip"
+                  type="button"
+                  role="switch"
+                  aria-checked="false"
+                  title="Extra human tone: strictly removes 26 AI tells, clichés and em dashes (STE80)"
+                >
+                  <span>Human tone</span>
+                  <span class="toggle-dot" aria-hidden="true"></span>
+                  <span id="dialHumanToneVal" class="option-pill-badge off">off</span>
+                </button>
+
+                <!-- Context Awareness (Thread & Room Awareness) -->
+                <button
+                  id="btnToggleContextAware"
+                  class="micro-toggle-chip active"
+                  type="button"
+                  role="switch"
+                  aria-checked="true"
+                  title="Context awareness: reads existing comments for thread vibe, humor, and sarcasm"
+                >
+                  <span>Context aware</span>
+                  <span class="toggle-dot" aria-hidden="true"></span>
+                  <span id="dialContextAwareVal" class="option-pill-badge on">on</span>
+                </button>
+
+                <!-- Algo Boost -->
                 <button
                   id="btnToggleAlgo"
-                  class="option-toggle-card"
+                  class="micro-toggle-chip"
                   type="button"
                   role="switch"
                   aria-checked="false"
                   title="Optimize structure for X algorithm ranking"
                 >
-                  <div class="option-toggle-header">
-                    <span class="option-name">Algo boost</span>
-                    <span id="dialAlgoVal" class="option-pill-badge off">off</span>
-                  </div>
-                  <span class="option-desc">High visibility signals</span>
+                  <span>Algo boost</span>
+                  <span class="toggle-dot" aria-hidden="true"></span>
+                  <span id="dialAlgoVal" class="option-pill-badge off"
+                    >off</span
+                  >
                 </button>
 
-                <!-- Option 4: Soft Pitch -->
+                <!-- Soft Pitch -->
                 <button
                   id="btnDialPitch"
-                  class="option-toggle-card"
+                  class="micro-toggle-chip"
                   type="button"
                   role="switch"
                   aria-checked="false"
                   title="Subtle plug or mention of your work"
                 >
-                  <div class="option-toggle-header">
-                    <span class="option-name">Soft pitch</span>
-                    <span id="dialPitchVal" class="option-pill-badge off">off</span>
-                  </div>
-                  <span class="option-desc">Weave in relevant work</span>
+                  <span>Soft pitch</span>
+                  <span class="toggle-dot" aria-hidden="true"></span>
+                  <span id="dialPitchVal" class="option-pill-badge off"
+                    >off</span
+                  >
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- Summary Bar with Adjust Toggle -->
-          <div class="dials-summary-bar">
-            <span id="dialsSummaryText" class="dials-summary-text">Plain, Friendly, Short</span>
-            <button id="btnToggleAdjust" class="adjust-toggle-btn" type="button" aria-expanded="false" aria-controls="adjustDrawer">Adjust</button>
-          </div>
-
-          <!-- Pinned Action Buttons Row -->
-          <div class="docked-action-row">
+          <!-- Primary Docked Action Row (Zero-Clipping Layout) -->
+          <div class="action-buttons-row">
             <button
               id="btnInsertReply"
-              class="btn-action primary flex-primary"
+              class="btn-primary-docked"
               type="button"
               title="Insert reply directly into active X composer"
             >
               <span>Insert into reply</span>
-              <svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m9 10-5 5 5 5"/>
-                <path d="M20 4v7a4 4 0 0 1-4 4H4"/>
-              </svg>
+              <span class="kbd-badge">⌘↵</span>
             </button>
-            <button id="copy" class="action-icon-btn" type="button" title="Copy draft to clipboard">
-              <svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="8" y="8" width="13" height="13" rx="2"/>
-                <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>
+            <button
+              id="copy"
+              class="btn-icon-docked"
+              type="button"
+              title="Copy draft to clipboard (⌘C)"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="8.5" y="8.5" width="12" height="12" rx="3.5" />
+                <path
+                  d="M5.5 15.5H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8.5a2 2 0 0 1 2 2v0.5"
+                />
               </svg>
-              <span id="copyText">Copy</span>
+              <span id="copyText" style="display: none">Copy</span>
             </button>
-            <button id="btnRegenerate" class="action-icon-btn" type="button" title="Generate another draft">
-              <svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 7v5h-5"/>
-                <path d="M4 17v-5h5"/>
-                <path d="M5.5 9a7 7 0 0 1 11.6-2.6L20 12M4 12l2.9 5.6A7 7 0 0 0 18.5 15"/>
+            <button
+              id="btnRegenerate"
+              class="btn-icon-docked"
+              type="button"
+              title="Generate another draft"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M20 12a8 8 0 0 0-13.8-5.6L4 8.5m0 0V4m0 4.5h4.5M4 12a8 8 0 0 0 13.8 5.6l2.2-2.1m0 0V20m0-4.5h-4.5"
+                />
               </svg>
-              <span id="regenText">New draft</span>
+              <span id="regenText" style="display: none">New</span>
             </button>
           </div>
 
@@ -369,193 +951,370 @@
 
       <!-- ==================== VIEW 2: VOICE STUDIO ==================== -->
       <section id="view-voice" class="view hidden">
-        <header class="studio-header">
-          <button id="btnBackToReply" class="back-btn" type="button">
-            ‹ Back to draft
+        <!-- Studio Header -->
+        <header class="studio-header-bar">
+          <button id="btnBackToReply" class="back-icon-btn" type="button">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m14.5 17.5-5.5-5.5 5.5-5.5" />
+            </svg>
+            <span>Draft</span>
           </button>
-          <div class="studio-title-block">
-            <h2>Voice studio</h2>
-            <p class="studio-sub">
-              Adopt your authentic tone from your actual X posts and replies.
-            </p>
-          </div>
+          <span class="studio-header-title">Voice Studio</span>
         </header>
 
-        <nav class="studio-tabs" role="tablist" aria-label="Voice setup">
-          <button id="studioTabPosts" class="studio-tab active" data-studio-tab="posts" type="button" role="tab" aria-selected="true" aria-controls="studioPosts">
-            <span>Posts</span> <span id="studioPostsCount" class="tabular">0</span>
+        <!-- Segmented Tab Navigation Track -->
+        <nav class="studio-tabs-track" role="tablist" aria-label="Voice setup">
+          <button
+            id="studioTabPosts"
+            class="studio-tab-pill active"
+            data-studio-tab="posts"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="studioPosts"
+          >
+            <span>Posts</span>
+            <span id="studioPostsCount" class="tab-badge">0</span>
           </button>
-          <button id="studioTabReplies" class="studio-tab" data-studio-tab="replies" type="button" role="tab" aria-selected="false" aria-controls="studioReplies">
-            <span>Replies</span> <span id="studioRepliesCount" class="tabular">0</span>
+          <button
+            id="studioTabReplies"
+            class="studio-tab-pill"
+            data-studio-tab="replies"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="studioReplies"
+          >
+            <span>Replies</span>
+            <span id="studioRepliesCount" class="tab-badge">0</span>
           </button>
-          <button id="studioTabProfile" class="studio-tab" data-studio-tab="profile" type="button" role="tab" aria-selected="false" aria-controls="studioProfile">
+          <button
+            id="studioTabProfile"
+            class="studio-tab-pill"
+            data-studio-tab="profile"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="studioProfile"
+          >
             <span>Profile</span>
           </button>
         </nav>
 
+        <!-- Studio Panels -->
         <div class="studio-body">
-          <!-- Card 1: Track A — Original Posts -->
-          <div id="studioPosts" class="card track-card active" data-studio-panel="posts" role="tabpanel" aria-labelledby="studioTabPosts">
-            <div class="track-header">
-              <div class="track-title-block">
-                <h3>Your posts</h3>
-                <span id="postsCountBadge" class="header-count tabular">0 / 40</span>
+          <!-- Track A: Original Posts -->
+          <div
+            id="studioPosts"
+            class="track-card active"
+            data-studio-panel="posts"
+            role="tabpanel"
+            aria-labelledby="studioTabPosts"
+          >
+            <div class="track-card-header">
+              <div>
+                <h3 class="track-headline">Your posts</h3>
+                <p class="track-caption">
+                  Learns your core vocabulary, rhythm, and topic framing.
+                </p>
               </div>
-              <p class="track-desc">
-                Learns your core vocabulary, sentence rhythm, and topic framing.
-              </p>
+              <span id="postsCountBadge" class="count-pill">0 / 40</span>
             </div>
 
-            <!-- Slim Status Bar with Indicator Dot & Inline Link -->
-            <div class="slim-guard-bar">
-              <div class="guard-info">
-                <span id="trackADot" class="guard-dot amber" aria-hidden="true"></span>
-                <span id="trackAText" class="guard-text">Open X Profile Posts tab to scan</span>
+            <div class="guard-status-bar">
+              <div class="guard-info-left">
+                <span
+                  id="trackADot"
+                  class="guard-dot amber"
+                  aria-hidden="true"
+                ></span>
+                <span id="trackAText" class="guard-text"
+                  >Open X Profile Posts to scan</span
+                >
               </div>
-              <button id="btnNavPosts" class="guard-link-btn" type="button" title="Jump directly to your X Posts tab">
+              <button id="btnNavPosts" class="guard-link-btn" type="button">
                 Open posts
               </button>
             </div>
 
-            <!-- Action Row -->
-            <div class="track-actions-row">
-              <button id="btnScanPosts" class="btn-action primary flex-primary" type="button" disabled>
+            <div class="scan-actions-row">
+              <button
+                id="btnScanPosts"
+                class="btn-scan-primary"
+                type="button"
+                disabled
+              >
                 Scan posts
               </button>
-              <button id="btnClearPosts" class="ghost-btn" type="button" title="Clear all adopted posts">
+              <button
+                id="btnClearPosts"
+                class="btn-ghost-secondary"
+                type="button"
+                title="Clear all adopted posts"
+              >
                 Clear
               </button>
             </div>
-            <div id="postsScanStatus" class="scan-status-hint" role="status"></div>
+            <div
+              id="postsScanStatus"
+              class="scan-status-hint"
+              role="status"
+            ></div>
 
-            <!-- Sample Preview for Track A -->
-            <div id="postsPreviewContainer" class="sample-preview-container hidden">
-              <div class="preview-header-row">
-                <span class="preview-title">Captured posts (<span id="postsPreviewCount" class="tabular">0</span>)</span>
-                <div class="sample-pager">
-                  <button id="btnPrevPostSample" class="sample-page-btn" type="button" aria-label="Previous post sample">‹</button>
-                  <span id="postsSamplePosition" class="sample-position tabular">0 of 0</span>
-                  <button id="btnNextPostSample" class="sample-page-btn" type="button" aria-label="Next post sample">›</button>
+            <!-- Preview Box -->
+            <div
+              id="postsPreviewContainer"
+              class="sample-preview-container hidden"
+            >
+              <div class="preview-header-bar">
+                <div class="preview-header-left">
+                  <span class="preview-title">Adopted posts</span>
+                  <span
+                    id="postsPreviewCount"
+                    class="count-pill"
+                    style="font-size: 10px; padding: 1px 6px"
+                    >0</span
+                  >
                 </div>
-                <button id="btnTogglePostsPreview" class="toggle-preview-btn" type="button">
-                  Hide samples
+                <!-- Hidden pager anchor for JS backward compatibility -->
+                <div class="sample-pager" style="display: none">
+                  <button
+                    id="btnPrevPostSample"
+                    class="sample-page-btn"
+                    type="button"
+                    aria-label="Previous sample"
+                  >
+                    ‹
+                  </button>
+                  <span id="postsSamplePosition" class="sample-position"
+                    >0 of 0</span
+                  >
+                  <button
+                    id="btnNextPostSample"
+                    class="sample-page-btn"
+                    type="button"
+                    aria-label="Next sample"
+                  >
+                    ›
+                  </button>
+                </div>
+                <button
+                  id="btnTogglePostsPreview"
+                  class="guard-link-btn"
+                  style="font-size: 11px"
+                  type="button"
+                >
+                  Hide
                 </button>
               </div>
               <div id="postsPreviewList" class="sample-preview-list"></div>
             </div>
           </div>
 
-          <!-- Card 2: Track B — Replies -->
-          <div id="studioReplies" class="card track-card" data-studio-panel="replies" role="tabpanel" aria-labelledby="studioTabReplies">
-            <div class="track-header">
-              <div class="track-title-block">
-                <div class="track-title-with-pill">
-                  <h3>Your replies</h3>
-                  <span class="inline-pill">Primary signal</span>
+          <!-- Track B: Replies -->
+          <div
+            id="studioReplies"
+            class="track-card"
+            data-studio-panel="replies"
+            role="tabpanel"
+            aria-labelledby="studioTabReplies"
+          >
+            <div class="track-card-header">
+              <div>
+                <div style="display: flex; align-items: center; gap: 6px">
+                  <h3 class="track-headline">Your replies</h3>
+                  <span class="badge-micro fit">Primary signal</span>
                 </div>
-                <span id="repliesCountBadge" class="header-count tabular">0 / 50</span>
+                <p class="track-caption">
+                  Learns conversational openers, cadence, and conciseness.
+                </p>
               </div>
-              <p class="track-desc">
-                Learns how you open replies, converse, and keep insights punchy.
-              </p>
+              <span id="repliesCountBadge" class="count-pill">0 / 50</span>
             </div>
 
-            <!-- Slim Status Bar with Indicator Dot & Inline Link -->
-            <div class="slim-guard-bar">
-              <div class="guard-info">
-                <span id="trackBDot" class="guard-dot amber" aria-hidden="true"></span>
-                <span id="trackBText" class="guard-text">Switch to X Profile Replies tab to scan</span>
+            <div class="guard-status-bar">
+              <div class="guard-info-left">
+                <span
+                  id="trackBDot"
+                  class="guard-dot amber"
+                  aria-hidden="true"
+                ></span>
+                <span id="trackBText" class="guard-text"
+                  >Switch to X Profile Replies to scan</span
+                >
               </div>
-              <button id="btnNavReplies" class="guard-link-btn" type="button" title="Jump directly to your X Replies tab">
+              <button id="btnNavReplies" class="guard-link-btn" type="button">
                 Open replies
               </button>
             </div>
 
-            <!-- Action Row -->
-            <div class="track-actions-row">
-              <button id="btnScanReplies" class="btn-action primary flex-primary" type="button" disabled>
+            <div class="scan-actions-row">
+              <button
+                id="btnScanReplies"
+                class="btn-scan-primary"
+                type="button"
+                disabled
+              >
                 Scan replies
               </button>
-              <button id="btnClearReplies" class="ghost-btn" type="button" title="Clear all adopted replies">
+              <button
+                id="btnClearReplies"
+                class="btn-ghost-secondary"
+                type="button"
+                title="Clear all adopted replies"
+              >
                 Clear
               </button>
             </div>
-            <div id="repliesScanStatus" class="scan-status-hint" role="status"></div>
+            <div
+              id="repliesScanStatus"
+              class="scan-status-hint"
+              role="status"
+            ></div>
 
-            <!-- Sample Preview for Track B -->
-            <div id="repliesPreviewContainer" class="sample-preview-container hidden">
-              <div class="preview-header-row">
-                <span class="preview-title">Captured replies (<span id="repliesPreviewCount" class="tabular">0</span>)</span>
-                <div class="sample-pager">
-                  <button id="btnPrevReplySample" class="sample-page-btn" type="button" aria-label="Previous reply sample">‹</button>
-                  <span id="repliesSamplePosition" class="sample-position tabular">0 of 0</span>
-                  <button id="btnNextReplySample" class="sample-page-btn" type="button" aria-label="Next reply sample">›</button>
+            <!-- Preview Box -->
+            <div
+              id="repliesPreviewContainer"
+              class="sample-preview-container hidden"
+            >
+              <div class="preview-header-bar">
+                <div class="preview-header-left">
+                  <span class="preview-title">Adopted replies</span>
+                  <span
+                    id="repliesPreviewCount"
+                    class="count-pill"
+                    style="font-size: 10px; padding: 1px 6px"
+                    >0</span
+                  >
                 </div>
-                <button id="btnToggleRepliesPreview" class="toggle-preview-btn" type="button">
-                  Hide samples
+                <!-- Hidden pager anchor for JS backward compatibility -->
+                <div class="sample-pager" style="display: none">
+                  <button
+                    id="btnPrevReplySample"
+                    class="sample-page-btn"
+                    type="button"
+                    aria-label="Previous sample"
+                  >
+                    ‹
+                  </button>
+                  <span id="repliesSamplePosition" class="sample-position"
+                    >0 of 0</span
+                  >
+                  <button
+                    id="btnNextReplySample"
+                    class="sample-page-btn"
+                    type="button"
+                    aria-label="Next sample"
+                  >
+                    ›
+                  </button>
+                </div>
+                <button
+                  id="btnToggleRepliesPreview"
+                  class="guard-link-btn"
+                  style="font-size: 11px"
+                  type="button"
+                >
+                  Hide
                 </button>
               </div>
               <div id="repliesPreviewList" class="sample-preview-list"></div>
             </div>
           </div>
 
-          <!-- Card 3: Synthesized Voice Profile & Custom Rules -->
-          <div id="studioProfile" class="card track-card" data-studio-panel="profile" role="tabpanel" aria-labelledby="studioTabProfile">
-            <div class="track-header">
-              <div class="track-title-block">
-                <h3>Your voice profile</h3>
+          <!-- Track C: Profile & Synthesis -->
+          <div
+            id="studioProfile"
+            class="track-card"
+            data-studio-panel="profile"
+            role="tabpanel"
+            aria-labelledby="studioTabProfile"
+          >
+            <div class="track-card-header">
+              <div>
+                <h3 class="track-headline">Voice synthesis</h3>
+                <p class="track-caption">
+                  Synthesizes your voice guide from adopted samples.
+                </p>
               </div>
-              <p class="track-desc">
-                Build a reusable guide from your adopted writing samples.
-              </p>
+              <span id="profileMeta" class="badge-micro">not built yet</span>
             </div>
 
-            <div class="build-action-block">
-              <button id="btnBuildProfile" class="btn-action primary full-width" type="button" disabled>
+            <div>
+              <button
+                id="btnBuildProfile"
+                class="btn-scan-primary"
+                style="width: 100%"
+                type="button"
+                disabled
+              >
                 Synthesize voice profile
               </button>
-              <div id="buildProfileStatus" class="scan-status-hint" role="status"></div>
+              <div
+                id="buildProfileStatus"
+                class="scan-status-hint"
+                role="status"
+                style="margin-top: 4px"
+              ></div>
             </div>
 
-            <!-- Voice Profile Display -->
-            <div class="field-block">
-              <div class="label-row">
-                <div class="label-with-meta">
-                  <label class="field-label">Voice profile</label>
-                  <span id="profileMeta" class="meta-tag">not built yet</span>
-                </div>
-                <button id="btnEditProfile" class="edit-toggle-btn hidden" type="button">
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                "
+              >
+                <span class="matrix-label">Voice profile</span>
+                <button
+                  id="btnEditProfile"
+                  class="guard-link-btn hidden"
+                  type="button"
+                >
                   Edit
                 </button>
               </div>
               <div id="profileViewCard" class="profile-display-card empty">
-                Click 'Synthesize voice profile' once you have adopted posts or replies...
+                Click 'Synthesize voice profile' once you have adopted posts or
+                replies…
               </div>
               <textarea
                 id="txtVoiceProfile"
-                class="styled-textarea profile-textarea hidden"
+                class="profile-textarea hidden"
                 rows="8"
                 placeholder="Your generated voice profile will appear here…"
                 aria-label="Voice profile text"
               ></textarea>
             </div>
 
-            <div class="field-block rules-block">
-              <div class="label-row">
-                <label for="txtCustomRules" class="field-label">Custom rules</label>
-              </div>
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <span class="matrix-label">Custom rules</span>
               <textarea
                 id="txtCustomRules"
-                class="styled-textarea"
+                class="custom-rules-textarea"
                 rows="3"
                 placeholder="e.g. Keep replies under 2 sentences; avoid marketing speak; never use buzzwords or hashtags…"
                 aria-label="Custom instructions"
               ></textarea>
-              <div class="rules-action-row">
-                <button id="btnSaveRules" class="btn-action secondary small" type="button">
+              <div class="rules-action-bar">
+                <button id="btnSaveRules" class="btn-save-rules" type="button">
                   Save rules
                 </button>
-                <span id="saveRulesFeedback" class="save-feedback" role="status"></span>
+                <span
+                  id="saveRulesFeedback"
+                  class="save-feedback"
+                  role="status"
+                ></span>
               </div>
             </div>
           </div>

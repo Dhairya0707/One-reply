@@ -1,4 +1,9 @@
 (() => {
+  if (window.__ONE_REPLY_CONTENT_INITIALIZED__) {
+    return;
+  }
+  window.__ONE_REPLY_CONTENT_INITIALIZED__ = true;
+
   const RESERVED_PATHS = new Set([
     "home",
     "explore",
@@ -293,28 +298,128 @@
         : null;
     }
 
-    // 4. Link preview card metadata
+    // 4. Link & URL extraction (from tweet body and card)
     const cardElem = article.querySelector(
       '[data-testid="card.wrapper"], [data-testid="tweetCard"], [data-testid="card.layoutLarge.detail"], [data-testid="card.layoutSmall.detail"]',
     );
     let cardContext = null;
+    let cardTitle = null;
+    let cardDescription = null;
+    let linkDomain = null;
+    let linkUrl = null;
+
     if (cardElem) {
       const rawCard = (cardElem.innerText || "").trim();
       if (rawCard) {
         cardContext = rawCard.replace(/\r?\n+/g, " · ");
       }
+      const cardLink = cardElem.querySelector("a[href]");
+      if (cardLink) {
+        linkUrl = cardLink.getAttribute("href") || "";
+      }
+      // Extract domain from card layout detail (e.g. omfgdogs.com, github.com)
+      const domainSpan = cardElem.querySelector(
+        '[data-testid="card.layoutLarge.detail"] span, [data-testid="card.layoutSmall.detail"] span, [dir="ltr"]',
+      );
+      if (domainSpan) {
+        const textCandidate = (domainSpan.innerText || "").trim().toLowerCase();
+        if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(textCandidate)) {
+          linkDomain = textCandidate;
+        }
+      }
+      // Extract card title
+      const titleEl = cardElem.querySelector(
+        '[data-testid="card.layoutLarge.detail"] div[dir="auto"], [data-testid="card.layoutSmall.detail"] div[dir="auto"]',
+      );
+      if (titleEl) {
+        cardTitle = (titleEl.innerText || "").trim();
+      }
     }
 
-    // 5. Media flags & image alt text
+    // Also check links inside the tweet text itself
+    const tweetLinks = [
+      ...article.querySelectorAll('[data-testid="tweetText"] a[href]'),
+    ];
+    for (const a of tweetLinks) {
+      const href = a.getAttribute("href") || "";
+      const aText = (a.innerText || "").trim();
+      // Skip mentions (@user) and hashtags (#tag)
+      if (aText.startsWith("@") || aText.startsWith("#")) continue;
+
+      if (!linkUrl && href) {
+        linkUrl = href;
+      }
+      // If the link text is a domain or URL, capture it
+      if (!linkDomain && aText) {
+        const cleanAText = aText
+          .replace(/^https?:\/\//i, "")
+          .replace(/[\s\r\n]+/g, "")
+          .replace(/[….]+$/, "");
+        const domainMatch = cleanAText.match(/([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+        if (domainMatch) {
+          const candidate = domainMatch[1].toLowerCase().replace(/^www\./, "");
+          if (!candidate.includes("twitter.com") && !candidate.includes("x.com") && !candidate.includes("t.co")) {
+            linkDomain = candidate;
+          }
+        }
+      }
+    }
+
+    // Regex fallback if text explicitly mentions a domain like omfgdogs.com or github.com
+    if (!linkDomain && text) {
+      const normalizedText = text.replace(/https?:\/\/\s+/gi, "https://");
+      const domainMatch = normalizedText.match(
+        /\b([a-zA-Z0-9.-]+\.(?:com|org|net|io|ai|co|xyz|dev|app|so|me|tv|sh|gg|is|tech|info|edu|gov|ca|uk|in|de|fr|jp|au|space|site|online|live|club|design|art))\b/i,
+      );
+      if (domainMatch) {
+        const candidate = domainMatch[1].toLowerCase().replace(/^www\./, "").replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]+$/, "");
+        if (!candidate.includes("twitter.com") && !candidate.includes("x.com") && !candidate.includes("t.co")) {
+          linkDomain = candidate;
+          if (!linkUrl || linkUrl.includes("t.co")) {
+            linkUrl = `https://${linkDomain}`;
+          }
+        }
+      }
+    }
+
+    if (linkDomain && (!linkUrl || linkUrl.includes("t.co"))) {
+      linkUrl = `https://${linkDomain}`;
+    }
+
+    const hasLink = Boolean(linkUrl || linkDomain || cardContext);
+
+    // 5. Media flags, GIF detection & video thumbnails
     const hasImage = Boolean(
       article.querySelector('[data-testid="tweetPhoto"]') ||
       article.querySelector('img[src*="pbs.twimg.com/media/"]'),
     );
+    const videoElem = article.querySelector("video");
     const hasVideo = Boolean(
+      videoElem ||
       article.querySelector(
         '[data-testid="videoPlayer"], [data-testid="videoComponent"]',
       ),
     );
+    const isGif = Boolean(
+      article.querySelector('[aria-label*="GIF"], [aria-label*="gif"]') ||
+      (videoElem &&
+        videoElem.hasAttribute("loop") &&
+        !article.querySelector('[data-testid="playButton"]')),
+    );
+
+    // Extract video poster or thumbnail
+    let videoPoster = null;
+    if (videoElem && videoElem.poster) {
+      videoPoster = videoElem.poster;
+    } else {
+      const compImg = article.querySelector(
+        '[data-testid="videoPlayer"] img, [data-testid="videoComponent"] img',
+      );
+      if (compImg) {
+        videoPoster = compImg.currentSrc || compImg.src || null;
+      }
+    }
+
     const imageAlts = [
       ...article.querySelectorAll('[data-testid="tweetPhoto"] img, img[alt]'),
     ]
@@ -337,19 +442,79 @@
             (!src.includes("profile_images") &&
               !src.includes("emoji") &&
               !src.includes("svg"))),
-      )
-      .slice(0, 4);
+      );
+
+    if (videoPoster && !images.includes(videoPoster)) {
+      images.unshift(videoPoster);
+    }
 
     // Fallback if text is empty but card or media is attached
     if (!text) {
       if (cardContext) {
         text = `[Shared Link: ${cardContext}]`;
       } else if (hasImage || hasVideo) {
-        text = `[Media Post: ${imageAlt || (hasVideo ? "Video" : "Image")}]`;
+        text = `[Media Post: ${imageAlt || (isGif ? "GIF" : hasVideo ? "Video" : "Image")}]`;
       }
     }
 
-    if (!text && !cardContext && !hasImage && !hasVideo) return null;
+    if (!text && !cardContext && !hasImage && !hasVideo && !hasLink) return null;
+
+    // 6. Thread comments extraction (Context Awareness)
+    const threadComments = [];
+    try {
+      if (isContextAwarenessEnabled) {
+        const allArticles = [...document.querySelectorAll('article[data-testid="tweet"], article')];
+        const mainIndex = allArticles.indexOf(article);
+        if (mainIndex !== -1) {
+          // Collect up to 5 genuine subsequent replies in the active thread (filtering ads)
+          const subsequentArticles = allArticles.slice(mainIndex + 1, mainIndex + 15);
+          for (const replyArticle of subsequentArticles) {
+            if (threadComments.length >= 5) break;
+            if (isAdOrPromotedArticle(replyArticle)) continue;
+
+            const replyUserEl = replyArticle.querySelector('[data-testid="User-Name"]');
+            let replyHandle = "";
+            let replyName = "";
+            if (replyUserEl) {
+              const m = (replyUserEl.innerText || "").match(/@([A-Za-z0-9_]{1,15})/);
+              if (m) replyHandle = m[1];
+              const parts = (replyUserEl.innerText || "").split("@");
+              if (parts[0]) replyName = parts[0].trim();
+            }
+            const replyTextEl = replyArticle.querySelector('[data-testid="tweetText"]');
+            let replyText = replyTextEl ? extractTextFromNode(replyTextEl) : "";
+
+            const replyGif = replyArticle.querySelector('[aria-label*="GIF"], [aria-label*="gif"]');
+            const replyImg = replyArticle.querySelector('img[alt]');
+            let mediaNote = "";
+            if (replyGif) {
+              const alt = replyImg ? replyImg.getAttribute("alt") : "";
+              mediaNote = alt ? `[GIF: ${alt}]` : "[GIF reaction]";
+            } else if (replyArticle.querySelector("video")) {
+              mediaNote = "[Video attached]";
+            } else if (replyArticle.querySelector('[data-testid="tweetPhoto"]')) {
+              mediaNote = "[Image attached]";
+            }
+
+            if (mediaNote && !replyText) {
+              replyText = mediaNote;
+            } else if (mediaNote) {
+              replyText = `${replyText} ${mediaNote}`.trim();
+            }
+
+            if (replyText || replyHandle) {
+              threadComments.push({
+                handle: replyHandle ? `@${replyHandle}` : "User",
+                name: replyName || replyHandle || "User",
+                text: replyText ? replyText.slice(0, 300) : "",
+              });
+              // Mark this tweet directly on the Twitter page with OneReply Context indicator
+              markThreadContextTweet(replyArticle, threadComments.length);
+            }
+          }
+        }
+      }
+    } catch {}
 
     return {
       id: id || canonicalUrl,
@@ -358,12 +523,140 @@
       authorHandle: authorHandle || "",
       url: canonicalUrl,
       cardContext: cardContext || null,
+      cardTitle: cardTitle || null,
+      cardDescription: cardDescription || null,
+      linkUrl: linkUrl || null,
+      linkDomain: linkDomain || null,
+      hasLink,
       quoteContext: quoteContext || null,
       hasImage,
       hasVideo,
+      isGif,
+      videoPoster: videoPoster || null,
       imageAlt: imageAlt || null,
-      images,
+      images: images.slice(0, 4),
+      threadComments,
     };
+  };
+
+  // -------------------------------------------------------------
+  // On-Page Visual Highlight for Context Awareness Thread Tweets
+  // -------------------------------------------------------------
+  let isContextAwarenessEnabled = true;
+
+  try {
+    chrome.storage?.local?.get(["dials"], (res) => {
+      if (res?.dials && typeof res.dials.contextAware === "boolean") {
+        isContextAwarenessEnabled = res.dials.contextAware;
+      }
+    });
+  } catch {}
+
+  const isAdOrPromotedArticle = (art) => {
+    if (!art) return true;
+    if (art.querySelector('[data-testid="placementTracking"]')) return true;
+    const txt = (art.innerText || "").slice(0, 300);
+    return /\b(Promoted|Ad by|Sponsored)\b/i.test(txt);
+  };
+
+  const clearThreadContextHighlights = () => {
+    document
+      .querySelectorAll(".onereply-context-pill")
+      .forEach((b) => b.remove());
+    document.querySelectorAll("[data-onereply-context]").forEach((article) => {
+      article.removeAttribute("data-onereply-context");
+      article.style.borderLeft = "";
+      article.style.backgroundColor = "";
+      article.style.transition = "";
+    });
+  };
+
+  const markThreadContextTweet = (replyArticle, index) => {
+    if (!replyArticle || !isContextAwarenessEnabled) return;
+    if (
+      replyArticle.dataset.onereplyContext === "true" ||
+      replyArticle.querySelector(".onereply-context-pill")
+    ) {
+      return;
+    }
+    replyArticle.dataset.onereplyContext = "true";
+
+    // Subtle royal purple indicator border & soft ambient tint
+    replyArticle.style.borderLeft = "3px solid #9333EA";
+    replyArticle.style.backgroundColor = "rgba(147, 51, 234, 0.035)";
+    replyArticle.style.transition =
+      "border-color 0.2s ease, background-color 0.2s ease";
+
+    // Header badge
+    const badge = document.createElement("div");
+    badge.className = "onereply-context-pill";
+    badge.title = `OneReply Context: Reply #${index} analyzed for room vibe & sarcasm calibration`;
+    badge.style.cssText = `
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      margin-right: 8px;
+      padding: 2.5px 8px;
+      background: rgba(147, 51, 234, 0.1);
+      color: #9333EA;
+      border: 1px solid rgba(147, 51, 234, 0.28);
+      border-radius: 9999px;
+      font: 600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.2;
+      user-select: none;
+      cursor: default;
+      z-index: 5;
+      flex-shrink: 0;
+    `;
+
+    // Static SVG speech bubble icon (safe, no innerHTML)
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "10");
+    svg.setAttribute("height", "10");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2.2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    const path = document.createElementNS(
+      "http://www.w3.org/2000/svg",
+      "path",
+    );
+    path.setAttribute(
+      "d",
+      "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+    );
+    svg.appendChild(path);
+
+    const label = document.createElement("span");
+    label.textContent = "OneReply Context";
+
+    badge.appendChild(svg);
+    badge.appendChild(label);
+
+    badge.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+    });
+
+    // Mount in header line right before the 3-dots caret menu, or fall back to user-name container
+    const caret = replyArticle.querySelector('[data-testid="caret"]');
+    if (caret && caret.parentNode) {
+      caret.parentNode.insertBefore(badge, caret);
+    } else {
+      const userElem = replyArticle.querySelector('[data-testid="User-Name"]');
+      if (userElem) {
+        userElem.appendChild(badge);
+      } else {
+        replyArticle.style.position = "relative";
+        badge.style.position = "absolute";
+        badge.style.top = "10px";
+        badge.style.right = "14px";
+        replyArticle.appendChild(badge);
+      }
+    }
   };
 
   // -------------------------------------------------------------
@@ -828,15 +1121,15 @@
             const inserted = document.execCommand("insertText", false, textToInsert);
             if (!inserted) {
               composer.textContent = textToInsert;
+              composer.dispatchEvent(
+                new InputEvent("input", {
+                  bubbles: true,
+                  cancelable: true,
+                  inputType: "insertText",
+                  data: textToInsert,
+                }),
+              );
             }
-            composer.dispatchEvent(
-              new InputEvent("input", {
-                bubbles: true,
-                cancelable: true,
-                inputType: "insertText",
-                data: textToInsert,
-              }),
-            );
 
             composer.scrollIntoView({ behavior: "smooth", block: "nearest" });
             sendResponse({ success: true, inserted: true });
@@ -873,6 +1166,18 @@
       return false;
     }
 
+    if (message?.type === "SET_CONTEXT_AWARENESS") {
+      isContextAwarenessEnabled = Boolean(message.enabled);
+      if (!isContextAwarenessEnabled) {
+        clearThreadContextHighlights();
+      } else {
+        lastPostKey = "";
+        publishPostContext();
+      }
+      sendResponse({ success: true, enabled: isContextAwarenessEnabled });
+      return false;
+    }
+
     if (message?.type === "START_SCAN") {
       const kind = message.kind === "replies" ? "replies" : "posts";
       const limit = Number(message.limit) || (kind === "replies" ? 50 : 40);
@@ -887,6 +1192,7 @@
     const post = getPost();
     const key = post ? `${post.id || post.url}\n${post.text}` : "";
     if (key === lastPostKey) return;
+    clearThreadContextHighlights();
     lastPostKey = key;
     try {
       chrome.runtime.sendMessage(
@@ -895,6 +1201,12 @@
       );
     } catch {}
   };
+
+  window.addEventListener("popstate", () => {
+    clearThreadContextHighlights();
+    lastPostKey = "";
+    setTimeout(publishPostContext, 300);
+  });
 
   publishPostContext();
   new MutationObserver(() => {
