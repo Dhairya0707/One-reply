@@ -448,6 +448,34 @@
       images.unshift(videoPoster);
     }
 
+    // 5b. Conversation Parentage (The thread context above this post)
+    let parentContext = null;
+    try {
+      const sid = statusMatch ? statusMatch[1] : null;
+      if (sid && !article.closest('[role="dialog"]')) {
+        const pageArticles = [...document.querySelectorAll('article[data-testid="tweet"], article')].filter(
+          (a) => !a.closest('[role="dialog"]')
+        );
+        const focalIndex = pageArticles.indexOf(article);
+        if (focalIndex > 0) {
+          const parentArt = pageArticles[focalIndex - 1];
+          const pUserElem = parentArt.querySelector('[data-testid="User-Name"]');
+          const pTextElem = parentArt.querySelector('[data-testid="tweetText"]');
+          if (pTextElem) {
+            let pHandle = "";
+            if (pUserElem) {
+              const m = (pUserElem.innerText || "").match(/@([A-Za-z0-9_]{1,15})/);
+              if (m) pHandle = m[1];
+            }
+            const pText = extractTextFromNode(pTextElem).slice(0, 400);
+            if (pText) {
+              parentContext = pHandle ? `@${pHandle}: "${pText}"` : `"${pText}"`;
+            }
+          }
+        }
+      }
+    } catch {}
+
     // Fallback if text is empty but card or media is attached
     if (!text) {
       if (cardContext) {
@@ -529,6 +557,7 @@
       linkDomain: linkDomain || null,
       hasLink,
       quoteContext: quoteContext || null,
+      parentContext: parentContext || null,
       hasImage,
       hasVideo,
       isGif,

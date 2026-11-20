@@ -622,6 +622,7 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
         authorHandle,
         cardContext,
         quoteContext,
+        parentContext,
         linkUrl,
         linkDomain,
         cardTitle,
@@ -669,29 +670,33 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
         }
       }
 
-      // Conditional context blocks based STRICTLY on active toggles & post media
+      // Conversation and thread context assembly
+      const parentRuleBlock = parentContext
+        ? `CONVERSATION CONTEXT: This post is replying to ${parentContext}. Keep this thread flow in mind so your reply connects naturally.`
+        : '';
+
       const linkRuleBlock = (hasLink || linkDomain || cardContext)
         ? `LINK CONTEXT: ${linkDomain || linkUrl || 'link'}${cardTitle ? ` ("${cardTitle}")` : ''}${cardContext ? ` - ${cardContext.slice(0, 80)}` : ''}. Directly engage with what is linked.`
         : '';
 
       const mediaRuleBlock = (hasImage || hasVideo || isGif)
-        ? `MEDIA CONTEXT: Author attached ${isGif ? 'a GIF reaction clip' : hasVideo ? 'a video' : 'an image/meme'}${imageAlt ? ` ("${imageAlt}")` : ''}. React naturally to this visual punchline.`
+        ? `MEDIA CONTEXT: Author attached ${isGif ? 'a GIF reaction clip' : hasVideo ? 'a video' : 'an image/meme'}${imageAlt ? ` ("${imageAlt}")` : ''}. React naturally to what the image/clip shows without describing it back to them.`
         : '';
 
       const threadContextBlock = (contextAware && Array.isArray(threadComments) && threadComments.length > 0)
-        ? `THREAD CONTEXT (${threadComments.length} replies - do NOT repeat or echo their exact points):\n${threadComments.slice(0, 3).map(c => `• ${c.handle}: "${c.text}"`).join('\n')}`
+        ? `THREAD COMMENTS (${threadComments.length} existing replies - do NOT repeat their points):\n${threadComments.slice(0, 3).map(c => `• ${c.handle}: "${c.text}"`).join('\n')}`
         : '';
 
       const userTakeBlock = take && take.trim()
-        ? `USER ANGLE (MANDATORY): Reply MUST express or build on: "${take.trim()}"`
+        ? `USER POINT (MANDATORY): Express or build directly on: "${take.trim()}"`
         : '';
 
       const humanToneBlock = humanTone
-        ? `HUMAN TONE: Strictly purge AI tells (no "not just X but Y", no "-ing" participle riders, no buzzwords like delve/tapestry). Asymmetric human conversational rhythm.`
+        ? 'HUMAN TONE: Strictly avoid all AI writing tropes. Write with asymmetric human conversational rhythm, like texting a quick thought.'
         : '';
 
       const algoBlock = algoMode
-        ? `ALGO BOOST: Maximize author reply probability (+75x). High-contrast opening words. Zero hashtags or links.`
+        ? 'ALGO BOOST: Open immediately with strong high-contrast words to stop scrolling. Zero hashtags or links.'
         : '';
 
       const isPostQuestion = isQuestionPost(post);
@@ -703,8 +708,8 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
       const lengthInfo = resolveLengthConstraints(length, isPostQuestion);
 
       const emojiInstruction = allowEmoji !== false
-        ? 'EMOJI: Max 1 natural conversational emoji. No hype emojis (🤝, ✨, 🚀).'
-        : 'EMOJI: Zero emojis.';
+        ? 'EMOJI: Include 1 natural, fitting conversational emoji (e.g. 😭, 💀, 🫠, 👀, ✈️, 🫡, 😂, 😮‍💨). Placed naturally where a human on X would put it. Never use corporate hype emojis (🤝, ✨, 🚀).'
+        : 'EMOJI: Strictly zero emojis.';
 
       const voiceBlock = (useMyVoice && userProfile)
         ? `USER VOICE PROFILE:\n${userProfile}`
@@ -715,19 +720,28 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
         : '';
 
       const postRule = isPostQuestion
-        ? `QUESTION POST: Direct answer, dry insight, or vivid analogy. NEVER answer with another question (zero question marks).`
-        : `STATEMENT POST CADENCE: Choose the best fit for this post's vibe:
-• 1-BEAT PUNCH: Single sharp thought, deadpan observation, or dry twist (<85 chars). ZERO forced follow-up questions.
+        ? `QUESTION POST RULE: Direct answer, dry insight, or vivid analogy. NEVER answer with another question (zero question marks).`
+        : `CADENCE RULE: Pick the single most natural angle:
+• 1-BEAT PUNCH: Single sharp thought, deadpan observation, or dry twist (<85 chars).
 • 2-BEAT HOOK: Relatable peer reaction + fresh perspective or curiosity hook.
 • MICRO-EXPERIENCE: 1-sentence lived reality or relatable observation.`;
 
-      const diversityBlock = (previousDrafts && previousDrafts.length > 0)
-        ? `AVOID REPEATING: ${previousDrafts.slice(-3).map(d => `"${d}"`).join(', ')}`
+      // Extract recent openers to prevent formulaic, repetitive replies
+      const avoidOpeners = (previousDrafts && previousDrafts.length > 0)
+        ? previousDrafts.slice(-4).map(d => {
+            const words = d.trim().split(/\s+/).slice(0, 3).join(' ');
+            return words ? `"${words}..."` : null;
+          }).filter(Boolean)
+        : [];
+
+      const diversityBlock = avoidOpeners.length > 0
+        ? `AVOID REPEATING: Start differently from these recent openers: ${avoidOpeners.join(', ')}.`
         : '';
 
       const promptParts = [
-        "You are an expert X (Twitter) reply writer. Write ONE authentic, human reply.",
-        `POST: "${post || ''}"${authorHandle ? ` by @${authorHandle}` : ''}${quoteContext ? ` (Quoting: "${quoteContext}")` : ''}`,
+        "You are an everyday peer on X (Twitter). Write ONE authentic, human reply.",
+        `POST by ${postAuthor || 'someone'}${authorHandle ? ` (@${authorHandle})` : ''}: "${post || ''}"${quoteContext ? ` (Quoting: "${quoteContext}")` : ''}`,
+        parentRuleBlock,
         linkRuleBlock,
         mediaRuleBlock,
         threadContextBlock,
@@ -745,7 +759,11 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
         `LENGTH: Under ${lengthInfo.maxLen} characters.`,
         emojiInstruction,
         diversityBlock,
-        "VOICE MANDATE: Speak directly as an everyday peer on X. Conversational, grounded, and punchy.",
+        `CORE WRITING RULES:
+- Hook onto ONE specific detail, word, number, or claim in their post so it's clear you actually read it.
+- Sound like a real person typing quickly on their phone on X: conversational, punchy, zero corporate filler or generic advice.
+- No hashtags. No em dashes. No rhetorical AI patterns (never write "not just X, but Y", "it's not about X, it's Y", "at its core", or "here's the thing").
+- Do not start with an @mention or a greeting ("Hey", "Great post").`,
         `OUTPUT FORMAT:
 Return EXACTLY these six lines:
 VIBE: [shitpost | sarcastic | genuine question | hot take | venting | launch | observation]
@@ -822,9 +840,11 @@ REPLY: [reply text matching this exact VIBE and cadence]`
         draft,
         action,
         post,
+        postAuthor,
         authorHandle,
         cardContext,
         quoteContext,
+        parentContext,
         linkUrl,
         linkDomain,
         cardTitle,
@@ -874,33 +894,41 @@ REPLY: [reply text matching this exact VIBE and cadence]`
       let intent = 'Refined';
       switch (action) {
         case 'shorter':
-          actionInstruction = 'Cut this draft down to its bare essence (under 95 characters) while preserving punch.';
+          actionInstruction = 'Cut this draft noticeably shorter. Keep only the sharpest core thought (under 95 characters).';
+          intent = 'Shorter';
           break;
         case 'punchier':
-          actionInstruction = 'Make this draft punchier. Remove weak openings. Start with the active verb or sharp take.';
+          actionInstruction = 'Rewrite punchier: stronger active verbs, zero throat-clearing, start right on the take.';
+          intent = 'Punchier';
           break;
         case 'more_human':
         case 'humanize':
-          actionInstruction = 'HUMANIZE: Strip all AI tells (no "not X but Y", no "-ing" riders, no robotic stiffness). Real human pulse and cadence.';
-          intent = 'Humanized';
+          actionInstruction = 'Rewrite to sound completely human, like a real person typing quickly on their phone. Strip any AI stiffness.';
+          intent = 'More Human';
           break;
         case 'bolder':
-          actionInstruction = 'Make this draft bolder and higher conviction. Clear contrarian stance without being rude.';
+          actionInstruction = 'Rewrite bolder and higher conviction. Clear, confident contrarian or peer take.';
+          intent = 'Bolder';
           break;
         case 'witty':
-          actionInstruction = 'Add light dry humor, subtle irony, or a clever tease off the premise. Understated and human.';
+          actionInstruction = 'Add light dry humor, playful irony, or subtle deadpan banter off their premise.';
+          intent = 'Witty';
           break;
         case 'softer_pitch':
-          actionInstruction = 'Soften any promotional edge. Warm, peer-to-peer with zero hard pitch.';
-          intent = 'Soft Pitch';
+          actionInstruction = 'Soften any promotional feel. Warm, genuine value first with zero hard pitch.';
+          intent = 'Softer Pitch';
           break;
         case 'question':
-          actionInstruction = 'Turn or sharpen this draft into an exact, pointed conversational question.';
+          actionInstruction = 'End with or turn into one sharp, genuine question that naturally invites the author to reply.';
           intent = 'Question';
           break;
         default:
-          actionInstruction = 'Refine and polish this reply to be more natural, human, and impactful.';
+          actionInstruction = 'Refine and polish this reply to be more natural, conversational, and impactful.';
       }
+
+      const parentRuleBlock = parentContext
+        ? `CONVERSATION CONTEXT: Replying under ${parentContext}.`
+        : '';
 
       const linkRuleBlock = (hasLink || linkDomain)
         ? `LINK CONTEXT: ${linkDomain || linkUrl || 'link'}${cardTitle ? ` ("${cardTitle}")` : ''}.`
@@ -911,19 +939,19 @@ REPLY: [reply text matching this exact VIBE and cadence]`
         : '';
 
       const threadContextBlock = (contextAware && Array.isArray(threadComments) && threadComments.length > 0)
-        ? `THREAD CONTEXT (${threadComments.length} replies - do NOT repeat them):\n${threadComments.slice(0, 3).map(c => `• ${c.handle}: "${c.text}"`).join('\n')}`
+        ? `THREAD COMMENTS (${threadComments.length} replies - do NOT repeat them):\n${threadComments.slice(0, 3).map(c => `• ${c.handle}: "${c.text}"`).join('\n')}`
         : '';
 
       const userTakeBlock = take && take.trim()
-        ? `USER ANGLE: Preserve this core point: "${take.trim()}"`
+        ? `USER POINT: Preserve this core point: "${take.trim()}"`
         : '';
 
       const humanToneBlock = (humanTone || action === 'more_human' || action === 'humanize')
-        ? `HUMAN TONE: Strictly purge all AI tells (no "not just X but Y", no "-ing" riders, no robotic buzzwords).`
+        ? 'HUMAN TONE: Strictly avoid all AI writing tropes. Conversational, human cadence.'
         : '';
 
       const algoBlock = algoMode
-        ? `ALGO BOOST: High-contrast first words. Zero links/hashtags.`
+        ? 'ALGO BOOST: High-contrast opener. Zero hashtags or links.'
         : '';
 
       const voiceBlock = (useMyVoice && userProfile)
@@ -935,17 +963,18 @@ REPLY: [reply text matching this exact VIBE and cadence]`
         : '';
 
       const emojiInstruction = allowEmoji !== false
-        ? 'EMOJI: Allow 1 natural conversational emoji where fitting.'
-        : 'EMOJI: Zero emojis.';
+        ? 'EMOJI: Include 1 natural, fitting conversational emoji (e.g. 😭, 💀, 🫠, 👀, 🫡, 😂). Never use corporate hype emojis (🤝, ✨, 🚀).'
+        : 'EMOJI: Strictly zero emojis.';
 
       const diversityBlock = (previousDrafts && previousDrafts.length > 0)
         ? `AVOID REPEATING: ${previousDrafts.slice(-3).map(d => `"${d}"`).join(', ')}`
         : '';
 
       const refinePromptParts = [
-        "You are an expert X reply editor. Rewrite the draft according to the instruction.",
-        `REFINEMENT: ${actionInstruction}`,
-        `ORIGINAL POST: "${post || ''}"${authorHandle ? ` by @${authorHandle}` : ''}`,
+        "You are an expert X (Twitter) reply editor. Rewrite the draft according to the instruction.",
+        `REWRITE INSTRUCTION: ${actionInstruction}`,
+        `ORIGINAL POST: "${post || ''}"${authorHandle ? ` by @${authorHandle}` : ''}${quoteContext ? ` (Quoting: "${quoteContext}")` : ''}`,
+        parentRuleBlock,
         linkRuleBlock,
         mediaRuleBlock,
         threadContextBlock,
@@ -958,7 +987,10 @@ REPLY: [reply text matching this exact VIBE and cadence]`
         `LENGTH: Under ${lengthInfo.maxLen} characters.`,
         emojiInstruction,
         diversityBlock,
-        "VOICE MANDATE: Speak directly as an everyday peer on X. Output ONLY the refined reply text with no quotation marks, no preamble, and no explanation."
+        `RULES:
+- Keep it natural, punchy, and grounded on X.
+- No hashtags. No em dashes. No generic praise or corporate filler.
+- Output ONLY the finished reply text with no quotes, no preamble, and no explanation.`
       ].filter(Boolean);
 
       const prompt = refinePromptParts.join('\n\n');
