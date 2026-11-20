@@ -4,6 +4,11 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 });
 
+const GROQ_MODEL =
+  typeof __GROQ_MODEL__ !== "undefined" && __GROQ_MODEL__
+    ? __GROQ_MODEL__
+    : "qwen/qwen3.8-27b";
+
 const NEMOTRON_MODEL =
   typeof __NVIDIA_MODEL__ !== "undefined" && __NVIDIA_MODEL__
     ? __NVIDIA_MODEL__
@@ -37,10 +42,112 @@ async function urlToBase64DataUri(url) {
   }
 }
 
+async function callGroq({
+  prompt,
+  imageUrl = null,
+  maxTokens = 400,
+  temperature = 0.7,
+  topP = 0.95,
+}) {
+  const apiKey =
+    typeof __GROQ_API_KEY__ !== "undefined" ? __GROQ_API_KEY__ : "";
+  if (!apiKey) {
+    throw new Error(
+      "Set GROQ_API_KEY or GROQ_KEY in extension/.env, then run npm run build.",
+    );
+  }
+
+  const content = [{ type: "text", text: prompt }];
+
+  if (imageUrl) {
+    const dataUri = await urlToBase64DataUri(imageUrl);
+    if (dataUri) {
+      content.push({
+        type: "image_url",
+        image_url: { url: dataUri },
+      });
+    }
+  }
+
+  const payload = {
+    model: GROQ_MODEL,
+    messages: [
+      {
+        role: "user",
+        content,
+      },
+    ],
+    max_tokens: maxTokens,
+    stream: false,
+    temperature,
+    top_p: topP,
+  };
+
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+      );
+
+      if (!response.ok) {
+        const errText = await response.text();
+        const err = new Error(`Groq error (${response.status}): ${errText}`);
+        err.status = response.status;
+        throw err;
+      }
+
+      const data = await response.json();
+      const choice = data.choices?.[0];
+      const msg = choice?.message;
+      const text = (msg?.content || "").trim();
+
+      return { text, reasoning: "", usage: data.usage };
+    } catch (err) {
+      lastError = err;
+      const status = err?.status || 0;
+      const msgStr = (err?.message || "").toLowerCase();
+      const isTransient =
+        status === 429 ||
+        status === 503 ||
+        status === 500 ||
+        msgStr.includes("fetch failed");
+      if (isTransient && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 250));
+        continue;
+      }
+      break;
+    }
+  }
+
+  const lastMsg = (lastError?.message || "").toLowerCase();
+  if (
+    lastMsg.includes("503") ||
+    lastMsg.includes("429") ||
+    lastMsg.includes("rate limit") ||
+    lastMsg.includes("busy")
+  ) {
+    throw new Error(
+      "Groq is momentarily busy — click Shape my reply to retry.",
+    );
+  }
+
+  throw lastError || new Error("Groq request failed.");
+}
+
 async function callNemotron({
   prompt,
   imageUrl = null,
-  reasoningBudget = 256,
+  reasoningBudget = 0,
   maxTokens = 4096,
   temperature = 0.7,
   topP = 0.95,
@@ -143,6 +250,34 @@ async function callNemotron({
   }
 
   throw lastError || new Error("NVIDIA NIM request failed.");
+}
+
+async function callLLM(options) {
+  const hasGroq =
+    typeof __GROQ_API_KEY__ !== "undefined" && Boolean(__GROQ_API_KEY__);
+  const hasNvidia =
+    typeof __NVIDIA_API_KEY__ !== "undefined" && Boolean(__NVIDIA_API_KEY__);
+
+  if (hasGroq) {
+    try {
+      return await callGroq(options);
+    } catch (err) {
+      console.warn("Groq attempt failed, checking fallback:", err);
+      if (hasNvidia) {
+        console.info("Falling back to NVIDIA Nemotron...");
+        return await callNemotron(options);
+      }
+      throw err;
+    }
+  }
+
+  if (hasNvidia) {
+    return await callNemotron(options);
+  }
+
+  throw new Error(
+    "No API key configured. Add GROQ_KEY or NVIDIA_API_KEY to extension/.env and rebuild.",
+  );
 }
 
 const STATEMENT_ANGLES = [
@@ -291,7 +426,18 @@ function lintReply(rawText, maxLen = 280, userTake = '', allowEmoji = true, isPo
   text = text.replace(/\s*[—–]\s*/g, ', ');
   text = text.replace(/\s*--\s*/g, ', ');
 
-  // 4. Emoji handling
+  // 4. Staging Formulas & AI Rhetorical Formulas Purge (Fix 1)
+  text = text
+    .replace(/\b(it'?s\s+)?not\s+just\s+about\s+([^,]+),\s*(it'?s\s+(also\s+)?about\s+)?/gi, '$2 and ')
+    .replace(/\b(it'?s\s+)?not\s+just\s+([^,]+),\s*(it'?s\s+(also\s+)?)/gi, '$2 and ')
+    .replace(/^at\s+its\s+core,\s*/i, '')
+    .replace(/^here'?s\s+the\s+thing[:,\s]*/i, '')
+    .replace(/^let\s+that\s+sink\s+in[:,\s]*/i, '')
+    .replace(/^in\s+a\s+world\s+where\s*/i, '')
+    .replace(/^the\s+reality\s+is[:,\s]*/i, '')
+    .replace(/^it'?s\s+almost\s+as\s+if\s*/i, '');
+
+  // 4b. Emoji handling
   const safeTake = String(userTake || '');
   if (allowEmoji === false) {
     // Strip all pictographic emojis
@@ -310,7 +456,8 @@ function lintReply(rawText, maxLen = 280, userTake = '', allowEmoji = true, isPo
   text = text.replace(/^(great post|incredible insights?|love this|so sleek!?)[!,.]*\s*/i, '');
 
   // 5b. Deterministic AI Tell & Buzzword Eradication (WikiProject AI Cleanup)
-  text = text.replace(/\b(delve|tapestry|testament to|pivotal moment|evolving landscape)\b/gi, '')
+  text = text
+    .replace(/\b(delve|tapestry|testament to|pivotal moment|evolving landscape|game-changer|beacon of|multifaceted|fosters|underscores)\b/gi, '')
     .replace(/\bserves as a\b/gi, 'is a')
     .replace(/\bstands as a\b/gi, 'is a')
     .replace(/\bserves as\b/gi, 'is')
@@ -430,35 +577,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         .filter(Boolean);
 
       const prompt = `You are an expert stylometric voice profiler for X (Twitter).
-Analyze these real writing samples and synthesize a rich, non-binding Markdown voice profile that captures underlying instincts, rhythm, and guardrails.
+Analyze these real writing samples and extract an ultra-crisp, actionable Markdown profile for rapid style mimicry.
 
-PRIORITY WEIGHTING:
-- REPLIES are the primary conversational signal (reveals conversational openings, banter, reactions, tone under dialogue, and visual media responses).
-- ORIGINAL POSTS are the secondary signal (reveals broader vocabulary, framing habits, and thinking patterns).
+CORE MANDATE:
+- Prioritize RAW VOICE ANCHORS (cadence, sentence brevity, humor, openers) over lengthy abstract prose.
+- Limit abstract tendencies to 5-6 high-impact behavioral bullets total.
+- Output strictly clean Markdown without enclosing in code fences or quotes. Keep it high-density.
 
-CRITICAL RULES:
-1. Summarize underlying tendencies and instincts, NOT rigid templates or rules.
-2. Frame behavioral observations as flexible tendencies (e.g. "Tends to be direct...", "Often leads with...").
-3. NEVER copy topic facts from the samples into the behavioral rules.
-4. Output strictly clean Markdown without enclosing in code fences or quotes. Keep it high-density and crisp.
+You MUST use these EXACT section headers:
 
-You MUST use these EXACT 5 section headers:
-
-### Core Energy & Persona
-- [3 specific bullets on natural tone, confidence level, and intellectual stance]
-
-### Reply Instincts & Openers
-- [3 bullets on how they react, agree, question, or banter]
-
-### Rhythm & Formatting
-- [3 bullets on sentence length, casing habits, and emoji restraint]
+### Core Persona & Instincts
+- [5-6 concise bullets covering: conversational stance, confidence, opener habits, sentence length, and emoji restraint]
 
 ### Natural Guardrails
-- [3 bullets on what they never sound like: corporate jargon, hype, robotic openers]
+- [3 tight bullets on what they never sound like: corporate speak, generic praise, hollow questions]
 
-### Voice Anchors (Best Real Examples)
-Mirror the cadence, brevity, and personality of these examples—never copy their topics:
-[Select 2-4 best authentic replies from the samples as blockquotes:
+### Voice Anchors (Authentic Cadence Mirrors)
+Mirror the exact brevity, punchline style, and rhythm of these real replies—never copy their topics:
+[Select 6-8 sharpest authentic replies from the samples as blockquotes:
 > "[Exact quote]"]
 
 WRITING SAMPLES TO ANALYZE:
@@ -469,10 +605,9 @@ ${replies.length ? replies.map((r, i) => `${i + 1}. ${r}`).join('\n') : '(None p
 ORIGINAL POSTS (SECONDARY VOCABULARY & FRAMING SIGNAL):
 ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provided)'}`;
 
-      const result = await callNemotron({
+      const result = await callLLM({
         prompt,
-        reasoningBudget: 256,
-        maxTokens: 4096,
+        maxTokens: 2048,
         temperature: 0.7,
       });
 
@@ -580,8 +715,11 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
         : '';
 
       const postRule = isPostQuestion
-        ? `QUESTION POST: Direct answer or vivid analogy. NEVER answer with another question (zero question marks).`
-        : `STATEMENT POST: Normal peer reaction with specific reference to author's point.`;
+        ? `QUESTION POST: Direct answer, dry insight, or vivid analogy. NEVER answer with another question (zero question marks).`
+        : `STATEMENT POST CADENCE: Choose the best fit for this post's vibe:
+• 1-BEAT PUNCH: Single sharp thought, deadpan observation, or dry twist (<85 chars). ZERO forced follow-up questions.
+• 2-BEAT HOOK: Relatable peer reaction + fresh perspective or curiosity hook.
+• MICRO-EXPERIENCE: 1-sentence lived reality or relatable observation.`;
 
       const diversityBlock = (previousDrafts && previousDrafts.length > 0)
         ? `AVOID REPEATING: ${previousDrafts.slice(-3).map(d => `"${d}"`).join(', ')}`
@@ -607,14 +745,15 @@ ${posts.length ? posts.map((p, i) => `${i + 1}. ${p}`).join('\n') : '(None provi
         `LENGTH: Under ${lengthInfo.maxLen} characters.`,
         emojiInstruction,
         diversityBlock,
-        "ANTI-AI: No em dashes (—). No buzzwords (delve, testament, tapestry, landscape). No generic praise.",
+        "VOICE MANDATE: Speak directly as an everyday peer on X. Conversational, grounded, and punchy.",
         `OUTPUT FORMAT:
-Return EXACTLY these five lines:
+Return EXACTLY these six lines:
+VIBE: [shitpost | sarcastic | genuine question | hot take | venting | launch | observation]
 MOOD: [one lowercase word]
 FIT: [High fit | Okay fit | Unfit]
 TAKEAWAY: [4-8 word takeaway]
-INTENT: [Perspective | Take | Analogy | Question]
-REPLY: [reply text]`
+INTENT: [1-Beat | Perspective | Take | Analogy | Question]
+REPLY: [reply text matching this exact VIBE and cadence]`
       ].filter(Boolean);
 
       const prompt = promptParts.join('\n\n');
@@ -624,38 +763,41 @@ REPLY: [reply text]`
         ? images[0]
         : null;
 
-      const result = await callNemotron({
+      const result = await callLLM({
         prompt,
         imageUrl: focalImageUrl,
-        reasoningBudget: 220,
-        maxTokens: 4096,
+        maxTokens: 400,
         temperature: 0.7,
       });
 
       let rawOutput = (result.text || '').trim();
-      const moodIdx = rawOutput.search(/^MOOD:/im);
-      if (moodIdx !== -1) {
-        rawOutput = rawOutput.slice(moodIdx);
+      const startIdx = rawOutput.search(/^(VIBE|MOOD):/im);
+      if (startIdx !== -1) {
+        rawOutput = rawOutput.slice(startIdx);
       }
 
+      const vibeMatch = rawOutput.match(/VIBE:\s*([^\n]+)/i);
       const moodMatch = rawOutput.match(/MOOD:\s*([^\n]+)/i);
       const fitMatch = rawOutput.match(/FIT:\s*([^\n]+)/i);
       const takeawayMatch = rawOutput.match(/TAKEAWAY:\s*([^\n]+)/i);
       const intentMatch = rawOutput.match(/INTENT:\s*([^\n]+)/i);
       const replyMatch = rawOutput.match(/REPLY:\s*([\s\S]+)$/i);
 
+      let vibe = vibeMatch ? vibeMatch[1].trim().toLowerCase() : 'observation';
       let mood = moodMatch ? moodMatch[1].trim() : 'curious';
-      let fit = fitMatch ? fitMatch[1].trim() : 'Okay fit';
+      let fit = fitMatch ? fitMatch[1].trim() : 'High fit';
       let takeaway = takeawayMatch ? takeawayMatch[1].trim() : '';
       let intent = intentMatch ? intentMatch[1].trim() : (isPostQuestion ? 'Analogy' : 'Perspective');
       let rawReply = replyMatch ? replyMatch[1].trim() : rawOutput;
 
       // Clean brackets and prefixes
+      vibe = vibe.replace(/^\[+/, '').replace(/\]+$/, '').trim().toLowerCase();
       mood = mood.replace(/^\[+/, '').replace(/\]+$/, '').trim().toLowerCase();
       fit = fit.replace(/^\[+/, '').replace(/\]+$/, '').trim();
       takeaway = takeaway.replace(/^\[+/, '').replace(/\]+$/, '').trim();
       intent = intent.replace(/^\[+/, '').replace(/\]+$/, '').trim();
       rawReply = rawReply
+        .replace(/^VIBE:[^\n]*\n?/i, '')
         .replace(/^MOOD:[^\n]*\n?/i, '')
         .replace(/^FIT:[^\n]*\n?/i, '')
         .replace(/^TAKEAWAY:[^\n]*\n?/i, '')
@@ -671,7 +813,7 @@ REPLY: [reply text]`
 
       const text = lintReply(rawReply, lengthInfo.maxLen, take, allowEmoji, isPostQuestion, tactic === 'question');
       const freshness = calculateNovelty(text, previousDrafts);
-      sendResponse({ text, takeaway, intent, mood, fit, freshness, reasoning: result.reasoning });
+      sendResponse({ text, takeaway, intent, mood, fit, vibe, freshness, reasoning: result.reasoning || '' });
       return;
     }
 
@@ -816,7 +958,7 @@ REPLY: [reply text]`
         `LENGTH: Under ${lengthInfo.maxLen} characters.`,
         emojiInstruction,
         diversityBlock,
-        "ANTI-AI: No em dashes (—). No buzzwords. Output ONLY the refined reply text with no quotation marks, no preamble, and no explanation."
+        "VOICE MANDATE: Speak directly as an everyday peer on X. Output ONLY the refined reply text with no quotation marks, no preamble, and no explanation."
       ].filter(Boolean);
 
       const prompt = refinePromptParts.join('\n\n');
@@ -825,11 +967,10 @@ REPLY: [reply text]`
         ? images[0]
         : null;
 
-      const result = await callNemotron({
+      const result = await callLLM({
         prompt,
         imageUrl: focalImageUrl,
-        reasoningBudget: 128,
-        maxTokens: 2048,
+        maxTokens: 300,
         temperature: 0.7,
       });
 

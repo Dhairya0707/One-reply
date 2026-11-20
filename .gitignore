@@ -30,3 +30,7 @@ yarn-error.log*
 # Local agent artifacts and workspace caches
 .agents/
 .taste-skill/
+
+# Demo builds / vendored demo assets
+DEMO/
+demo/

@@ -1275,6 +1275,9 @@ async function generateReply() {
             .replace(/\]+$/, "")
             .trim();
           intentEl.textContent = cleanIntent;
+          if (response?.vibe) {
+            intentEl.title = `Vibe detected: ${response.vibe}`;
+          }
         }
       }
 
@@ -1467,6 +1470,9 @@ async function refineDraft(action, buttonEl) {
             .replace(/\]+$/, "")
             .trim();
           intentEl.textContent = cleanIntent;
+          if (response?.vibe) {
+            intentEl.title = `Vibe detected: ${response.vibe}`;
+          }
         }
       }
 
