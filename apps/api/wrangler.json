@@ -1,0 +1,30 @@
+{
+  "name": "onereply-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "onereply-prod",
+      "database_id": "7eff7c74-1721-4bb8-9351-c8207f1017fb"
+    }
+  ],
+  "vars": {
+    "ENVIRONMENT": "production",
+    "ALLOW_GUEST_ACCESS": "false",
+    "GROQ_MODEL": "qwen/qwen3.8-27b",
+    "NVIDIA_MODEL": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    "FREE_DAILY_LIMIT": "20",
+    "PRO_DAILY_LIMIT": "500"
+  },
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": false
+    }
+  }
+}

@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: #fbfbfa;
+    --foreground: #121316;
+    --border: rgba(0, 0, 0, 0.08);
+    --surface: #ffffff;
+    --surface-subtle: #f5f5f4;
+    --surface-muted: #e7e5e4;
+  }
+
+  .dark {
+    --background: #0d0e11;
+    --foreground: #f4f4f5;
+    --border: rgba(255, 255, 255, 0.09);
+    --surface: #14161b;
+    --surface-subtle: #1c1e24;
+    --surface-muted: #272a33;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Parth Sharma / Wensity Craft Design Engine */
+.craft-border {
+  border: 1px solid var(--border);
+  box-shadow: 
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.craft-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  position: relative;
+  transition: transform 0.25s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.25s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.craft-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  pointer-events: none;
+}
+
+.craft-card:hover {
+  box-shadow: 
+    0 12px 32px -8px rgba(0, 0, 0, 0.08),
+    0 4px 12px -2px rgba(0, 0, 0, 0.03);
+}
+
+/* Concentric mathematical borders */
+.concentric-outer {
+  border-radius: 20px;
+  padding: 6px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.concentric-inner {
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}

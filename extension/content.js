@@ -4,6 +4,32 @@
   }
   window.__ONE_REPLY_CONTENT_INITIALIZED__ = true;
 
+  // Web-to-Extension Authentication Synchronization Bridge
+  const host = window.location.host;
+  if (
+    host.includes("localhost:3000") ||
+    host.includes("127.0.0.1:3000") ||
+    host.includes("onereply.app")
+  ) {
+    window.addEventListener("message", (event) => {
+      if (event.data?.type === "ONEREPLY_AUTH_SYNC" && event.data?.token) {
+        chrome.runtime.sendMessage(
+          { type: "SYNC_CLERK_TOKEN", token: event.data.token },
+          (res) => {
+            window.postMessage(
+              { type: "ONEREPLY_AUTH_SYNC_ACK", success: Boolean(res?.success) },
+              "*"
+            );
+          }
+        );
+      }
+    });
+
+    // Notify web app that the OneReply extension is installed and listening
+    window.postMessage({ type: "ONEREPLY_EXTENSION_READY" }, "*");
+    return;
+  }
+
   const RESERVED_PATHS = new Set([
     "home",
     "explore",

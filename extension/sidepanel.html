@@ -13,14 +13,17 @@
         <!-- Compact Co-pilot Status Header (36px, No Duplicate Logo) -->
         <header class="app-header">
           <div class="header-left">
-            <span class="session-pill">
-              <span class="status-pulse-dot" aria-hidden="true"></span>
-              <span id="sessionStatusText" class="session-text"
-                >Co-pilot active</span
-              >
-            </span>
+            <div id="headerPipMascot" class="pip-mascot-chassis" title="Pip the Finch — OneReply Guardian"></div>
+            <button id="btnAccountToggle" class="account-header-pill" type="button" title="View Account & Quota">
+              <span id="accountDot" class="account-dot guest"></span>
+              <span id="accountName" class="account-name">Guest</span>
+              <span id="usageBadge" class="usage-badge-pill">20 left</span>
+            </button>
           </div>
           <div class="header-right">
+            <button id="btnSignInHeader" class="btn-signin-pill" type="button" title="Sign in to OneReply">
+              Sign In
+            </button>
             <button
               id="btnVoiceStatus"
               class="voice-pill setup"
@@ -36,6 +39,34 @@
 
         <!-- Main Scrollable Body with Protected Gutters -->
         <div class="scroll-body">
+          <!-- Account Authentication Callout (Conditional) -->
+          <div id="authCallout" class="callout-card hidden" style="border-color: rgba(168, 85, 247, 0.3); background: rgba(168, 85, 247, 0.05);">
+            <div class="callout-title" style="color: #c084fc;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <span>Connect OneReply Account</span>
+            </div>
+            <p class="callout-desc">
+              Sign in to sync your daily quota (20 Free / 500 Pro) and personalized voice profiles.
+            </p>
+            <div style="display: flex; gap: 6px; width: 100%; margin-top: 4px;">
+              <button id="btnOpenDashboardAuth" class="btn-primary-docked" style="height: 28px; font-size: 11px; flex: 1;" type="button">
+                Open Dashboard
+              </button>
+              <button id="btnPasteTokenAuth" class="btn-secondary" style="height: 28px; font-size: 11px; padding: 0 10px;" type="button">
+                Paste Token
+              </button>
+            </div>
+            <div id="tokenInputContainer" class="hidden" style="width: 100%; margin-top: 6px;">
+              <input id="txtDirectToken" type="password" placeholder="Paste Clerk Session Token" style="width: 100%; padding: 4px 8px; font-size: 10.5px; border-radius: 6px; border: 1px solid #3f3f46; background: #18181b; color: #f4f4f5; font-family: monospace;" />
+              <button id="btnSaveDirectToken" class="btn-primary-docked" style="height: 24px; font-size: 10.5px; margin-top: 4px; width: 100%;" type="button">
+                Save Token
+              </button>
+            </div>
+          </div>
+
           <!-- Voice Onboarding Callout (Conditional) -->
           <div id="voiceCallout" class="callout-card hidden">
             <div class="callout-title">
@@ -680,6 +711,67 @@
                 <path d="m6.5 9.5 5.5 5 5.5-5" />
               </svg>
             </button>
+          </div>
+
+          <!-- Account & Cloud Sync Drawer -->
+          <div
+            id="accountDrawer"
+            class="adjust-matrix-drawer account-drawer collapsed"
+            aria-label="Account details"
+          >
+            <div class="drawer-top-row">
+              <div class="account-drawer-user-meta">
+                <div id="drawerAccountAvatar" class="drawer-avatar-circle">G</div>
+                <div>
+                  <div id="drawerAccountTitle" class="drawer-user-email">Guest User</div>
+                  <div id="drawerAccountPlan" class="drawer-user-plan">Free Plan · 20 drafts/day</div>
+                </div>
+              </div>
+              <button
+                id="btnCloseAccount"
+                class="drawer-close-btn"
+                type="button"
+                aria-label="Close account"
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m17 7-10 10M7 7l10 10" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Quota meter card -->
+            <div class="account-quota-box">
+              <div class="quota-meta-row">
+                <span id="drawerQuotaUsedText" class="quota-used-bold">0 / 20 drafts used</span>
+                <span id="drawerQuotaRemainingText" class="quota-rem-tag">20 left</span>
+              </div>
+              <div class="quota-progress-track">
+                <div id="drawerQuotaBarFill" class="quota-progress-bar" style="width: 0%;"></div>
+              </div>
+              <div class="quota-reset-text">Daily allowance resets at 00:00 UTC</div>
+            </div>
+
+            <!-- Action buttons -->
+            <div class="account-action-buttons">
+              <button id="btnOpenDashboardAccount" class="btn-primary-docked" style="height: 32px; font-size: 11.5px; width: 100%;" type="button">
+                Open Web Dashboard
+              </button>
+              <div style="display: flex; gap: 8px; width: 100%; margin-top: 6px;">
+                <button id="btnSyncAccountSession" class="btn-secondary" style="flex: 1; height: 30px; font-size: 11px;" type="button" title="Sync session from web browser">
+                  Sync Session
+                </button>
+                <button id="btnSignOutAccount" class="btn-secondary danger" style="height: 30px; font-size: 11px; padding: 0 12px;" type="button">
+                  Sign Out
+                </button>
+              </div>
+              <button id="btnToggleManualToken" class="btn-toggle-manual" type="button">
+                Advanced: Manual Token
+              </button>
+              <div id="manualTokenBox" class="hidden manual-token-wrapper">
+                <input id="txtDirectToken" type="password" placeholder="Paste Clerk Session Token" class="manual-token-input" />
+                <button id="btnSaveDirectToken" class="btn-primary-docked" style="height: 26px; font-size: 10.5px; width: 100%; margin-top: 4px;" type="button">Save Token</button>
+              </div>
+            </div>
           </div>
 
           <!-- Compact Adjust Matrix Sheet -->

@@ -25,12 +25,7 @@ await build({
   format: "esm",
   outfile: "dist/service-worker.js",
   define: {
-    __GROQ_API_KEY__: JSON.stringify(env.GROQ_API_KEY || env.GROQ_KEY || ""),
-    __GROQ_MODEL__: JSON.stringify(env.GROQ_MODEL || "qwen/qwen3.8-27b"),
-    __NVIDIA_API_KEY__: JSON.stringify(env.NVIDIA_API_KEY || ""),
-    __NVIDIA_MODEL__: JSON.stringify(
-      env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-    ),
+    __API_BASE_URL__: JSON.stringify(env.API_BASE_URL || "https://onereply-api.dhairyadarji7867.workers.dev"),
   },
 });
 await build({
@@ -39,10 +34,6 @@ await build({
   format: "iife",
   outfile: "dist/content.js",
 });
-const activeProvider = (env.GROQ_API_KEY || env.GROQ_KEY)
-  ? `GROQ (${env.GROQ_MODEL || "qwen/qwen3.8-27b"})`
-  : env.NVIDIA_API_KEY
-    ? `NVIDIA (${env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"})`
-    : "No API Key configured";
+const apiTarget = env.API_BASE_URL || "https://onereply-api.dhairyadarji7867.workers.dev";
 
-console.log(`Built successfully with active provider: ${activeProvider}.`);
+console.log(`Built successfully targeting backend API: ${apiTarget}.`);

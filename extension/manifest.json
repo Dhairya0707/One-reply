@@ -14,8 +14,12 @@
     "https://x.com/*",
     "https://twitter.com/*",
     "https://*.twimg.com/*",
-    "https://api.groq.com/*",
-    "https://integrate.api.nvidia.com/*"
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*",
+    "http://localhost:3000/*",
+    "http://127.0.0.1:3000/*",
+    "https://*.onereply.app/*",
+    "https://*.workers.dev/*"
   ],
   "background": {
     "service_worker": "dist/service-worker.js",
@@ -25,7 +29,10 @@
     {
       "matches": [
         "https://x.com/*",
-        "https://twitter.com/*"
+        "https://twitter.com/*",
+        "http://localhost:3000/*",
+        "http://127.0.0.1:3000/*",
+        "https://*.onereply.app/*"
       ],
       "js": [
         "dist/content.js"

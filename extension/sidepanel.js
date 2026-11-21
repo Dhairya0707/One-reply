@@ -97,6 +97,179 @@ async function updateVoiceHeaderPill() {
 }
 
 // -------------------------------------------------------------
+// -------------------------------------------------------------
+// Usage Quota Badge, Account Controls & Pip Mascot
+// -------------------------------------------------------------
+async function updateUsageBadge() {
+  try {
+    chrome.runtime.sendMessage({ type: "GET_USAGE" }, (res) => {
+      const badge = $("usageBadge");
+      const accountDot = $("accountDot");
+      const accountName = $("accountName");
+      const btnSignInHeader = $("btnSignInHeader");
+
+      if (res?.success && res.usage) {
+        const u = res.usage;
+        const isGuest = Boolean(u.isGuest);
+        const limit = u.limit || 20;
+        const used = u.generationCount || 0;
+        const remaining =
+          typeof u.remaining === "number"
+            ? u.remaining
+            : Math.max(0, limit - used);
+        const pct = Math.min(100, Math.round((used / limit) * 100));
+
+        // 1. Header controls
+        if (badge) {
+          badge.textContent = `${remaining} left`;
+          badge.style.display = "inline-flex";
+          badge.classList.remove("badge-unauth");
+          badge.title = `${used} / ${limit} used today (${u.plan || "free"} plan) · Resets at midnight UTC`;
+        }
+
+        if (accountDot) {
+          accountDot.className = `account-dot ${isGuest ? "guest" : "active"}`;
+        }
+
+        if (accountName) {
+          if (isGuest) {
+            accountName.textContent = "Guest";
+          } else if (u.userEmail) {
+            accountName.textContent = u.userEmail.split("@")[0];
+          } else {
+            accountName.textContent = "Pro";
+          }
+        }
+
+        if (btnSignInHeader) {
+          if (isGuest) {
+            btnSignInHeader.classList.remove("hidden");
+          } else {
+            btnSignInHeader.classList.add("hidden");
+          }
+        }
+
+        // 2. Account Drawer fields
+        if ($("drawerAccountAvatar")) {
+          $("drawerAccountAvatar").className =
+            `drawer-avatar-circle ${isGuest ? "guest" : ""}`;
+          $("drawerAccountAvatar").textContent = isGuest
+            ? "G"
+            : u.userEmail
+              ? u.userEmail[0].toUpperCase()
+              : "P";
+        }
+        if ($("drawerAccountTitle")) {
+          $("drawerAccountTitle").textContent = isGuest
+            ? "Guest Mode (Local)"
+            : u.userEmail || "Signed In";
+        }
+        if ($("drawerAccountPlan")) {
+          $("drawerAccountPlan").textContent =
+            `${(u.plan || "free").toUpperCase()} Plan · ${limit} drafts/day`;
+        }
+        if ($("drawerQuotaUsedText")) {
+          $("drawerQuotaUsedText").textContent =
+            `${used} / ${limit} drafts used`;
+        }
+        if ($("drawerQuotaRemainingText")) {
+          $("drawerQuotaRemainingText").textContent = `${remaining} left`;
+        }
+        if ($("drawerQuotaBarFill")) {
+          $("drawerQuotaBarFill").style.width = `${pct}%`;
+        }
+        if ($("btnSignOutAccount")) {
+          $("btnSignOutAccount").style.display = isGuest ? "none" : "block";
+        }
+        if ($("btnOpenDashboardAccount")) {
+          $("btnOpenDashboardAccount").textContent = isGuest
+            ? "Sign In / Open Dashboard"
+            : "Open Web Dashboard";
+        }
+      } else {
+        // Locked / Sign In Required state
+        if (badge) {
+          badge.textContent = "Sign in";
+          badge.classList.add("badge-unauth");
+        }
+        if (accountDot) accountDot.className = "account-dot guest";
+        if (accountName) accountName.textContent = "Sign In";
+        if (btnSignInHeader) btnSignInHeader.classList.remove("hidden");
+        if ($("drawerAccountTitle"))
+          $("drawerAccountTitle").textContent = "Sign In Required";
+        if ($("drawerAccountPlan"))
+          $("drawerAccountPlan").textContent = "Unlock 20 Free Drafts/Day";
+      }
+    });
+  } catch {}
+}
+
+// Account Drawer Controls
+$("btnAccountToggle")?.addEventListener("click", () => {
+  const drawer = $("accountDrawer");
+  if (drawer) {
+    drawer.classList.toggle("collapsed");
+  }
+});
+
+$("btnCloseAccount")?.addEventListener("click", () => {
+  $("accountDrawer")?.classList.add("collapsed");
+});
+
+$("btnSignInHeader")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+});
+
+$("btnOpenDashboardAccount")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+});
+
+$("btnSyncAccountSession")?.addEventListener("click", async () => {
+  $("drawerAccountPlan").textContent = "Syncing with active tabs...";
+  try {
+    const tabs = await chrome.tabs.query({
+      url: ["http://localhost:3000/*", "https://*.onereply.app/*"],
+    });
+    for (const t of tabs) {
+      if (t.id) {
+        chrome.tabs
+          .sendMessage(t.id, { type: "TRIGGER_ONEREPLY_SYNC" })
+          .catch(() => {});
+      }
+    }
+    setTimeout(updateUsageBadge, 600);
+  } catch {
+    updateUsageBadge();
+  }
+});
+
+$("btnSignOutAccount")?.addEventListener("click", async () => {
+  await chrome.storage.local.remove(["clerk_token", "authToken", "token"]);
+  $("accountDrawer")?.classList.add("collapsed");
+  await updateUsageBadge();
+});
+
+$("btnToggleManualToken")?.addEventListener("click", () => {
+  $("manualTokenBox")?.classList.toggle("hidden");
+});
+
+$("btnSaveDirectToken")?.addEventListener("click", async () => {
+  const token = ($("txtDirectToken")?.value || "").trim();
+  if (token) {
+    await chrome.storage.local.set({ clerk_token: token, authToken: token });
+    $("txtDirectToken").value = "";
+    $("manualTokenBox")?.classList.add("hidden");
+    await updateUsageBadge();
+  }
+});
+
+$("headerPipMascot")?.addEventListener("click", () => {
+  const pip = $("headerPipMascot");
+  pip?.classList.add("reacting");
+  setTimeout(() => pip?.classList.remove("reacting"), 1800);
+});
+
+// -------------------------------------------------------------
 // Active Tab Communication Helper
 // -------------------------------------------------------------
 async function sendTabMessage(tabId, message) {
@@ -275,7 +448,8 @@ async function loadDialSettings() {
   if (saved.spin) selectedSpin = saved.spin;
   if (typeof saved.algoMode === "boolean") algoMode = saved.algoMode;
   if (typeof saved.humanTone === "boolean") humanTone = saved.humanTone;
-  if (typeof saved.contextAware === "boolean") contextAware = saved.contextAware;
+  if (typeof saved.contextAware === "boolean")
+    contextAware = saved.contextAware;
   if (typeof saved.useMyVoice === "boolean") {
     useMyVoice = saved.useMyVoice;
   } else {
@@ -464,8 +638,15 @@ function renderPost(post) {
       /\b([a-zA-Z0-9.-]+\.(?:com|org|net|io|ai|co|xyz|dev|app|so|me|tv|sh|gg|is|tech|info|edu|gov|ca|uk|in|de|fr|jp|au|space|site|online|live|club|design|art))\b/i,
     );
     if (domainMatch) {
-      const candidate = domainMatch[1].toLowerCase().replace(/^www\./, "").replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]+$/, "");
-      if (!candidate.includes("twitter.com") && !candidate.includes("x.com") && !candidate.includes("t.co")) {
+      const candidate = domainMatch[1]
+        .toLowerCase()
+        .replace(/^www\./, "")
+        .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]+$/, "");
+      if (
+        !candidate.includes("twitter.com") &&
+        !candidate.includes("x.com") &&
+        !candidate.includes("t.co")
+      ) {
         linkDomain = candidate;
         if (!linkUrl || linkUrl.includes("t.co")) {
           linkUrl = `https://${linkDomain}`;
@@ -478,7 +659,11 @@ function renderPost(post) {
   if (linkUrl && !linkDomain) {
     try {
       const u = new URL(linkUrl, "https://x.com");
-      if (!u.hostname.includes("twitter.com") && !u.hostname.includes("x.com") && !u.hostname.includes("t.co")) {
+      if (
+        !u.hostname.includes("twitter.com") &&
+        !u.hostname.includes("x.com") &&
+        !u.hostname.includes("t.co")
+      ) {
         linkDomain = u.hostname.replace(/^www\./, "");
       }
     } catch {}
@@ -489,7 +674,10 @@ function renderPost(post) {
   }
 
   const hasLink = Boolean(
-    post?.hasLink || linkDomain || (linkUrl && !linkUrl.includes("t.co")) || cardContext,
+    post?.hasLink ||
+    linkDomain ||
+    (linkUrl && !linkUrl.includes("t.co")) ||
+    cardContext,
   );
 
   // Synchronize link properties back into post object
@@ -527,7 +715,7 @@ function renderPost(post) {
       }
       if (linkUrl) {
         linkPreviewRow.style.cursor = "pointer";
-        linkPreviewRow.title = `Click to visit ${linkDomain || 'link'}`;
+        linkPreviewRow.title = `Click to visit ${linkDomain || "link"}`;
         linkPreviewRow.onclick = (e) => {
           if (e.target.closest("#postLinkAnchor")) return;
           window.open(linkUrl, "_blank");
@@ -637,7 +825,7 @@ function renderPost(post) {
       threadPreviewRow.classList.remove("hidden");
       if (threadPreviewTitle) {
         const count = threadComments.length;
-        threadPreviewTitle.textContent = `Thread awareness (${count} ${count === 1 ? 'reply' : 'replies'} analyzed)`;
+        threadPreviewTitle.textContent = `Thread awareness (${count} ${count === 1 ? "reply" : "replies"} analyzed)`;
       }
       if (threadCommentsList) {
         threadCommentsList.innerHTML = "";
@@ -690,7 +878,9 @@ function renderPost(post) {
     postLinkEl.style.display = post?.url ? "inline-flex" : "none";
     const postLinkTextEl = $("postLinkText");
     if (postLinkTextEl) {
-      postLinkTextEl.textContent = post?.authorHandle ? `Open ${post.authorHandle}'s post ↗` : "View post on X ↗";
+      postLinkTextEl.textContent = post?.authorHandle
+        ? `Open ${post.authorHandle}'s post ↗`
+        : "View post on X ↗";
     }
   }
 
@@ -734,7 +924,8 @@ function expandAndHighlightRow(rowId) {
 
 // Click anywhere on top summary bar to toggle expansion
 $("postSummaryBar")?.addEventListener("click", (e) => {
-  if (e.target.closest("#refresh") || e.target.closest("#btnTogglePostExpand")) return;
+  if (e.target.closest("#refresh") || e.target.closest("#btnTogglePostExpand"))
+    return;
   setPostExpanded(!isPostExpanded);
 });
 
@@ -860,6 +1051,12 @@ chrome.runtime.onMessage.addListener((message) => {
 function formatErrorMessage(err) {
   const raw = (err || "").trim();
   if (!raw) return "Draft generation failed. Please retry.";
+  if (
+    raw.toLowerCase().includes("sign in") ||
+    raw.toLowerCase().includes("unauthorized")
+  ) {
+    return "Sign in required to draft replies. Click 'Sign In' above.";
+  }
   if (
     raw.includes("503") ||
     raw.includes("429") ||
@@ -1077,7 +1274,7 @@ $("btnToggleContextAware")?.addEventListener("click", () => {
       chrome.tabs.sendMessage(
         tabs[0].id,
         { type: "SET_CONTEXT_AWARENESS", enabled: contextAware },
-        () => void chrome.runtime.lastError
+        () => void chrome.runtime.lastError,
       );
     }
   });
@@ -1145,16 +1342,21 @@ async function generateReply() {
   if (skeletonStatusText) {
     skeletonStatusText.textContent = "Reading post & thread context…";
     statusTimer1 = setTimeout(() => {
-      if (skeletonStatusText) skeletonStatusText.textContent = "Calibrating room vibe & peer angle…";
+      if (skeletonStatusText)
+        skeletonStatusText.textContent = "Calibrating room vibe & peer angle…";
     }, 2400);
     statusTimer2 = setTimeout(() => {
-      if (skeletonStatusText) skeletonStatusText.textContent = "Purging AI tells & applying your voice…";
+      if (skeletonStatusText)
+        skeletonStatusText.textContent =
+          "Purging AI tells & applying your voice…";
     }, 5200);
     statusTimer3 = setTimeout(() => {
-      if (skeletonStatusText) skeletonStatusText.textContent = "Polishing conversational reply…";
+      if (skeletonStatusText)
+        skeletonStatusText.textContent = "Polishing conversational reply…";
     }, 8000);
   }
 
+  $("headerPipMascot")?.classList.add("reacting");
   generationStartTime = performance.now();
 
   const saved = useMyVoice
@@ -1185,7 +1387,9 @@ async function generateReply() {
       imageAlt: currentPost.imageAlt || null,
       images: currentPost.images || [],
       take: (userPoint || "").trim() || null,
-      profile: useMyVoice ? (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim() : "",
+      profile: useMyVoice
+        ? (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim()
+        : "",
       guidance: useMyVoice ? (saved.customInstructions || "").trim() : "",
       tone: selectedTone,
       style: selectedStyle,
@@ -1198,7 +1402,9 @@ async function generateReply() {
       algoMode: Boolean(algoMode),
       humanTone: Boolean(humanTone),
       contextAware: Boolean(contextAware),
-      threadComments: contextAware ? (currentPost.threadComments || []).slice(0, 3) : [],
+      threadComments: contextAware
+        ? (currentPost.threadComments || []).slice(0, 3)
+        : [],
       previousDrafts,
     },
     (response) => {
@@ -1212,11 +1418,16 @@ async function generateReply() {
       $("btnInsertReply").disabled = false;
       if ($("btnDrawerGenerate")) $("btnDrawerGenerate").disabled = false;
 
+      $("headerPipMascot")?.classList.remove("reacting");
+
       if (chrome.runtime.lastError || response?.error) {
-        $("status").textContent = formatErrorMessage(
-          response?.error || chrome.runtime.lastError.message,
-        );
+        const errorMsg =
+          response?.error || chrome.runtime.lastError?.message || "";
+        $("status").textContent = formatErrorMessage(errorMsg);
         if (latencyEl) latencyEl.textContent = "Error";
+        if (errorMsg.toLowerCase().includes("sign in")) {
+          $("accountDrawer")?.classList.remove("collapsed");
+        }
         return;
       }
 
@@ -1298,13 +1509,21 @@ async function generateReply() {
           }
         }
       }
-      if (currentPost?.hasImage || currentPost?.hasVideo || currentPost?.isGif) {
+      if (
+        currentPost?.hasImage ||
+        currentPost?.hasVideo ||
+        currentPost?.isGif
+      ) {
         const draftMedia = $("draftMediaContextBadge");
         const draftMediaText = $("draftMediaContextBadgeText");
         if (draftMedia) {
           draftMedia.classList.remove("hidden");
           if (draftMediaText) {
-            draftMediaText.textContent = currentPost.isGif ? "GIF context" : currentPost.hasVideo ? "Video context" : "Image context";
+            draftMediaText.textContent = currentPost.isGif
+              ? "GIF context"
+              : currentPost.hasVideo
+                ? "Video context"
+                : "Image context";
           }
         }
       }
@@ -1319,6 +1538,7 @@ async function generateReply() {
       }
 
       updateCharCount();
+      updateUsageBadge();
       $("status").textContent = "";
     },
   );
@@ -1393,6 +1613,7 @@ async function refineDraft(action, buttonEl) {
   const latencyEl = $("generationLatency");
   if (latencyEl) latencyEl.textContent = "Refining…";
   $("result")?.classList.add("is-refining");
+  $("headerPipMascot")?.classList.add("reacting");
 
   const refineStartTime = performance.now();
 
@@ -1423,7 +1644,9 @@ async function refineDraft(action, buttonEl) {
       isGif: Boolean(currentPost.isGif),
       imageAlt: currentPost.imageAlt || null,
       images: currentPost.images || [],
-      profile: useMyVoice ? (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim() : "",
+      profile: useMyVoice
+        ? (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim()
+        : "",
       guidance: useMyVoice ? (saved.customInstructions || "").trim() : "",
       tone: selectedTone,
       style: selectedStyle,
@@ -1433,7 +1656,9 @@ async function refineDraft(action, buttonEl) {
       algoMode: Boolean(algoMode),
       humanTone: Boolean(humanTone),
       contextAware: Boolean(contextAware),
-      threadComments: contextAware ? (currentPost.threadComments || []).slice(0, 3) : [],
+      threadComments: contextAware
+        ? (currentPost.threadComments || []).slice(0, 3)
+        : [],
       take: (userPoint || "").trim() || null,
       previousDrafts,
     },
@@ -1442,11 +1667,16 @@ async function refineDraft(action, buttonEl) {
       buttonEl.textContent = originalText;
       buttonEl.disabled = false;
 
+      $("headerPipMascot")?.classList.remove("reacting");
+
       if (chrome.runtime.lastError || response?.error) {
-        $("status").textContent = formatErrorMessage(
-          response?.error || chrome.runtime.lastError.message,
-        );
+        const errorMsg =
+          response?.error || chrome.runtime.lastError?.message || "";
+        $("status").textContent = formatErrorMessage(errorMsg);
         if (latencyEl) latencyEl.textContent = "Error";
+        if (errorMsg.toLowerCase().includes("sign in")) {
+          $("accountDrawer")?.classList.remove("collapsed");
+        }
         return;
       }
 
@@ -1489,6 +1719,7 @@ async function refineDraft(action, buttonEl) {
       }
 
       updateCharCount();
+      updateUsageBadge();
       $("status").textContent = "";
     },
   );
@@ -2122,8 +2353,7 @@ $("btnClearReplies").onclick = async () => {
 $("btnBuildProfile").onclick = async () => {
   $("btnBuildProfile").disabled = true;
   $("btnBuildProfile").textContent = "Analyzing writing style…";
-  $("buildProfileStatus").textContent =
-    "Synthesizing voice profile…";
+  $("buildProfileStatus").textContent = "Synthesizing voice profile…";
 
   try {
     const data = await chrome.storage.local.get([
@@ -2200,10 +2430,17 @@ $("btnSaveRules").onclick = async () => {
 };
 
 // -------------------------------------------------------------
-// Initialization
+// Initialization & Automatic Auth Sync Listener
 // -------------------------------------------------------------
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes.clerk_token || changes.authToken)) {
+    updateUsageBadge();
+  }
+});
+
 (async () => {
   await updateVoiceHeaderPill();
   await loadDialSettings();
+  await updateUsageBadge();
   refreshPost();
 })();

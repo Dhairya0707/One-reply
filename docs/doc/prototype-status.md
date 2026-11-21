@@ -1,8 +1,20 @@
-# Prototype status
+# Prototype Status & Transition Summary
 
-## Current shape
+> [!NOTE]
+> **Update (November 2026):** OneReply has completed its migration from the standalone Manifest V3 prototype into a secure, production-grade cloud architecture.
+> See [production-migration-log.md](file:///Users/dhairyadarji/Developer/more-projects/One-reply-dm/docs/doc/production-migration-log.md) for the complete production execution log.
 
-The repository currently contains a standalone Chrome Manifest V3 extension in `extension/`. The Side Panel is the primary UI. There is no active web app implementation in this repository, despite older context text that mentions a Next.js app.
+## Current System Architecture
+
+OneReply now operates as a coordinated 3-tier production system:
+1. **Cloudflare Workers API (`apps/api`)**: Deployed live at `https://onereply-api.dhairyadarji7867.workers.dev` with Hono, multi-key Groq LPU pool (`qwen/qwen3.8-27b`), NVIDIA Nemotron NIM fallback (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`), Clerk cryptographic JWT verification, deterministic anti-AI regex linter, and novelty scoring.
+2. **Cloudflare D1 Relational Database**: Production database `onereply-prod` in APAC storing users, preferences, voice profiles, and atomic daily usage quotas (20 Free / 500 Pro).
+3. **Web Application & Dashboard (`apps/web`)**: Next.js 15.5 App Router app with Clerk authentication, live quota tracking, voice studio, default dials manager, and automatic Chrome Extension session synchronization.
+4. **Secured Chrome Extension (`extension/`)**: Zero exposed API keys in client code; points directly to the production Worker. Features Pip the Finch mascot, interactive account pill, and sliding account drawer.
+
+---
+
+## Historical Prototype Shape (Reference)
 
 ## Implemented in source
 

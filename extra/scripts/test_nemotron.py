@@ -12,7 +12,7 @@ import requests
 
 # 1. API Configuration
 # Pass via env var NVIDIA_API_KEY or CLI arg or edit below
-API_KEY = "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"
+API_KEY = os.environ.get("NVIDIA_API_KEY", "")
 if not API_KEY and len(sys.argv) > 1:
     API_KEY = sys.argv[1]
 

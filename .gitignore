@@ -5,11 +5,19 @@ extension/node_modules/
 # Production build outputs
 dist/
 extension/dist/
+.next/
+apps/*/.next/
+.wrangler/
+apps/*/.wrangler/
 
 # Environment files
 .env
 .env.local
 .env.*.local
+.dev.vars
+.dev.vars.local
+apps/*/.env*
+apps/*/.dev.vars*
 extension/.env
 
 # Operating System files
