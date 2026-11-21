@@ -25,6 +25,14 @@
       }
     });
 
+    // Listen for extension requests to trigger a sync from web tab
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.type === "TRIGGER_ONEREPLY_SYNC") {
+        window.postMessage({ type: "TRIGGER_ONEREPLY_SYNC" }, "*");
+        sendResponse({ triggered: true });
+      }
+    });
+
     // Notify web app that the OneReply extension is installed and listening
     window.postMessage({ type: "ONEREPLY_EXTENSION_READY" }, "*");
     return;

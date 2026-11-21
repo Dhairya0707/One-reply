@@ -8,6 +8,7 @@ import { refineRoute } from "./routes/refine";
 import { preferencesRoute } from "./routes/preferences";
 import { voiceRoute } from "./routes/voice";
 import { usageRoute } from "./routes/usage";
+import { authRoute } from "./routes/auth";
 
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
@@ -56,5 +57,6 @@ app.route("/", refineRoute);
 app.route("/", preferencesRoute);
 app.route("/", voiceRoute);
 app.route("/", usageRoute);
+app.route("/", authRoute);
 
 export default app;

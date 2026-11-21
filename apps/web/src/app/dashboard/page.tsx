@@ -57,7 +57,7 @@ export default function DashboardPage() {
   // Web-to-Extension postMessage listener & auto-sync
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
-      if (event.data?.type === "ONEREPLY_EXTENSION_READY") {
+      if (event.data?.type === "ONEREPLY_EXTENSION_READY" || event.data?.type === "TRIGGER_ONEREPLY_SYNC") {
         setIsExtensionDetected(true);
         if (sessionToken) {
           window.postMessage({ type: "ONEREPLY_AUTH_SYNC", token: sessionToken }, "*");
@@ -83,15 +83,36 @@ export default function DashboardPage() {
       setIsLoadingUsage(true);
       try {
         const token = await getToken().catch(() => null);
+        let effectiveToken = token || "";
+
         if (token) {
-          setSessionToken(token);
-          // Broadcast sync to extension immediately
-          window.postMessage({ type: "ONEREPLY_AUTH_SYNC", token }, "*");
+          // Request 90-day Long-Lived Extension Session Token from backend
+          try {
+            const extRes = await fetch(`${API_BASE}/api/auth/extension-token`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+            });
+            if (extRes.ok) {
+              const extData = await extRes.json();
+              if (extData.token) {
+                effectiveToken = extData.token;
+              }
+            }
+          } catch (extErr) {
+            console.warn("Could not retrieve long-lived extension token:", extErr);
+          }
+
+          setSessionToken(effectiveToken);
+          // Broadcast long-lived token to extension immediately
+          window.postMessage({ type: "ONEREPLY_AUTH_SYNC", token: effectiveToken }, "*");
         }
 
         const authHeaders: Record<string, string> = {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(effectiveToken ? { Authorization: `Bearer ${effectiveToken}` } : {}),
         };
 
         // 1. Fetch usage & plan

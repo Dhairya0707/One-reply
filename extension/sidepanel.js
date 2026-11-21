@@ -33,6 +33,19 @@ function updateCharCount() {
 
 $("result")?.addEventListener("input", updateCharCount);
 
+// Global Keyboard Shortcut: ⌘↵ / Ctrl+↵ to Insert into active reply
+window.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    const insertBtn = $("btnInsertReply");
+    if (insertBtn && !insertBtn.disabled && $("result")?.value.trim()) {
+      e.preventDefault();
+      insertBtn.click();
+    }
+  }
+});
+
+
+
 // -------------------------------------------------------------
 // View Navigation
 // -------------------------------------------------------------
@@ -189,11 +202,11 @@ async function updateUsageBadge() {
       } else {
         // Locked / Sign In Required state
         if (badge) {
-          badge.textContent = "Sign in";
+          badge.style.display = "none";
           badge.classList.add("badge-unauth");
         }
         if (accountDot) accountDot.className = "account-dot guest";
-        if (accountName) accountName.textContent = "Sign In";
+        if (accountName) accountName.textContent = "Guest";
         if (btnSignInHeader) btnSignInHeader.classList.remove("hidden");
         if ($("drawerAccountTitle"))
           $("drawerAccountTitle").textContent = "Sign In Required";
@@ -224,12 +237,25 @@ $("btnOpenDashboardAccount")?.addEventListener("click", () => {
   chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
 });
 
+$("btnOpenDashboardAuth")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+});
+
+$("btnPasteTokenAuth")?.addEventListener("click", () => {
+  $("tokenInputContainer")?.classList.toggle("hidden");
+});
+
 $("btnSyncAccountSession")?.addEventListener("click", async () => {
   $("drawerAccountPlan").textContent = "Syncing with active tabs...";
   try {
     const tabs = await chrome.tabs.query({
       url: ["http://localhost:3000/*", "https://*.onereply.app/*"],
     });
+    if (!tabs || tabs.length === 0) {
+      chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+      $("drawerAccountPlan").textContent = "Opening dashboard to sync...";
+      return;
+    }
     for (const t of tabs) {
       if (t.id) {
         chrome.tabs
@@ -237,7 +263,7 @@ $("btnSyncAccountSession")?.addEventListener("click", async () => {
           .catch(() => {});
       }
     }
-    setTimeout(updateUsageBadge, 600);
+    setTimeout(updateUsageBadge, 800);
   } catch {
     updateUsageBadge();
   }
@@ -508,14 +534,14 @@ document.querySelectorAll("[data-studio-tab]").forEach((tab) => {
 
 // Avatar Palette
 const AVATAR_COLORS = [
-  "#8C7355",
-  "#3B82F6",
-  "#10B981",
-  "#8B5CF6",
-  "#F59E0B",
-  "#EC4899",
-  "#06B6D4",
-  "#6366F1",
+  "#4F46E5",
+  "#059669",
+  "#D97706",
+  "#2563EB",
+  "#7C3AED",
+  "#DB2777",
+  "#0D9488",
+  "#475569",
 ];
 
 function getAvatarColor(str) {
@@ -869,8 +895,8 @@ function renderPost(post) {
   const summaryEl = $("postTextSummary");
   if (summaryEl) {
     summaryEl.textContent = postText
-      ? `"${postText.replace(/\s+/g, " ").slice(0, 42).trim()}…"`
-      : "Looking for active post…";
+      ? postText.replace(/\s+/g, " ").trim()
+      : "Looking for active post on X…";
   }
   const postLinkEl = $("postLink");
   if (postLinkEl) {
@@ -898,7 +924,21 @@ function renderPost(post) {
     (!lastDraftedPostId || lastDraftedPostId !== newPostId) &&
     !$("result")?.value
   ) {
-    generateReply();
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      chrome.storage.local.get(["clerk_token", "authToken", "token"], (data) => {
+        const hasToken = Boolean(data?.clerk_token || data?.authToken || data?.token);
+        if (hasToken) {
+          generateReply();
+        } else {
+          const latencyEl = $("generationLatency");
+          if (latencyEl) latencyEl.textContent = "Sign in needed";
+          const statusEl = $("status");
+          if (statusEl) statusEl.textContent = "Sign in to OneReply to draft replies. Click 'Sign In' above.";
+        }
+      });
+    } else {
+      generateReply();
+    }
   }
 }
 
@@ -1050,7 +1090,7 @@ chrome.runtime.onMessage.addListener((message) => {
 
 function formatErrorMessage(err) {
   const raw = (err || "").trim();
-  if (!raw) return "Draft generation failed. Please retry.";
+  if (!raw) return "Draft generation failed. Please try again.";
   if (
     raw.toLowerCase().includes("sign in") ||
     raw.toLowerCase().includes("unauthorized")
@@ -1058,8 +1098,14 @@ function formatErrorMessage(err) {
     return "Sign in required to draft replies. Click 'Sign In' above.";
   }
   if (
-    raw.includes("503") ||
     raw.includes("429") ||
+    raw.toLowerCase().includes("allowance") ||
+    raw.toLowerCase().includes("limit")
+  ) {
+    return "Daily allowance reached (resets at 00:00 UTC).";
+  }
+  if (
+    raw.includes("503") ||
     raw.includes("unavailable") ||
     raw.includes("high demand") ||
     raw.includes("busy") ||
@@ -1067,7 +1113,7 @@ function formatErrorMessage(err) {
     raw.includes("overloaded") ||
     raw.startsWith("{")
   ) {
-    return "AI is busy right now. Select Regenerate to try again.";
+    return "AI provider is momentarily busy. Click ↻ to try again.";
   }
   return raw;
 }
@@ -1424,9 +1470,14 @@ async function generateReply() {
         const errorMsg =
           response?.error || chrome.runtime.lastError?.message || "";
         $("status").textContent = formatErrorMessage(errorMsg);
-        if (latencyEl) latencyEl.textContent = "Error";
-        if (errorMsg.toLowerCase().includes("sign in")) {
-          $("accountDrawer")?.classList.remove("collapsed");
+        if (latencyEl) {
+          if (errorMsg.toLowerCase().includes("sign in") || errorMsg.toLowerCase().includes("unauthorized")) {
+            latencyEl.textContent = "Sign in needed";
+          } else if (errorMsg.toLowerCase().includes("allowance") || errorMsg.toLowerCase().includes("429")) {
+            latencyEl.textContent = "Limit reached";
+          } else {
+            latencyEl.textContent = "Failed";
+          }
         }
         return;
       }
@@ -1560,10 +1611,13 @@ $("copy").onclick = async () => {
   const text = $("result").value;
   if (!text) return;
   await navigator.clipboard.writeText(text);
-  const copyText = $("copyText") || $("copy");
-  copyText.textContent = "Copied";
+  const copyBtn = $("copy");
+  const origHtml = copyBtn.innerHTML;
+  copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-emerald)"><path d="M20 6 9 17l-5-5"/></svg>`;
+  copyBtn.title = "Copied to clipboard!";
   setTimeout(() => {
-    copyText.textContent = "Copy";
+    copyBtn.innerHTML = origHtml;
+    copyBtn.title = "Copy draft to clipboard (⌘C)";
   }, 1400);
 };
 
@@ -1673,9 +1727,14 @@ async function refineDraft(action, buttonEl) {
         const errorMsg =
           response?.error || chrome.runtime.lastError?.message || "";
         $("status").textContent = formatErrorMessage(errorMsg);
-        if (latencyEl) latencyEl.textContent = "Error";
-        if (errorMsg.toLowerCase().includes("sign in")) {
-          $("accountDrawer")?.classList.remove("collapsed");
+        if (latencyEl) {
+          if (errorMsg.toLowerCase().includes("sign in") || errorMsg.toLowerCase().includes("unauthorized")) {
+            latencyEl.textContent = "Sign in needed";
+          } else if (errorMsg.toLowerCase().includes("allowance") || errorMsg.toLowerCase().includes("429")) {
+            latencyEl.textContent = "Limit reached";
+          } else {
+            latencyEl.textContent = "Failed";
+          }
         }
         return;
       }

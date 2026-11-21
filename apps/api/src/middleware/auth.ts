@@ -3,9 +3,106 @@ import { verifyToken } from "@clerk/backend";
 import { Bindings, Variables } from "../types";
 
 /**
- * Clerk Authentication Middleware
+ * Base64 URL safe encode/decode helpers for Web Crypto
+ */
+function base64UrlEncode(str: string): string {
+  return btoa(unescape(encodeURIComponent(str)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function base64UrlDecode(str: string): string {
+  const base64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  return decodeURIComponent(escape(atob(base64)));
+}
+
+/**
+ * Signs a 90-day Extension Session Token using HMAC-SHA256
+ */
+export async function signExtensionToken(
+  payload: { sub: string; email?: string | null; plan?: string },
+  secret: string,
+  expiresInSeconds = 90 * 24 * 60 * 60 // 90 days default
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const tokenPayload = {
+    sub: payload.sub,
+    email: payload.email || null,
+    plan: payload.plan || "free",
+    type: "onereply_ext",
+    iat: now,
+    exp: now + expiresInSeconds,
+  };
+
+  const b64Payload = base64UrlEncode(JSON.stringify(tokenPayload));
+
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret || "onereply_ext_default_secret_fallback"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign("HMAC", key, enc.encode(b64Payload));
+  const bin = String.fromCharCode(...new Uint8Array(signature));
+  const b64Sig = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  return `onereply_ext_${b64Payload}.${b64Sig}`;
+}
+
+/**
+ * Verifies an Extension Session Token using HMAC-SHA256
+ */
+export async function verifyExtensionToken(
+  token: string,
+  secret: string
+): Promise<{ sub: string; email: string | null; plan: string; exp: number } | null> {
+  if (!token.startsWith("onereply_ext_")) return null;
+
+  const raw = token.slice("onereply_ext_".length);
+  const parts = raw.split(".");
+  if (parts.length !== 2) return null;
+
+  const [b64Payload, b64Sig] = parts;
+
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret || "onereply_ext_default_secret_fallback"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"]
+  );
+
+  const bin = atob(b64Sig.replace(/-/g, "+").replace(/_/g, "/"));
+  const sigBytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    sigBytes[i] = bin.charCodeAt(i);
+  }
+
+  const valid = await crypto.subtle.verify("HMAC", key, sigBytes, enc.encode(b64Payload));
+  if (!valid) return null;
+
+  const payload = JSON.parse(base64UrlDecode(b64Payload));
+
+  const now = Math.floor(Date.now() / 1000);
+  if (payload.exp && payload.exp < now) {
+    throw new Error("Session token has expired");
+  }
+
+  return payload;
+}
+
+/**
+ * Clerk & Extension Authentication Middleware
  * Validates the Authorization: Bearer <token> header.
- * Derives the authenticated Clerk user ID securely on the server.
+ * Supports:
+ *  1. 90-day Long-Lived Extension Tokens (`onereply_ext_*`)
+ *  2. Clerk Web Client Session JWTs
+ * Derives the authenticated user securely on the server.
  * Never trusts client-supplied user IDs.
  */
 export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Variables }>, next: Next) {
@@ -22,7 +119,7 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
   // =========================================================================
   // GUEST ACCESS CONTROL FLAG:
   // Set ALLOW_GUEST_ACCESS="true" in wrangler.json to allow 20 free drafts/day without login.
-  // Set ALLOW_GUEST_ACCESS="false" to strictly require Clerk login for all users.
+  // Set ALLOW_GUEST_ACCESS="false" to strictly require login for all users.
   // =========================================================================
   const allowGuest = c.env.ALLOW_GUEST_ACCESS === "true";
 
@@ -40,7 +137,25 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
         401
       );
     }
+  } else if (token.startsWith("onereply_ext_")) {
+    // -------------------------------------------------------------
+    // Long-Lived Chrome Extension Session Token (90-day TTL)
+    // -------------------------------------------------------------
+    try {
+      const secret = c.env.CLERK_SECRET_KEY || "onereply_ext_default_secret_fallback";
+      const extPayload = await verifyExtensionToken(token, secret);
+      if (!extPayload || !extPayload.sub) {
+        return c.json({ error: "Unauthorized: Invalid extension session token signature" }, 401);
+      }
+      clerkUserId = extPayload.sub;
+      userEmail = extPayload.email || null;
+    } catch (err: any) {
+      return c.json({ error: `Unauthorized: ${err.message || "Invalid extension session token"}` }, 401);
+    }
   } else {
+    // -------------------------------------------------------------
+    // Standard Clerk Web JWT Verification
+    // -------------------------------------------------------------
     try {
       let payload: any = null;
 
@@ -49,8 +164,8 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
         try {
           payload = await verifyToken(token, { secretKey: c.env.CLERK_SECRET_KEY });
         } catch (verifyErr: any) {
-          // If in local development with simulated/test tokens, fallback to structural parsing
-          if (c.env.ENVIRONMENT === "development") {
+          // If in local development/test with simulated tokens, fallback to structural parsing
+          if (c.env.ENVIRONMENT === "development" || c.env.ENVIRONMENT === "test") {
             const parts = token.split(".");
             if (parts.length === 3) {
               const payloadRaw = atob(parts[1].replace(/-/g, "+").replace(/_/g, "/"));
