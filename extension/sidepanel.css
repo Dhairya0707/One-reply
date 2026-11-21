@@ -1779,6 +1779,14 @@ video {
           inset 0 1px 0 rgba(255, 255, 255, 0.28),
           0 1px 3px rgba(0, 0, 0, 0.35);
       }
+      .avatar.rounded-\[8px\] {
+        border-radius: 8px;
+      }
+      html.light .avatar.rounded-\[8px\] {
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.4),
+          0 1px 3px rgba(15, 23, 42, 0.14);
+      }
       .avatar::before {
         content: "";
         position: absolute;
@@ -1821,25 +1829,37 @@ video {
         position: relative;
         border: 1px solid var(--border);
         background: var(--pill-bg);
-        box-shadow:
-          inset 0 1px 0 var(--hairline-soft),
-          0 1px 2px rgba(0, 0, 0, 0.28);
+        box-shadow: inset 0 1px 0 var(--hairline-soft);
         transition:
           border-color 0.18s var(--ease),
           background-color 0.18s var(--ease),
           box-shadow 0.18s var(--ease),
-          transform 0.18s var(--ease-spring);
+          transform 0.18s var(--ease);
       }
       .pill:hover {
         border-color: var(--border-strong);
         background: var(--pill-bg-hover);
-        transform: translateY(-0.5px);
-        box-shadow:
-          inset 0 1px 0 var(--hairline-soft),
-          0 3px 8px -2px rgba(0, 0, 0, 0.4);
       }
       .pill:active {
         transform: scale(0.97);
+      }
+      html.light .pill {
+        box-shadow: inset 0 1px 0 var(--hairline-soft), 0 1px 2px rgba(15, 23, 42, 0.04);
+      }
+
+      .interactive-btn {
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: pointer;
+        transition:
+          transform 0.16s var(--ease),
+          opacity 0.16s var(--ease),
+          background-color 0.16s var(--ease),
+          border-color 0.16s var(--ease),
+          box-shadow 0.16s var(--ease);
+      }
+      .interactive-btn:active {
+        transform: scale(0.96);
       }
 
       .tile {
@@ -2532,5 +2552,268 @@ video {
         height: 1.15em;
         vertical-align: middle;
         animation: shimmerWave 1.4s ease-in-out infinite;
+      }
+
+      /* =====================================================================
+         VOICE STUDIO VIEW (From DEMO)
+         ===================================================================== */
+      .voice-view {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateX(18px);
+        will-change: transform, opacity;
+        transition:
+          opacity 0.26s var(--ease),
+          transform 0.38s var(--ease-modal),
+          visibility 0.38s;
+      }
+      .voice-view::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(
+          180deg,
+          rgba(7, 8, 11, 0.34),
+          rgba(7, 8, 11, 0.12) 55%,
+          rgba(7, 8, 11, 0.3)
+        );
+        -webkit-backdrop-filter: blur(1.5px);
+        backdrop-filter: blur(1.5px);
+      }
+      html.light .voice-view::before {
+        background: linear-gradient(
+          180deg,
+          rgba(245, 246, 249, 0.45),
+          rgba(245, 246, 249, 0.14) 55%,
+          rgba(245, 246, 249, 0.4)
+        );
+      }
+      .voice-view.is-open {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translateX(0);
+      }
+
+      .v-count {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 9.5px;
+        line-height: 1;
+        padding: 2px 5px;
+        border-radius: 9999px;
+        background: var(--tag-bg);
+        color: var(--tag-fg);
+        transition:
+          background-color 0.18s var(--ease),
+          color 0.18s var(--ease);
+      }
+      .seg-btn[data-active="true"] .v-count {
+        background: var(--accent-bg);
+        color: var(--accent);
+      }
+
+      .voice-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 9px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--soft-bg);
+      }
+
+      .voice-progress {
+        height: 3px;
+        border-radius: 9999px;
+        overflow: hidden;
+        background: var(--soft-bg);
+        border: 1px solid var(--border);
+      }
+      .voice-progress > span {
+        display: block;
+        height: 100%;
+        width: 0%;
+        border-radius: inherit;
+        background: linear-gradient(
+          90deg,
+          var(--accent-strong),
+          var(--accent)
+        );
+        transition: width 0.24s var(--ease);
+      }
+
+      .voice-item {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 9px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--soft-bg);
+        transition:
+          border-color 0.18s var(--ease),
+          background-color 0.18s var(--ease);
+      }
+      .voice-item:hover {
+        border-color: var(--border-strong);
+        background: var(--pill-bg-hover);
+      }
+      html.light .voice-item {
+        background: #f7f8fa;
+      }
+      html.light .voice-item:hover {
+        background: #ffffff;
+      }
+      .voice-item-text {
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--muted-strong);
+        letter-spacing: -0.005em;
+        overflow-wrap: anywhere;
+      }
+      .voice-item-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 9.5px;
+        color: var(--faint);
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      .voice-remove {
+        flex-shrink: 0;
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        color: var(--faint);
+        transition:
+          color 0.16s var(--ease),
+          background-color 0.16s var(--ease);
+      }
+      .voice-remove:hover {
+        color: var(--fg);
+        background: var(--selected-bg);
+      }
+
+      .voice-stat {
+        border: 1px solid var(--border);
+        background: var(--frame-bg);
+        border-radius: 13px;
+        padding: 3px;
+        box-shadow: var(--card-shadow);
+      }
+      .voice-stat-inner {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--inner-bg);
+        padding: 7px 4px 6px;
+        text-align: center;
+      }
+      .voice-stat-value {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .voice-stat-label {
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--faint);
+        margin-top: 1px;
+      }
+
+      .voice-signal {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 7px 9px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--soft-bg);
+      }
+      .voice-signal-key {
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--faint);
+      }
+      .voice-signal-val {
+        font-size: 10.5px;
+        line-height: 1.35;
+        color: var(--muted-strong);
+      }
+
+      .voice-field {
+        width: 100%;
+        border: 1px solid var(--border);
+        background: var(--soft-bg);
+        border-radius: 10px;
+        padding: 9px 10px;
+        font-size: 11.5px;
+        line-height: 1.55;
+        color: var(--fg);
+        resize: none;
+        transition:
+          border-color 0.18s var(--ease),
+          box-shadow 0.18s var(--ease),
+          background-color 0.18s var(--ease);
+      }
+      .voice-field::placeholder {
+        color: var(--faint);
+      }
+      .voice-field:focus {
+        outline: none;
+        border-color: var(--accent-border);
+        background: var(--pill-bg-hover);
+        box-shadow: 0 0 0 3px var(--accent-bg);
+      }
+
+      .voice-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 18px 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: 10px;
+        text-align: center;
+      }
+
+      .voice-lock {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 8px;
+        padding: 22px 18px;
+      }
+
+      @keyframes voicePop {
+        0% {
+          opacity: 0.35;
+          transform: translateY(5px);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .voice-pop {
+        animation: voicePop 0.45s var(--ease-spring);
       }
     

@@ -2034,8 +2034,8 @@ function updateProfileView(profileText) {
     }
     if (editBtn) editBtn.classList.remove("hidden");
     if (meta) {
-      meta.textContent = "ready";
-      meta.style.color = "var(--good)";
+      meta.className = "badge-good px-2 py-0.5 text-[10px] font-medium shrink-0";
+      meta.innerHTML = '<span class="w-1 h-1 rounded-full" style="background: var(--good)"></span>ready';
     }
   } else {
     if (card) {
@@ -2044,8 +2044,8 @@ function updateProfileView(profileText) {
     }
     if (editBtn) editBtn.classList.add("hidden");
     if (meta) {
+      meta.className = "pill px-2 py-0.5 rounded-full text-[10px] font-medium t-muted shrink-0";
       meta.textContent = "not built yet";
-      meta.style.color = "var(--muted)";
     }
   }
 
