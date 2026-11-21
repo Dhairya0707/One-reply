@@ -1132,12 +1132,12 @@
 
   // Message listener
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.type === "GET_POST") {
+    if (message?.type === "GET_POST" || message?.type === "GET_CURRENT_POST") {
       sendResponse({ post: getPost() });
       return false;
     }
 
-    if (message?.type === "INSERT_REPLY_TEXT") {
+    if (message?.type === "INSERT_REPLY_TEXT" || message?.type === "INSERT_REPLY") {
       const textToInsert = message.text || "";
       const targetPostId = message.postId || null;
 

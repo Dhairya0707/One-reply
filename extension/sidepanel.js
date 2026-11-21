@@ -1,538 +1,13 @@
+/**
+ * OneReply — Chrome Side Panel Production Studio Engine
+ * Full implementation: Real X post context, WebGL aurora shader,
+ * live drafting, refinement, undo/redo history, dial synchronization,
+ * and 90-day extension session authentication.
+ */
+
 const $ = (id) => document.getElementById(id);
 
-let currentPost = null;
-let currentPostId = null;
-let lastDraftedPostId = null;
-let previousDrafts = [];
-let isScanningPosts = false;
-let isScanningReplies = false;
-let postsPreviewVisible = true;
-let repliesPreviewVisible = true;
-let postSampleIndex = 0;
-let replySampleIndex = 0;
-
-// UI State
-let isPostExpanded = false;
-
-// -------------------------------------------------------------
-// Live Character Counter
-// -------------------------------------------------------------
-function updateCharCount() {
-  const text = $("result")?.value || "";
-  const len = text.length;
-  const countEl = $("charCount");
-  if (countEl) {
-    countEl.textContent = `${len} / 280`;
-    if (len > 280) {
-      countEl.classList.add("over-limit");
-    } else {
-      countEl.classList.remove("over-limit");
-    }
-  }
-}
-
-$("result")?.addEventListener("input", updateCharCount);
-
-// Global Keyboard Shortcut: ⌘↵ / Ctrl+↵ to Insert into active reply
-window.addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-    const insertBtn = $("btnInsertReply");
-    if (insertBtn && !insertBtn.disabled && $("result")?.value.trim()) {
-      e.preventDefault();
-      insertBtn.click();
-    }
-  }
-});
-
-
-
-// -------------------------------------------------------------
-// View Navigation
-// -------------------------------------------------------------
-function showView(viewName) {
-  if (viewName === "voice") {
-    $("view-drafting").classList.add("hidden");
-    $("view-voice").classList.remove("hidden");
-    refreshVoiceStudio();
-  } else {
-    $("view-voice").classList.add("hidden");
-    $("view-drafting").classList.remove("hidden");
-    updateVoiceHeaderPill();
-    refreshPost();
-  }
-}
-
-$("btnVoiceStatus").onclick = () => showView("voice");
-$("btnSetupVoiceCallout").onclick = () => showView("voice");
-$("btnBackToReply").onclick = () => showView("drafting");
-
-// -------------------------------------------------------------
-// Voice Status Pill & Callout
-// -------------------------------------------------------------
-async function updateVoiceHeaderPill() {
-  const data = await chrome.storage.local.get([
-    "voiceProfile",
-    "voiceProfileMarkdown",
-  ]);
-  const profileStr = (
-    data.voiceProfile ||
-    data.voiceProfileMarkdown ||
-    ""
-  ).trim();
-  hasVoiceProfile = Boolean(profileStr);
-
-  const statusPill = $("btnVoiceStatus");
-  const statusTxt = $("txtVoiceStatus");
-  const callout = $("voiceCallout");
-
-  if (statusPill && statusTxt) {
-    if (hasVoiceProfile) {
-      statusPill.className = "voice-pill ready";
-      statusTxt.textContent = "Voice ready";
-    } else {
-      statusPill.className = "voice-pill setup";
-      statusTxt.textContent = "Set up voice";
-    }
-  }
-
-  if (callout) {
-    if (hasVoiceProfile) {
-      callout.classList.add("hidden");
-      callout.style.display = "none";
-    } else {
-      callout.classList.remove("hidden");
-      callout.style.display = "flex";
-    }
-  }
-
-  updateDialsSummary();
-  return hasVoiceProfile;
-}
-
-// -------------------------------------------------------------
-// -------------------------------------------------------------
-// Usage Quota Badge, Account Controls & Pip Mascot
-// -------------------------------------------------------------
-async function updateUsageBadge() {
-  try {
-    chrome.runtime.sendMessage({ type: "GET_USAGE" }, (res) => {
-      const badge = $("usageBadge");
-      const accountDot = $("accountDot");
-      const accountName = $("accountName");
-      const btnSignInHeader = $("btnSignInHeader");
-
-      if (res?.success && res.usage) {
-        const u = res.usage;
-        const isGuest = Boolean(u.isGuest);
-        const limit = u.limit || 20;
-        const used = u.generationCount || 0;
-        const remaining =
-          typeof u.remaining === "number"
-            ? u.remaining
-            : Math.max(0, limit - used);
-        const pct = Math.min(100, Math.round((used / limit) * 100));
-
-        // 1. Header controls
-        if (badge) {
-          badge.textContent = `${remaining} left`;
-          badge.style.display = "inline-flex";
-          badge.classList.remove("badge-unauth");
-          badge.title = `${used} / ${limit} used today (${u.plan || "free"} plan) · Resets at midnight UTC`;
-        }
-
-        if (accountDot) {
-          accountDot.className = `account-dot ${isGuest ? "guest" : "active"}`;
-        }
-
-        if (accountName) {
-          if (isGuest) {
-            accountName.textContent = "Guest";
-          } else if (u.userEmail) {
-            accountName.textContent = u.userEmail.split("@")[0];
-          } else {
-            accountName.textContent = "Pro";
-          }
-        }
-
-        if (btnSignInHeader) {
-          if (isGuest) {
-            btnSignInHeader.classList.remove("hidden");
-          } else {
-            btnSignInHeader.classList.add("hidden");
-          }
-        }
-
-        // 2. Account Drawer fields
-        if ($("drawerAccountAvatar")) {
-          $("drawerAccountAvatar").className =
-            `drawer-avatar-circle ${isGuest ? "guest" : ""}`;
-          $("drawerAccountAvatar").textContent = isGuest
-            ? "G"
-            : u.userEmail
-              ? u.userEmail[0].toUpperCase()
-              : "P";
-        }
-        if ($("drawerAccountTitle")) {
-          $("drawerAccountTitle").textContent = isGuest
-            ? "Guest Mode (Local)"
-            : u.userEmail || "Signed In";
-        }
-        if ($("drawerAccountPlan")) {
-          $("drawerAccountPlan").textContent =
-            `${(u.plan || "free").toUpperCase()} Plan · ${limit} drafts/day`;
-        }
-        if ($("drawerQuotaUsedText")) {
-          $("drawerQuotaUsedText").textContent =
-            `${used} / ${limit} drafts used`;
-        }
-        if ($("drawerQuotaRemainingText")) {
-          $("drawerQuotaRemainingText").textContent = `${remaining} left`;
-        }
-        if ($("drawerQuotaBarFill")) {
-          $("drawerQuotaBarFill").style.width = `${pct}%`;
-        }
-        if ($("btnSignOutAccount")) {
-          $("btnSignOutAccount").style.display = isGuest ? "none" : "block";
-        }
-        if ($("btnOpenDashboardAccount")) {
-          $("btnOpenDashboardAccount").textContent = isGuest
-            ? "Sign In / Open Dashboard"
-            : "Open Web Dashboard";
-        }
-      } else {
-        // Locked / Sign In Required state
-        if (badge) {
-          badge.style.display = "none";
-          badge.classList.add("badge-unauth");
-        }
-        if (accountDot) accountDot.className = "account-dot guest";
-        if (accountName) accountName.textContent = "Guest";
-        if (btnSignInHeader) btnSignInHeader.classList.remove("hidden");
-        if ($("drawerAccountTitle"))
-          $("drawerAccountTitle").textContent = "Sign In Required";
-        if ($("drawerAccountPlan"))
-          $("drawerAccountPlan").textContent = "Unlock 20 Free Drafts/Day";
-      }
-    });
-  } catch {}
-}
-
-// Account Drawer Controls
-$("btnAccountToggle")?.addEventListener("click", () => {
-  const drawer = $("accountDrawer");
-  if (drawer) {
-    drawer.classList.toggle("collapsed");
-  }
-});
-
-$("btnCloseAccount")?.addEventListener("click", () => {
-  $("accountDrawer")?.classList.add("collapsed");
-});
-
-$("btnSignInHeader")?.addEventListener("click", () => {
-  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
-});
-
-$("btnOpenDashboardAccount")?.addEventListener("click", () => {
-  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
-});
-
-$("btnOpenDashboardAuth")?.addEventListener("click", () => {
-  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
-});
-
-$("btnPasteTokenAuth")?.addEventListener("click", () => {
-  $("tokenInputContainer")?.classList.toggle("hidden");
-});
-
-$("btnSyncAccountSession")?.addEventListener("click", async () => {
-  $("drawerAccountPlan").textContent = "Syncing with active tabs...";
-  try {
-    const tabs = await chrome.tabs.query({
-      url: ["http://localhost:3000/*", "https://*.onereply.app/*"],
-    });
-    if (!tabs || tabs.length === 0) {
-      chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
-      $("drawerAccountPlan").textContent = "Opening dashboard to sync...";
-      return;
-    }
-    for (const t of tabs) {
-      if (t.id) {
-        chrome.tabs
-          .sendMessage(t.id, { type: "TRIGGER_ONEREPLY_SYNC" })
-          .catch(() => {});
-      }
-    }
-    setTimeout(updateUsageBadge, 800);
-  } catch {
-    updateUsageBadge();
-  }
-});
-
-$("btnSignOutAccount")?.addEventListener("click", async () => {
-  await chrome.storage.local.remove(["clerk_token", "authToken", "token"]);
-  $("accountDrawer")?.classList.add("collapsed");
-  await updateUsageBadge();
-});
-
-$("btnToggleManualToken")?.addEventListener("click", () => {
-  $("manualTokenBox")?.classList.toggle("hidden");
-});
-
-$("btnSaveDirectToken")?.addEventListener("click", async () => {
-  const token = ($("txtDirectToken")?.value || "").trim();
-  if (token) {
-    await chrome.storage.local.set({ clerk_token: token, authToken: token });
-    $("txtDirectToken").value = "";
-    $("manualTokenBox")?.classList.add("hidden");
-    await updateUsageBadge();
-  }
-});
-
-$("headerPipMascot")?.addEventListener("click", () => {
-  const pip = $("headerPipMascot");
-  pip?.classList.add("reacting");
-  setTimeout(() => pip?.classList.remove("reacting"), 1800);
-});
-
-// -------------------------------------------------------------
-// Active Tab Communication Helper
-// -------------------------------------------------------------
-async function sendTabMessage(tabId, message) {
-  try {
-    return await chrome.tabs.sendMessage(tabId, message);
-  } catch {
-    try {
-      await chrome.scripting.executeScript({
-        target: { tabId },
-        files: ["dist/content.js"],
-      });
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      return await chrome.tabs.sendMessage(tabId, message);
-    } catch {
-      throw new Error("Cannot connect to X page. Please refresh the X tab.");
-    }
-  }
-}
-
-async function getActiveTab() {
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    lastFocusedWindow: true,
-  });
-  return tab;
-}
-
-// State
-let selectedStyle = "Plain";
-let selectedTone = "Friendly";
-let selectedLength = "Short";
-let allowEmoji = true;
-let useMyVoice = true;
-let hasVoiceProfile = false;
-let selectedTactic = "auto";
-let selectedPitch = "off";
-let selectedSpin = "steady";
-let algoMode = false;
-let humanTone = false; // Extra human tone (default: OFF, optional feature)
-let contextAware = false; // Context awareness: thread comments & mood (default: OFF)
-let userPoint = "";
-let generationStartTime = 0;
-
-const DIAL_SETTINGS_KEY = "oneReplyDials";
-
-async function saveDialSettings() {
-  await chrome.storage.local.set({
-    [DIAL_SETTINGS_KEY]: {
-      style: selectedStyle,
-      tone: selectedTone,
-      length: selectedLength,
-      allowEmoji,
-      useMyVoice,
-      tactic: selectedTactic,
-      pitch: selectedPitch,
-      spin: selectedSpin,
-      algoMode,
-      humanTone,
-      contextAware,
-    },
-  });
-}
-
-function syncDialsUIToState() {
-  // 1. Style segments
-  document.querySelectorAll("#styleSegments .segment-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.style === selectedStyle);
-  });
-
-  // 2. Select dropdowns
-  const toneSelect = $("toneSelect");
-  if (toneSelect) toneSelect.value = selectedTone;
-
-  const tacticSelect = $("tacticSelect");
-  if (tacticSelect) tacticSelect.value = selectedTactic;
-
-  // 3. Length segments
-  document.querySelectorAll("#lengthSegments .segment-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.length === selectedLength);
-  });
-
-  // 4. Voice profile toggle
-  const btnVoice = $("btnToggleMyVoice");
-  if (btnVoice) {
-    btnVoice.classList.toggle("active", useMyVoice);
-    btnVoice.setAttribute("aria-checked", String(useMyVoice));
-  }
-  const voiceVal = $("dialVoiceVal");
-  if (voiceVal) {
-    voiceVal.textContent = useMyVoice ? "on" : "off";
-    voiceVal.className = `option-pill-badge ${useMyVoice ? "on" : "off"}`;
-  }
-
-  // 5. Emoji toggle
-  const btnEmoji = $("btnToggleEmoji");
-  if (btnEmoji) {
-    btnEmoji.classList.toggle("active", allowEmoji);
-    btnEmoji.setAttribute("aria-checked", String(allowEmoji));
-  }
-  const emojiVal = $("dialEmojiVal");
-  if (emojiVal) {
-    emojiVal.textContent = allowEmoji ? "on" : "off";
-    emojiVal.className = `option-pill-badge ${allowEmoji ? "on" : "off"}`;
-  }
-
-  // 6. Algo Mode toggle
-  const btnAlgo = $("btnToggleAlgo");
-  if (btnAlgo) {
-    btnAlgo.classList.toggle("active", algoMode);
-    btnAlgo.setAttribute("aria-checked", String(algoMode));
-  }
-  const algoVal = $("dialAlgoVal");
-  if (algoVal) {
-    algoVal.textContent = algoMode ? "on" : "off";
-    algoVal.className = `option-pill-badge ${algoMode ? "on" : "off"}`;
-  }
-
-  // 7. Pitch toggle
-  const isPitchOn = selectedPitch !== "off";
-  const btnPitch = $("btnDialPitch");
-  if (btnPitch) {
-    btnPitch.classList.toggle("active", isPitchOn);
-    btnPitch.setAttribute("aria-checked", String(isPitchOn));
-  }
-  const pitchVal = $("dialPitchVal");
-  if (pitchVal) {
-    pitchVal.textContent = isPitchOn ? "soft" : "off";
-    pitchVal.className = `option-pill-badge ${isPitchOn ? "on" : "off"}`;
-  }
-
-  // 8. Human Tone toggle (Anti-AI slop, default off)
-  const btnHuman = $("btnToggleHumanTone");
-  if (btnHuman) {
-    btnHuman.classList.toggle("active", humanTone);
-    btnHuman.setAttribute("aria-checked", String(humanTone));
-  }
-  const humanVal = $("dialHumanToneVal");
-  if (humanVal) {
-    humanVal.textContent = humanTone ? "on" : "off";
-    humanVal.className = `option-pill-badge ${humanTone ? "on" : "off"}`;
-  }
-
-  // 9. Context Awareness toggle (Thread & room awareness, default on)
-  const btnContext = $("btnToggleContextAware");
-  if (btnContext) {
-    btnContext.classList.toggle("active", contextAware);
-    btnContext.setAttribute("aria-checked", String(contextAware));
-  }
-  const contextVal = $("dialContextAwareVal");
-  if (contextVal) {
-    contextVal.textContent = contextAware ? "on" : "off";
-    contextVal.className = `option-pill-badge ${contextAware ? "on" : "off"}`;
-  }
-}
-
-async function loadDialSettings() {
-  const data = await chrome.storage.local.get([
-    DIAL_SETTINGS_KEY,
-    "voiceProfile",
-    "voiceProfileMarkdown",
-  ]);
-  const profileStr = (
-    data.voiceProfile ||
-    data.voiceProfileMarkdown ||
-    ""
-  ).trim();
-  hasVoiceProfile = Boolean(profileStr);
-
-  const saved = data[DIAL_SETTINGS_KEY] || {};
-  if (saved.style) selectedStyle = saved.style;
-  if (saved.tone) selectedTone = saved.tone;
-  if (saved.length) selectedLength = saved.length;
-  if (typeof saved.allowEmoji === "boolean") allowEmoji = saved.allowEmoji;
-  if (saved.tactic) selectedTactic = saved.tactic;
-  if (saved.pitch) selectedPitch = saved.pitch;
-  if (saved.spin) selectedSpin = saved.spin;
-  if (typeof saved.algoMode === "boolean") algoMode = saved.algoMode;
-  if (typeof saved.humanTone === "boolean") humanTone = saved.humanTone;
-  if (typeof saved.contextAware === "boolean")
-    contextAware = saved.contextAware;
-  if (typeof saved.useMyVoice === "boolean") {
-    useMyVoice = saved.useMyVoice;
-  } else {
-    useMyVoice = hasVoiceProfile;
-  }
-
-  syncDialsUIToState();
-  updateDialsSummary();
-}
-
-function updateDialsSummary() {
-  const summaryEl = $("dialsSummaryText");
-  if (summaryEl) {
-    const opts = [];
-    if (useMyVoice && hasVoiceProfile) opts.push("Voice");
-    if (!allowEmoji) opts.push("No emoji");
-    if (algoMode) opts.push("Algo");
-    if (humanTone) opts.push("Human");
-    if (!contextAware) opts.push("Thread off");
-    if (selectedPitch !== "off") opts.push("Pitch");
-    const extra = opts.length > 0 ? ` · ${opts.join(", ")}` : "";
-    summaryEl.textContent = `${selectedStyle}, ${selectedTone}, ${selectedLength}${extra}`;
-  }
-}
-
-document.querySelectorAll("[data-settings-tab]").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    const selected = tab.dataset.settingsTab;
-    document.querySelectorAll("[data-settings-tab]").forEach((item) => {
-      const active = item === tab;
-      item.classList.toggle("active", active);
-      item.setAttribute("aria-pressed", String(active));
-    });
-    document.querySelectorAll("[data-settings-group]").forEach((group) => {
-      group.classList.toggle(
-        "settings-section-hidden",
-        group.dataset.settingsGroup !== selected,
-      );
-    });
-  });
-});
-
-document.querySelectorAll("[data-studio-tab]").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    const selected = tab.dataset.studioTab;
-    document.querySelectorAll("[data-studio-tab]").forEach((item) => {
-      const active = item === tab;
-      item.classList.toggle("active", active);
-      item.setAttribute("aria-selected", String(active));
-    });
-    document.querySelectorAll("[data-studio-panel]").forEach((panel) => {
-      panel.classList.toggle("active", panel.dataset.studioPanel === selected);
-    });
-  });
-});
-
-// Avatar Palette
+// Avatar Colors Palette
 const AVATAR_COLORS = [
   "#4F46E5",
   "#059669",
@@ -550,1277 +25,1565 @@ function getAvatarColor(str) {
   for (let i = 0; i < str.length; i++) {
     hash = str.charCodeAt(i) + ((hash << 5) - hash);
   }
-  const index = Math.abs(hash) % AVATAR_COLORS.length;
-  return AVATAR_COLORS[index];
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+}
+
+// -----------------------------------------------------------------------------
+// 1. SCOPED WEBGL AURORA / STUDIO MESH SHADER
+// -----------------------------------------------------------------------------
+const shell = $("sidebar-shell");
+const canvas = $("shader-canvas");
+let gl = null;
+
+try {
+  if (canvas) {
+    gl = canvas.getContext("webgl", {
+      alpha: false,
+      antialias: false,
+      powerPreference: "high-performance",
+    });
+  }
+} catch (e) {
+  console.warn("WebGL not supported:", e);
+}
+
+const vertexShaderSource = `
+  attribute vec2 a_position;
+  void main() { gl_Position = vec4(a_position, 0.0, 1.0); }
+`;
+
+const fragmentShaderSource = `
+  precision highp float;
+  uniform vec2 u_resolution;
+  uniform float u_phase;
+  uniform vec2 u_mouse;
+  uniform float u_theme;
+  uniform float u_elevation;
+  uniform float u_intensity;
+  uniform float u_topShift;
+  uniform float u_prism;
+  uniform float u_dpr;
+
+  vec4 permute(vec4 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
+  vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+  float snoise(vec3 v) {
+      const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+      const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+      vec3 i  = floor(v + dot(v, C.yyy));
+      vec3 x0 = v - i + dot(i, C.xxx);
+      vec3 g = step(x0.yzx, x0.xyz);
+      vec3 l = 1.0 - g;
+      vec3 i1 = min(g.xyz, l.zxy);
+      vec3 i2 = max(g.xyz, l.zxy);
+      vec3 x1 = x0 - i1 + C.xxx;
+      vec3 x2 = x0 - i2 + C.yyy;
+      vec3 x3 = x0 - D.yyy;
+      i = mod(i, 289.0);
+      vec4 p = permute(permute(permute(
+                i.z + vec4(0.0, i1.z, i2.z, 1.0))
+              + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+              + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+      float n_ = 1.0 / 7.0;
+      vec3 ns = n_ * D.wyz - D.xzx;
+      vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+      vec4 x_ = floor(j * ns.z);
+      vec4 y_ = floor(j - 7.0 * x_);
+      vec4 x = x_ * ns.x + ns.yyyy;
+      vec4 y = y_ * ns.x + ns.yyyy;
+      vec4 h = 1.0 - abs(x) - abs(y);
+      vec4 b0 = vec4(x.xy, y.xy);
+      vec4 b1 = vec4(x.zw, y.zw);
+      vec4 s0 = floor(b0) * 2.0 + 1.0;
+      vec4 s1 = floor(b1) * 2.0 + 1.0;
+      vec4 sh = -step(h, vec4(0.0));
+      vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+      vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+      vec3 p0 = vec3(a0.xy, h.x);
+      vec3 p1 = vec3(a0.zw, h.y);
+      vec3 p2 = vec3(a1.xy, h.z);
+      vec3 p3 = vec3(a1.zw, h.w);
+      vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+      p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+      vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+      m = m * m;
+      return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+  }
+
+  float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+
+  void main() {
+      vec2 uv = gl_FragCoord.xy / u_resolution.xy;
+      float aspect = u_resolution.x / u_resolution.y;
+      vec2 p = vec2((uv.x - 0.5) * aspect, uv.y);
+
+      vec2 mouseOffset = (u_mouse - 0.5) * 0.08;
+      float n1 = snoise(vec3(p.x * 1.25 + mouseOffset.x, p.y * 1.45 + u_phase * 0.45, u_phase * 0.55));
+      float n2 = snoise(vec3(p.x * 2.2 - n1 * 0.5 - mouseOffset.y, p.y * 1.9 - u_phase * 0.35, u_phase * 0.72 + 4.2));
+      float flow = (n1 * 0.58 + n2 * 0.42);
+
+      float bottomCurve = sin(uv.x * 3.14159265) * 0.06;
+      float distFromBottom = max(0.0, uv.y - bottomCurve - flow * 0.08);
+      float bottomMask = exp(-distFromBottom * u_elevation);
+      float bottomEdgeBloom = exp(-uv.y * (u_elevation * 1.55));
+
+      float topCurve = sin(uv.x * 3.14159265) * 0.04;
+      float distFromTop = max(0.0, (1.0 - uv.y) - topCurve - flow * 0.04);
+      float centerFocus = 1.0 - smoothstep(0.0, 0.95, abs(uv.x - 0.5));
+      float topClamp = smoothstep(0.62, 0.92, uv.y);
+      float topMask = exp(-distFromTop * 7.2) * (0.58 + 0.42 * centerFocus) * topClamp;
+      float topEdgeBloom = exp(-(1.0 - uv.y) * 14.0) * (0.65 + 0.35 * centerFocus);
+
+      float activeMask = mix(bottomMask, topMask, u_topShift);
+      float activeEdge = mix(bottomEdgeBloom, topEdgeBloom, u_topShift);
+
+      float cellSize = 13.0 * max(u_dpr, 1.0);
+      vec2 meshUV = fract(gl_FragCoord.xy / cellSize) - 0.5;
+      float meshDot = 1.0 - smoothstep(0.045, 0.115, length(meshUV));
+      float meshLines = max(1.0 - smoothstep(0.0, 0.032, abs(meshUV.x)), 1.0 - smoothstep(0.0, 0.032, abs(meshUV.y))) * 0.22;
+      float meshPattern = (meshDot * 0.85 + meshLines) * (0.75 + 0.25 * n2);
+      float meshLight = clamp((activeMask * 0.95 + activeEdge * 0.72) * u_intensity, 0.0, 1.0);
+
+      float waveA = smoothstep(-0.65, 0.75, n1 + sin(uv.x * 2.8 + u_phase * 1.1) * 0.25);
+      float waveB = smoothstep(-0.45, 0.85, n2 + cos(uv.x * 2.1 - u_phase * 0.9) * 0.22);
+
+      vec3 darkBase      = vec3(0.027, 0.031, 0.043);
+      vec3 darkMidnight  = vec3(0.059, 0.071, 0.145);
+      vec3 darkSapphire  = vec3(0.106, 0.129, 0.290);
+      vec3 darkRoyalGlow = vec3(0.224, 0.263, 0.541);
+      vec3 darkViolet    = vec3(0.247, 0.204, 0.478);
+
+      vec3 darkAurora = mix(darkMidnight, darkSapphire, waveA);
+      darkAurora = mix(darkAurora, darkRoyalGlow, waveB * 0.42);
+      darkAurora = mix(darkAurora, darkViolet, u_prism * waveB * 0.45);
+
+      float darkStrength = clamp(activeMask * u_intensity, 0.0, 1.0);
+      vec3 darkResult = mix(darkBase, darkAurora, darkStrength);
+      darkResult += darkRoyalGlow * activeEdge * (0.24 + 0.10 * n2) * u_intensity;
+      darkResult += vec3(0.58, 0.66, 1.0) * meshPattern * (0.010 + 0.085 * meshLight);
+
+      vec3 lightBase       = vec3(0.968, 0.973, 0.988);
+      vec3 lightPeriwinkle = vec3(0.820, 0.855, 0.995);
+      vec3 lightCobaltMist = vec3(0.706, 0.784, 0.992);
+      vec3 lightOrchid     = vec3(0.800, 0.760, 0.992);
+
+      vec3 lightAurora = mix(lightPeriwinkle, lightCobaltMist, waveA);
+      lightAurora = mix(lightAurora, lightOrchid, (0.28 + u_prism * 0.42) * waveB);
+
+      float lightStrength = clamp(activeMask * u_intensity * 1.05, 0.0, 1.0);
+      vec3 lightResult = mix(lightBase, lightAurora, lightStrength);
+      lightResult = mix(lightResult, lightCobaltMist * 0.94, activeEdge * (0.28 + 0.10 * n2) * u_intensity);
+      lightResult = mix(lightResult, vec3(0.30, 0.38, 0.70), meshPattern * (0.008 + 0.075 * meshLight));
+
+      vec3 color = mix(darkResult, lightResult, u_theme);
+      color += (ign(gl_FragCoord.xy) - 0.5) / 255.0 * 1.4;
+      gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  }
+`;
+
+function createShader(glCtx, type, src) {
+  const s = glCtx.createShader(type);
+  glCtx.shaderSource(s, src);
+  glCtx.compileShader(s);
+  if (!glCtx.getShaderParameter(s, glCtx.COMPILE_STATUS)) {
+    console.error(glCtx.getShaderInfoLog(s));
+    return null;
+  }
+  return s;
+}
+
+let program = null;
+let resolutionLoc, phaseLoc, mouseLoc, themeLoc, elevationLoc, intensityLoc, topShiftLoc, prismLoc, dprLoc;
+
+try {
+  if (gl) {
+    const vs = createShader(gl, gl.VERTEX_SHADER, vertexShaderSource);
+    const fs = createShader(gl, gl.FRAGMENT_SHADER, fragmentShaderSource);
+    program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    gl.useProgram(program);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+      gl.STATIC_DRAW
+    );
+    const posLoc = gl.getAttribLocation(program, "a_position");
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+    resolutionLoc = gl.getUniformLocation(program, "u_resolution");
+    phaseLoc = gl.getUniformLocation(program, "u_phase");
+    mouseLoc = gl.getUniformLocation(program, "u_mouse");
+    themeLoc = gl.getUniformLocation(program, "u_theme");
+    elevationLoc = gl.getUniformLocation(program, "u_elevation");
+    intensityLoc = gl.getUniformLocation(program, "u_intensity");
+    topShiftLoc = gl.getUniformLocation(program, "u_topShift");
+    prismLoc = gl.getUniformLocation(program, "u_prism");
+    dprLoc = gl.getUniformLocation(program, "u_dpr");
+  }
+} catch (err) {
+  console.error("WebGL error:", err);
+}
+
+let isLightMode = false;
+let targetTheme = 0.0, currentTheme = 0.0;
+let targetElevation = 3.0, currentElevation = 3.0;
+let targetIntensity = 0.62, currentIntensity = 0.62;
+let targetTopShift = 0.05, currentTopShift = 0.05;
+let targetSpeed = 0.16, currentSpeed = 0.16;
+let targetPrism = 0.32, currentPrism = 0.32;
+let typingBoost = 0.0;
+let targetMouse = { x: 0.5, y: 0.5 }, currentMouse = { x: 0.5, y: 0.5 };
+let currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+function setShaderState(state) {
+  if (state === "generating") {
+    targetElevation = 2.0;
+    targetIntensity = 1.18;
+    targetTopShift = 1.0;
+    targetSpeed = 0.45;
+    targetPrism = 0.95;
+  } else if (state === "focused") {
+    targetElevation = 2.4;
+    targetIntensity = 0.88;
+    targetTopShift = 0.15;
+    targetSpeed = 0.28;
+    targetPrism = 0.58;
+  } else {
+    targetElevation = 3.0;
+    targetIntensity = 0.62;
+    targetTopShift = 0.05;
+    targetSpeed = 0.16;
+    targetPrism = 0.32;
+  }
+}
+
+function resizeCanvas() {
+  if (!shell || !canvas || !gl) return;
+  const rect = shell.getBoundingClientRect();
+  currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.max(1, Math.floor(rect.width * currentDpr));
+  canvas.height = Math.max(1, Math.floor(rect.height * currentDpr));
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+
+window.addEventListener("resize", resizeCanvas);
+
+if (shell) {
+  shell.addEventListener("mousemove", (e) => {
+    const rect = shell.getBoundingClientRect();
+    targetMouse.x = (e.clientX - rect.left) / rect.width;
+    targetMouse.y = 1.0 - (e.clientY - rect.top) / rect.height;
+  });
+}
+
+let phase = 0.0, lastTime = performance.now();
+function renderLoop(now) {
+  const dt = Math.min((now - lastTime) * 0.001, 0.05);
+  lastTime = now;
+
+  currentTheme += (targetTheme - currentTheme) * 0.07;
+  currentElevation += (targetElevation - currentElevation) * 0.05;
+  currentIntensity += (targetIntensity - currentIntensity) * 0.05;
+  currentTopShift += (targetTopShift - currentTopShift) * 0.045;
+  currentSpeed += (targetSpeed - currentSpeed) * 0.06;
+  currentPrism += (targetPrism - currentPrism) * 0.05;
+  typingBoost *= 0.91;
+
+  currentMouse.x += (targetMouse.x - currentMouse.x) * 0.05;
+  currentMouse.y += (targetMouse.y - currentMouse.y) * 0.05;
+  phase += dt * (currentSpeed + typingBoost * 0.45);
+
+  if (gl && program) {
+    gl.uniform2f(resolutionLoc, canvas.width, canvas.height);
+    gl.uniform1f(phaseLoc, phase);
+    gl.uniform2f(mouseLoc, currentMouse.x, currentMouse.y);
+    gl.uniform1f(themeLoc, currentTheme);
+    gl.uniform1f(elevationLoc, currentElevation);
+    gl.uniform1f(intensityLoc, currentIntensity + typingBoost * 0.12);
+    gl.uniform1f(topShiftLoc, currentTopShift);
+    gl.uniform1f(prismLoc, Math.min(1.0, currentPrism + typingBoost * 0.3));
+    gl.uniform1f(dprLoc, currentDpr);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+  requestAnimationFrame(renderLoop);
+}
+
+// -----------------------------------------------------------------------------
+// 2. THEME ENGINE (Dark / Light)
+// -----------------------------------------------------------------------------
+function applyTheme(isLight) {
+  isLightMode = isLight;
+  targetTheme = isLightMode ? 1.0 : 0.0;
+  document.documentElement.classList.toggle("light", isLightMode);
+  const sunIcon = $("icon-sun");
+  const moonIcon = $("icon-moon");
+  if (isLightMode) {
+    if (sunIcon) sunIcon.classList.add("hidden");
+    if (moonIcon) moonIcon.classList.remove("hidden");
+  } else {
+    if (moonIcon) moonIcon.classList.add("hidden");
+    if (sunIcon) sunIcon.classList.remove("hidden");
+  }
+  updateCharMetrics();
+}
+function toggleTheme() {
+  applyTheme(!isLightMode);
+  try {
+    chrome.storage?.local?.set({ onereply_theme: isLightMode ? "light" : "dark" });
+  } catch {}
+}
+$("theme-toggle")?.addEventListener("click", toggleTheme);
+try {
+  chrome.storage?.local?.get(["onereply_theme"], (res) => {
+    if (res?.onereply_theme === "light") applyTheme(true);
+  });
+} catch {}
+
+// -----------------------------------------------------------------------------
+// 3. TOAST NOTIFICATION ENGINE
+// -----------------------------------------------------------------------------
+let toastTimer = null;
+function showToast(msg) {
+  const toast = $("toast");
+  const toastText = $("toast-text");
+  if (!toast) return;
+  if (toastText) toastText.textContent = msg;
+  toast.classList.remove("opacity-0", "-translate-y-2");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.add("opacity-0", "-translate-y-2");
+  }, 2200);
+}
+
+// -----------------------------------------------------------------------------
+// 4. APPLICATION STATE & PERSISTED DIALS
+// -----------------------------------------------------------------------------
+let currentPost = null;
+let currentPostId = null;
+let lastDraftedPostId = null;
+let draftHistory = [];
+let historyIndex = -1;
+let manualEditTimer = null;
+let isGuest = true;
+let creditsLeft = 20;
+let userPlan = "free";
+let userEmail = "";
+let isDrafting = false;
+let activeTimers = [];
+let hasVoiceProfile = false;
+
+const STORAGE_KEY = "onereply_adjust_params_v1";
+const defaultParams = {
+  style: "Plain",
+  length: "Short",
+  tone: "Friendly",
+  approach: "auto",
+  features: {
+    voice: true,
+    emojis: true,
+    human: true,
+    context: true,
+    algo: false,
+    softPitch: false,
+  },
+};
+
+let params = { ...defaultParams };
+
+async function loadSavedParams() {
+  try {
+    const data = await chrome.storage?.local?.get([STORAGE_KEY, "oneReplyDials"]);
+    const saved = data?.[STORAGE_KEY] || data?.oneReplyDials || {};
+    params = {
+      style: ["Plain", "Sharp", "Expert"].includes(saved.style) ? saved.style : defaultParams.style,
+      length: ["Short", "Medium", "Full"].includes(saved.length) ? saved.length : defaultParams.length,
+      tone: ["Friendly", "Empathetic", "Witty", "Bold"].includes(saved.tone) ? saved.tone : defaultParams.tone,
+      approach: ["auto", "value_first", "contrarian", "question"].includes(saved.approach || saved.tactic)
+        ? (saved.approach || saved.tactic)
+        : defaultParams.approach,
+      features: {
+        voice: typeof saved.useMyVoice === "boolean" ? saved.useMyVoice : (saved.features?.voice !== false),
+        emojis: typeof saved.allowEmoji === "boolean" ? saved.allowEmoji : (saved.features?.emojis !== false),
+        human: typeof saved.humanTone === "boolean" ? saved.humanTone : (saved.features?.human !== false),
+        context: typeof saved.contextAware === "boolean" ? saved.contextAware : (saved.features?.context !== false),
+        algo: typeof saved.algoMode === "boolean" ? saved.algoMode : Boolean(saved.features?.algo),
+        softPitch: (saved.pitch === "soft" || Boolean(saved.features?.softPitch)),
+      },
+    };
+  } catch {
+    params = { ...defaultParams };
+  }
+}
+
+async function saveParams() {
+  try {
+    await chrome.storage?.local?.set({
+      [STORAGE_KEY]: params,
+      oneReplyDials: {
+        style: params.style,
+        length: params.length,
+        tone: params.tone,
+        tactic: params.approach,
+        allowEmoji: params.features.emojis,
+        useMyVoice: params.features.voice,
+        humanTone: params.features.human,
+        contextAware: params.features.context,
+        algoMode: params.features.algo,
+        pitch: params.features.softPitch ? "soft" : "off",
+      },
+    });
+
+    // Also sync to backend preferences table asynchronously
+    chrome.runtime?.sendMessage?.({
+      type: "SYNC_PREFERENCES",
+      action: "save",
+      preferences: {
+        style: params.style,
+        length: params.length,
+        tone: params.tone,
+        tactic: params.approach,
+        allowEmoji: params.features.emojis,
+        algoMode: params.features.algo,
+        humanTone: params.features.human,
+        contextAware: params.features.context,
+        pitch: params.features.softPitch ? "soft" : "off",
+      },
+    });
+  } catch {}
+}
+
+// -----------------------------------------------------------------------------
+// 5. DOM ELEMENTS & TEXTAREA METRICS
+// -----------------------------------------------------------------------------
+const draftTextarea = $("draft-textarea");
+const angleInput = $("angle-input");
+const angleSuggestionsTray = $("angle-suggestions-tray");
+let isAngleFocused = false;
+
+function updateCharMetrics() {
+  if (!draftTextarea) return;
+  const len = draftTextarea.value.length;
+  const max = 280;
+  const ring = $("char-ring");
+  const countEl = $("char-count");
+  const circumference = 47.12;
+  const progress = Math.min(len / max, 1);
+
+  if (ring) {
+    ring.style.strokeDashoffset = circumference * (1 - progress);
+    ring.style.stroke =
+      len > 260
+        ? "#f87171"
+        : len > 220
+          ? "#fbbf24"
+          : isLightMode
+            ? "#4f46e5"
+            : "#a5b4fc";
+  }
+  if (countEl) {
+    countEl.textContent = `${len}`;
+    if (len > 280) countEl.classList.add("text-red-400");
+    else countEl.classList.remove("text-red-400");
+  }
+}
+
+draftTextarea?.addEventListener("input", () => {
+  typingBoost = Math.min(1.0, typingBoost + 0.25);
+  updateCharMetrics();
+  syncAnglePlaceholder();
+
+  clearTimeout(manualEditTimer);
+  manualEditTimer = setTimeout(() => {
+    const currentText = draftTextarea.value.trim();
+    if (
+      currentText &&
+      (draftHistory.length === 0 || currentText !== draftHistory[historyIndex])
+    ) {
+      commitDraftToHistory(currentText);
+    }
+  }, 600);
+});
+
+draftTextarea?.addEventListener("focus", () => {
+  if (!isDrafting) setShaderState("focused");
+});
+draftTextarea?.addEventListener("blur", () => {
+  if (!isDrafting) setShaderState("settled");
+});
+
+function autoResizeAngleInput() {
+  if (!angleInput) return;
+  angleInput.style.height = "auto";
+  angleInput.style.height = Math.min(angleInput.scrollHeight, 72) + "px";
+}
+
+function syncAnglePlaceholder() {
+  if (!angleInput) return;
+  const hasExistingDraft = Boolean(draftTextarea?.value.trim());
+  angleInput.placeholder = hasExistingDraft
+    ? "Steer this draft (e.g. punchier, no emojis)..."
+    : "Add your angle or point (optional)...";
+  const trayTitle = $("angle-tray-title");
+  if (trayTitle) {
+    trayTitle.textContent = hasExistingDraft
+      ? "Steer or constrain existing draft"
+      : "Set angle before drafting (optional)";
+  }
+}
+
+// Contextual angle suggestion chips
+function renderAngleSuggestions() {
+  const list = $("angle-chips-list");
+  if (!list) return;
+  const hasExistingDraft = Boolean(draftTextarea?.value.trim());
+
+  const suggestions = hasExistingDraft
+    ? [
+        { label: "Personal take", text: "From my own experience, " },
+        { label: "Punchier", text: "Make it punchier with zero filler words" },
+        { label: "Ask peer question", text: "End with a genuine curious question" },
+        { label: "No emojis", text: "Rewrite cleanly with zero emojis" },
+        { label: "Understated", text: "Understated and dry, no exclamation marks" },
+      ]
+    : [
+        { label: "Personal experience", text: "From my own hands-on experience, " },
+        { label: "Nuanced pushback", text: "Offer a respectful counterpoint without being combative" },
+        { label: "Builder perspective", text: "From the perspective of an active builder/developer" },
+        { label: "No buzzwords", text: "Keep it grounded, avoid hype or corporate jargon" },
+        { label: "Witty observation", text: "Keep it sharp and witty" },
+      ];
+
+  list.innerHTML = "";
+  suggestions.forEach((item) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className =
+      "pill interactive-btn px-2.5 py-1 rounded-[10px] text-[11px] font-medium t-muted-strong cursor-pointer";
+    btn.textContent = item.label;
+    btn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      angleInput.value = item.text;
+      autoResizeAngleInput();
+      updateAngleTrayVisibility();
+      angleInput.focus();
+      angleInput.setSelectionRange(angleInput.value.length, angleInput.value.length);
+    });
+    list.appendChild(btn);
+  });
+}
+
+function updateAngleTrayVisibility() {
+  if (!angleSuggestionsTray || !angleInput) return;
+  const shouldShow = isAngleFocused && angleInput.value.trim().length === 0;
+  if (shouldShow) {
+    renderAngleSuggestions();
+    angleSuggestionsTray.classList.remove("hidden");
+  } else {
+    angleSuggestionsTray.classList.add("hidden");
+  }
+}
+
+angleInput?.addEventListener("focus", () => {
+  isAngleFocused = true;
+  if (!isDrafting) setShaderState("focused");
+  syncAnglePlaceholder();
+  updateAngleTrayVisibility();
+});
+
+angleInput?.addEventListener("blur", () => {
+  isAngleFocused = false;
+  updateAngleTrayVisibility();
+  if (!isDrafting) setShaderState("settled");
+});
+
+angleInput?.addEventListener("input", () => {
+  typingBoost = Math.min(1.0, typingBoost + 0.3);
+  autoResizeAngleInput();
+  updateAngleTrayVisibility();
+});
+
+angleInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    submitAngle();
+  } else if (e.key === "Escape") {
+    angleInput.blur();
+  }
+});
+
+$("angle-submit")?.addEventListener("click", () => {
+  submitAngle();
+});
+
+// Global Keyboard Shortcuts
+document.addEventListener("keydown", (e) => {
+  // Undo: ⌘Z / Ctrl+Z
+  if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+    if (e.key === "z" || e.key === "Z") {
+      if (e.shiftKey) {
+        e.preventDefault();
+        redoDraft();
+      } else {
+        e.preventDefault();
+        undoDraft();
+      }
+      return;
+    }
+    if (e.key === "y" || e.key === "Y") {
+      e.preventDefault();
+      redoDraft();
+      return;
+    }
+  }
+
+  // Insert: ⌘↵ / Ctrl+Enter
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    e.preventDefault();
+    insertReply();
+  }
+});
+
+// -----------------------------------------------------------------------------
+// 6. DRAFT REVISION HISTORY (Undo / Redo)
+// -----------------------------------------------------------------------------
+function commitDraftToHistory(newText) {
+  if (!newText || typeof newText !== "string") return;
+  const trimmed = newText.trim();
+  if (!trimmed) return;
+  if (draftHistory.length > 0 && draftHistory[historyIndex] === trimmed) return;
+
+  // Discard forward redo history if branching
+  draftHistory = draftHistory.slice(0, historyIndex + 1);
+  draftHistory.push(trimmed);
+  historyIndex = draftHistory.length - 1;
+  updateHistoryUI();
+}
+
+function undoDraft() {
+  if (isDrafting || historyIndex <= 0) return;
+  const currentVal = draftTextarea?.value.trim();
+  if (currentVal && draftHistory[historyIndex] !== currentVal) {
+    commitDraftToHistory(currentVal);
+  }
+  historyIndex--;
+  if (draftTextarea) draftTextarea.value = draftHistory[historyIndex] || "";
+  updateCharMetrics();
+  updateHistoryUI();
+  syncAnglePlaceholder();
+  showToast(`Restored revision ${historyIndex + 1} of ${draftHistory.length}`);
+}
+
+function redoDraft() {
+  if (isDrafting || historyIndex >= draftHistory.length - 1) return;
+  historyIndex++;
+  if (draftTextarea) draftTextarea.value = draftHistory[historyIndex] || "";
+  updateCharMetrics();
+  updateHistoryUI();
+  syncAnglePlaceholder();
+  showToast(`Restored revision ${historyIndex + 1} of ${draftHistory.length}`);
+}
+
+function updateHistoryUI() {
+  const undoBtn = $("undo-btn");
+  const redoBtn = $("redo-btn");
+  const counter = $("history-counter");
+  const total = Math.max(1, draftHistory.length);
+  const current = draftHistory.length === 0 ? 0 : historyIndex + 1;
+
+  if (counter) {
+    counter.textContent = `${current}/${total}`;
+    counter.title = `Revision ${current} of ${total}`;
+  }
+  if (undoBtn) {
+    const canUndo = !isDrafting && historyIndex > 0;
+    undoBtn.disabled = !canUndo;
+  }
+  if (redoBtn) {
+    const canRedo = !isDrafting && historyIndex < draftHistory.length - 1;
+    redoBtn.disabled = !canRedo;
+  }
+}
+
+$("undo-btn")?.addEventListener("click", undoDraft);
+$("redo-btn")?.addEventListener("click", redoDraft);
+
+// -----------------------------------------------------------------------------
+// 7. ACTIVE TAB COMMUNICATION & REAL X POST CONTEXT
+// -----------------------------------------------------------------------------
+async function getActiveTab() {
+  const [tabCurrent] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tabCurrent && tabCurrent.url) return tabCurrent;
+  const [tabLast] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tabLast && tabLast.url) return tabLast;
+  return tabCurrent || tabLast;
+}
+
+async function sendTabMessage(tabId, message) {
+  try {
+    return await chrome.tabs.sendMessage(tabId, message);
+  } catch {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ["dist/content.js"],
+      });
+      await new Promise((r) => setTimeout(r, 150));
+      return await chrome.tabs.sendMessage(tabId, message);
+    } catch {
+      throw new Error("Cannot connect to X page. Please refresh the X tab.");
+    }
+  }
 }
 
 function extractHeuristicTakeaway(text) {
-  if (!text) return "Loading post context…";
-  const lines = text
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  // Find line with a question mark first
+  if (!text) return "Looking for active post on X...";
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const questionLine = lines.find((l) => l.includes("?"));
   if (questionLine) {
     let q = questionLine.replace(/^what\s+would\s+/i, "");
-    if (q.length > 50) q = q.slice(0, 48) + "…";
+    if (q.length > 55) q = q.slice(0, 52) + "…";
     return q.endsWith("?") ? q : q + "?";
   }
-  // Otherwise take the first substantive clause
   const first = lines[0];
-  if (first.length <= 45) return first;
-  const commaIdx = first.indexOf(",");
-  if (commaIdx > 15 && commaIdx < 45) return first.slice(0, commaIdx) + "?";
-  return first.slice(0, 42) + "…";
+  if (first.length <= 48) return first;
+  return first.slice(0, 45) + "…";
 }
 
-// -------------------------------------------------------------
-// Main Drafting View Logic
-// -------------------------------------------------------------
 function renderPost(post) {
-  const newPostId =
-    post?.id || post?.url || (post?.text ? post.text.slice(0, 50) : null);
-
-  // Clear stale draft immediately if navigating to a new post
-  if (lastDraftedPostId && newPostId && newPostId !== lastDraftedPostId) {
-    $("result").value = "";
-    previousDrafts = [];
-    updateCharCount();
-    $("status").textContent = "";
-    const latencyEl = $("generationLatency");
-    if (latencyEl) latencyEl.textContent = "Ready";
-    const freshnessEl = $("freshnessBadge");
-    if (freshnessEl) freshnessEl.textContent = "Variation";
-  }
-
   currentPost = post;
+  const newPostId = post?.id || post?.url || (post?.text ? post.text.slice(0, 50) : null);
   currentPostId = newPostId;
 
-  // Author avatar & name info
   const authorName = post?.authorName || post?.authorHandle || "Author";
-  const authorHandle = post?.authorHandle || "";
-  const avatarEl = $("postAuthorAvatar");
-  if (avatarEl) {
-    const initial = (
-      authorName.replace(/^@/, "").trim()[0] || "A"
-    ).toUpperCase();
-    avatarEl.textContent = initial;
-    avatarEl.style.backgroundColor = getAvatarColor(authorHandle || authorName);
-  }
+  const authorHandle = post?.authorHandle ? `@${post.authorHandle}` : "";
 
-  const nameEl = $("postAuthorName");
+  // 1. Author details
+  const nameEl = $("author-name");
   if (nameEl) nameEl.textContent = authorName;
 
-  const handleEl = $("postAuthorHandle");
-  if (handleEl) {
-    handleEl.textContent = authorHandle ? `@${authorHandle}` : "";
-    handleEl.style.display = authorHandle ? "inline" : "none";
+  const handleEl = $("author-handle");
+  if (handleEl) handleEl.textContent = authorHandle || "";
+
+  const avatar = $("author-avatar");
+  if (avatar) {
+    const initial = (authorName.replace(/^@/, "").trim()[0] || "A").toUpperCase();
+    avatar.textContent = initial;
+    avatar.style.backgroundColor = getAvatarColor(post?.authorHandle || authorName);
   }
 
-  const targetHandleEl = $("replyingTargetHandle");
-  if (targetHandleEl) {
-    targetHandleEl.textContent = authorHandle ? `@${authorHandle}` : "post";
-  }
+  // 2. Post snippet & full text
+  const snippet = $("post-snippet");
+  if (snippet) snippet.textContent = extractHeuristicTakeaway(post?.text || "");
 
-  // Takeaway strip
-  const takeawayTextEl = $("postTakeawayText");
-  if (takeawayTextEl) {
-    takeawayTextEl.textContent = extractHeuristicTakeaway(post?.text || "");
-  }
+  const fullText = $("post-full-text");
+  if (fullText) fullText.textContent = post?.text || "No post text detected.";
 
-  // Render link preview card metadata if present
-  const cardMeta = $("postCardMeta");
-  if (cardMeta) {
-    if (post?.cardContext) {
-      cardMeta.textContent = `🔗 ${post.cardContext}`;
-      cardMeta.classList.remove("hidden");
-    } else {
-      cardMeta.classList.add("hidden");
+  const replyingHandle = $("replying-handle");
+  if (replyingHandle) replyingHandle.textContent = authorHandle || "active post";
+
+  // 3. Metadata tags
+  const tagsContainer = $("context-tags");
+  if (tagsContainer) {
+    tagsContainer.innerHTML = "";
+    if (post?.hasImage || (post?.images && post.images.length > 0)) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = post?.isGif ? "GIF" : post?.hasVideo ? "Video" : "Image";
+      tagsContainer.appendChild(tag);
+    }
+    if (post?.hasLink || post?.linkUrl) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = "Link attached";
+      tagsContainer.appendChild(tag);
+    }
+    if (post?.quoteContext) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = "Quoted tweet";
+      tagsContainer.appendChild(tag);
+    }
+    if (post?.threadComments && post.threadComments.length > 0) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = `${post.threadComments.length} thread replies`;
+      tagsContainer.appendChild(tag);
     }
   }
 
-  // -------------------------------------------------------------
-  // Link / URL Context Indicator
-  // -------------------------------------------------------------
-  const linkBadge = $("postLinkBadge");
-  const linkBadgeText = $("postLinkBadgeText");
-  const draftLinkBadge = $("draftLinkContextBadge");
-  const draftLinkBadgeText = $("draftLinkContextBadgeText");
-  const linkPreviewRow = $("postLinkPreviewRow");
-  const linkDomainEl = $("postLinkDomainText");
-  const linkTitleEl = $("postLinkTitleText");
-  const linkAnchor = $("postLinkAnchor");
+  // 4. Link preview row
+  const linkRow = $("context-link-row");
+  const linkDomain = $("context-link-domain");
+  const linkTitle = $("context-link-title");
+  const linkAnchor = $("context-link-anchor");
 
-  let linkDomain = post?.linkDomain || null;
-  let linkUrl = post?.linkUrl || null;
-  let cardTitle = post?.cardTitle || null;
-  let cardContext = post?.cardContext || null;
-
-  // Defensive fallback: check post.text if linkDomain is missing
-  if (!linkDomain && post?.text) {
-    const normText = post.text.replace(/https?:\/\/\s+/gi, "https://");
-    const domainMatch = normText.match(
-      /\b([a-zA-Z0-9.-]+\.(?:com|org|net|io|ai|co|xyz|dev|app|so|me|tv|sh|gg|is|tech|info|edu|gov|ca|uk|in|de|fr|jp|au|space|site|online|live|club|design|art))\b/i,
-    );
-    if (domainMatch) {
-      const candidate = domainMatch[1]
-        .toLowerCase()
-        .replace(/^www\./, "")
-        .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]+$/, "");
-      if (
-        !candidate.includes("twitter.com") &&
-        !candidate.includes("x.com") &&
-        !candidate.includes("t.co")
-      ) {
-        linkDomain = candidate;
-        if (!linkUrl || linkUrl.includes("t.co")) {
-          linkUrl = `https://${linkDomain}`;
-        }
-      }
-    }
+  if (post?.linkUrl && linkRow) {
+    linkRow.classList.remove("hidden");
+    if (linkDomain) linkDomain.textContent = post.linkDomain || new URL(post.linkUrl).hostname;
+    if (linkTitle) linkTitle.textContent = post.cardTitle || post.cardContext || "Attached resource";
+    if (linkAnchor) linkAnchor.href = post.linkUrl;
+  } else if (linkRow) {
+    linkRow.classList.add("hidden");
   }
 
-  // Also resolve domain from linkUrl if needed
-  if (linkUrl && !linkDomain) {
-    try {
-      const u = new URL(linkUrl, "https://x.com");
-      if (
-        !u.hostname.includes("twitter.com") &&
-        !u.hostname.includes("x.com") &&
-        !u.hostname.includes("t.co")
-      ) {
-        linkDomain = u.hostname.replace(/^www\./, "");
-      }
-    } catch {}
-  }
+  // 5. Update notice overlay visibility
+  const noticeOverlay = $("notice-overlay");
+  const draftingOverlay = $("drafting-overlay");
 
-  if (linkDomain && (!linkUrl || linkUrl.includes("t.co"))) {
-    linkUrl = `https://${linkDomain}`;
-  }
-
-  const hasLink = Boolean(
-    post?.hasLink ||
-    linkDomain ||
-    (linkUrl && !linkUrl.includes("t.co")) ||
-    cardContext,
-  );
-
-  // Synchronize link properties back into post object
-  if (post) {
-    post.linkDomain = linkDomain;
-    post.linkUrl = linkUrl;
-    post.hasLink = hasLink;
-  }
-
-  const linkTitle =
-    cardTitle ||
-    (cardContext ? cardContext.slice(0, 50) : "Linked page referenced in post");
-
-  if (hasLink && (linkDomain || linkUrl)) {
-    if (linkBadge) {
-      linkBadge.classList.remove("hidden");
-      if (linkBadgeText) {
-        linkBadgeText.textContent = "Link";
-      }
+  if (isGuest) {
+    if (noticeOverlay) {
+      noticeOverlay.classList.remove("hidden");
+      $("notice-title").textContent = "Sign in required to draft";
+      $("notice-sub").textContent = "Unlock 20 daily credits and authentic AI voice tuning.";
+      $("notice-cta")?.classList.remove("hidden");
     }
-    if (draftLinkBadge) {
-      draftLinkBadge.classList.remove("hidden");
-      if (draftLinkBadgeText) {
-        draftLinkBadgeText.textContent = "Link context";
-      }
+    if (draftTextarea) draftTextarea.classList.add("opacity-0");
+  } else if (!post || !post.text) {
+    if (noticeOverlay) {
+      noticeOverlay.classList.remove("hidden");
+      $("notice-title").textContent = "Open an X post to detect context";
+      $("notice-sub").textContent = "Navigate to any tweet or thread and OneReply drafts automatically.";
+      $("notice-cta")?.classList.add("hidden");
     }
-    if (linkPreviewRow) {
-      linkPreviewRow.classList.remove("hidden");
-      if (linkDomainEl)
-        linkDomainEl.textContent = linkDomain || linkUrl || "Linked resource";
-      if (linkTitleEl) linkTitleEl.textContent = linkTitle;
-      if (linkAnchor && linkUrl) {
-        linkAnchor.href = linkUrl;
-        linkAnchor.style.display = "inline-flex";
-      }
-      if (linkUrl) {
-        linkPreviewRow.style.cursor = "pointer";
-        linkPreviewRow.title = `Click to visit ${linkDomain || "link"}`;
-        linkPreviewRow.onclick = (e) => {
-          if (e.target.closest("#postLinkAnchor")) return;
-          window.open(linkUrl, "_blank");
-        };
-      }
-    }
+    if (draftTextarea) draftTextarea.classList.add("opacity-0");
   } else {
-    if (linkBadge) linkBadge.classList.add("hidden");
-    if (draftLinkBadge) draftLinkBadge.classList.add("hidden");
-    if (linkPreviewRow) linkPreviewRow.classList.add("hidden");
-  }
+    if (noticeOverlay) noticeOverlay.classList.add("hidden");
+    if (draftTextarea) draftTextarea.classList.remove("opacity-0");
 
-  // -------------------------------------------------------------
-  // Media / GIF / Video Context Indicator
-  // -------------------------------------------------------------
-  const mediaBadge = $("postMediaBadge");
-  const mediaBadgeText = $("postMediaBadgeText");
-  const draftMediaBadge = $("draftMediaContextBadge");
-  const draftMediaBadgeText = $("draftMediaContextBadgeText");
-  const mediaPreviewRow = $("postMediaPreviewRow");
-  const mediaTitleEl = $("postMediaTitleText");
-  const mediaThumb = $("postMediaThumbnail");
-  const mediaAlt = $("postMediaAltText");
-
-  const hasImage = Boolean(
-    post?.hasImage || (post?.images && post.images.length > 0),
-  );
-  const hasVideo = Boolean(post?.hasVideo);
-  const isGif = Boolean(post?.isGif);
-  const imageUrl = post?.videoPoster || post?.images?.[0] || null;
-  const imageAltText = post?.imageAlt || "";
-
-  if (hasImage || hasVideo || isGif) {
-    if (mediaBadge) {
-      mediaBadge.classList.remove("hidden");
-      if (mediaBadgeText) {
-        mediaBadgeText.textContent = isGif
-          ? "GIF"
-          : hasVideo
-            ? "Video"
-            : "Image";
-      }
-    }
-    if (draftMediaBadge) {
-      draftMediaBadge.classList.remove("hidden");
-      if (draftMediaBadgeText) {
-        draftMediaBadgeText.textContent = isGif
-          ? "GIF"
-          : hasVideo
-            ? "Video"
-            : "Photo";
-      }
-    }
-    if (mediaPreviewRow) {
-      mediaPreviewRow.classList.remove("hidden");
-      if (mediaTitleEl) {
-        mediaTitleEl.textContent = isGif
-          ? "Attached GIF included in AI context"
-          : hasVideo
-            ? "Attached video clip included in AI context"
-            : "Attached image included in AI context";
-      }
-      if (mediaThumb && imageUrl) {
-        mediaThumb.src = imageUrl;
-        mediaThumb.style.display = "block";
-      } else if (mediaThumb) {
-        mediaThumb.style.display = "none";
-      }
-      if (mediaAlt) {
-        mediaAlt.textContent = imageAltText
-          ? `Alt: "${imageAltText}"`
-          : "Visual context included in AI prompt";
-      }
-      if (imageUrl) {
-        mediaPreviewRow.style.cursor = "pointer";
-        mediaPreviewRow.title = "Click to open image in new tab";
-        mediaPreviewRow.onclick = (e) => {
-          e.stopPropagation();
-          window.open(imageUrl, "_blank");
-        };
-      }
-    }
-  } else {
-    if (mediaBadge) mediaBadge.classList.add("hidden");
-    if (draftMediaBadge) draftMediaBadge.classList.add("hidden");
-    if (mediaPreviewRow) mediaPreviewRow.classList.add("hidden");
-  }
-
-  // -------------------------------------------------------------
-  // Thread Context & Room Awareness Indicator
-  // -------------------------------------------------------------
-  const draftThreadBadge = $("draftThreadContextBadge");
-  const threadPreviewRow = $("postThreadPreviewRow");
-  const threadCommentsList = $("postThreadCommentsList");
-  const threadPreviewTitle = $("postThreadPreviewTitle");
-
-  const threadComments = post?.threadComments || [];
-  if (contextAware && threadComments.length > 0) {
-    if (draftThreadBadge) {
-      draftThreadBadge.classList.remove("hidden");
-      const draftThreadText = $("draftThreadContextBadgeText");
-      if (draftThreadText) {
-        draftThreadText.textContent = `Thread (${threadComments.length})`;
-      }
-    }
-    if (threadPreviewRow) {
-      threadPreviewRow.classList.remove("hidden");
-      if (threadPreviewTitle) {
-        const count = threadComments.length;
-        threadPreviewTitle.textContent = `Thread awareness (${count} ${count === 1 ? "reply" : "replies"} analyzed)`;
-      }
-      if (threadCommentsList) {
-        threadCommentsList.innerHTML = "";
-        threadComments.forEach((c) => {
-          const item = document.createElement("div");
-          item.className = "thread-comment-item";
-          const author = document.createElement("span");
-          author.className = "thread-comment-author";
-          author.textContent = c.handle ? `${c.handle}: ` : "User: ";
-          const text = document.createElement("span");
-          text.textContent = c.text;
-          item.appendChild(author);
-          item.appendChild(text);
-          threadCommentsList.appendChild(item);
-        });
-      }
-    }
-  } else {
-    if (draftThreadBadge) draftThreadBadge.classList.add("hidden");
-    if (threadPreviewRow) threadPreviewRow.classList.add("hidden");
-  }
-
-  // Top collapsed bar thread badge
-  const topThreadBadge = $("postThreadBadge");
-  if (topThreadBadge) {
-    if (contextAware && threadComments.length > 0) {
-      topThreadBadge.classList.remove("hidden");
-      const textEl = $("postThreadBadgeText");
-      if (textEl) {
-        textEl.textContent = `${threadComments.length}`;
-      }
-      topThreadBadge.title = `Context awareness: ${threadComments.length} ${threadComments.length === 1 ? "reply" : "replies"} included for room vibe & sarcasm calibration`;
-    } else {
-      topThreadBadge.classList.add("hidden");
-    }
-  }
-
-  const postText = post?.text || "";
-  $("postText").textContent =
-    postText || "No post detected. Open an X post, then refresh.";
-  const summaryEl = $("postTextSummary");
-  if (summaryEl) {
-    summaryEl.textContent = postText
-      ? postText.replace(/\s+/g, " ").trim()
-      : "Looking for active post on X…";
-  }
-  const postLinkEl = $("postLink");
-  if (postLinkEl) {
-    postLinkEl.href = post?.url || "#";
-    postLinkEl.style.display = post?.url ? "inline-flex" : "none";
-    const postLinkTextEl = $("postLinkText");
-    if (postLinkTextEl) {
-      postLinkTextEl.textContent = post?.authorHandle
-        ? `Open ${post.authorHandle}'s post ↗`
-        : "View post on X ↗";
-    }
-  }
-
-  // Expand / collapse state
-  setPostExpanded(isPostExpanded);
-
-  // Ensure post display is visible and edit wrap is hidden
-  if ($("postDisplayWrap")) $("postDisplayWrap").style.display = "block";
-  if ($("postEditWrap")) $("postEditWrap").style.display = "none";
-  if ($("btnEditPostText")) $("btnEditPostText").textContent = "Edit";
-
-  // Auto-generate initial draft if new post detected and no draft exists
-  if (
-    postText &&
-    (!lastDraftedPostId || lastDraftedPostId !== newPostId) &&
-    !$("result")?.value
-  ) {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      chrome.storage.local.get(["clerk_token", "authToken", "token"], (data) => {
-        const hasToken = Boolean(data?.clerk_token || data?.authToken || data?.token);
-        if (hasToken) {
-          generateReply();
-        } else {
-          const latencyEl = $("generationLatency");
-          if (latencyEl) latencyEl.textContent = "Sign in needed";
-          const statusEl = $("status");
-          if (statusEl) statusEl.textContent = "Sign in to OneReply to draft replies. Click 'Sign In' above.";
-        }
-      });
-    } else {
+    // Auto-generate draft if this is a newly opened post
+    if (newPostId && newPostId !== lastDraftedPostId && !draftTextarea?.value.trim()) {
+      lastDraftedPostId = newPostId;
       generateReply();
     }
   }
 }
 
-// Post Expand / Collapse Toggle
-function setPostExpanded(expanded) {
-  isPostExpanded = expanded;
-  const card = $("postCard");
-  if (card) card.classList.toggle("expanded", isPostExpanded);
-  const btn = $("btnTogglePostExpand");
-  if (btn) btn.setAttribute("aria-expanded", String(isPostExpanded));
-}
-
-// Helper to expand and highlight context rows
-function expandAndHighlightRow(rowId) {
-  setPostExpanded(true);
-  const row = $(rowId);
-  if (row) {
-    row.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    row.classList.add("highlight-pulse");
-    setTimeout(() => row.classList.remove("highlight-pulse"), 1200);
-  }
-}
-
-// Click anywhere on top summary bar to toggle expansion
-$("postSummaryBar")?.addEventListener("click", (e) => {
-  if (e.target.closest("#refresh") || e.target.closest("#btnTogglePostExpand"))
-    return;
-  setPostExpanded(!isPostExpanded);
+// Toggle Context Card Expand
+$("btn-toggle-context")?.addEventListener("click", () => {
+  $("context-expanded")?.classList.toggle("hidden");
 });
 
-$("btnTogglePostExpand")?.addEventListener("click", (e) => {
-  e.stopPropagation();
-  setPostExpanded(!isPostExpanded);
+// Rescan Post Button
+$("btn-rescan-post")?.addEventListener("click", async () => {
+  showToast("Rescanning active X post...");
+  await refreshPost();
 });
 
-$("btnTogglePostExpandTrigger")?.addEventListener("click", () => {
-  setPostExpanded(!isPostExpanded);
-});
-
-// Top bar badges click expands drawer & highlights context row
-$("postMediaBadge")?.addEventListener("click", (e) => {
-  e.stopPropagation();
-  expandAndHighlightRow("postMediaPreviewRow");
-});
-
-$("postLinkBadge")?.addEventListener("click", (e) => {
-  e.stopPropagation();
-  expandAndHighlightRow("postLinkPreviewRow");
-});
-
-$("postThreadBadge")?.addEventListener("click", (e) => {
-  e.stopPropagation();
-  expandAndHighlightRow("postThreadPreviewRow");
-});
-
-// Composer context chips click expands drawer & highlights context row
-$("draftMediaContextBadge")?.addEventListener("click", () => {
-  expandAndHighlightRow("postMediaPreviewRow");
-});
-
-$("draftLinkContextBadge")?.addEventListener("click", () => {
-  expandAndHighlightRow("postLinkPreviewRow");
-});
-
-$("draftThreadContextBadge")?.addEventListener("click", () => {
-  expandAndHighlightRow("postThreadPreviewRow");
-});
-
-// Post Manual Edit & Paste Mode
-$("btnEditPost")?.addEventListener("click", () => {
-  const editWrap = $("postEditWrap");
-  const displayWrap = $("postDisplayWrap");
-  if (!editWrap || !displayWrap) return;
-
-  const isEditing = editWrap.style.display !== "none";
-  if (isEditing) {
-    editWrap.style.display = "none";
-    displayWrap.style.display = "block";
-    $("btnEditPostText").textContent = "Edit";
-  } else {
-    $("postEditText").value = currentPost?.text || "";
-    displayWrap.style.display = "none";
-    editWrap.style.display = "flex";
-    $("btnEditPostText").textContent = "Close";
-    $("postEditText").focus();
-  }
-});
-
-$("btnCancelEditPost")?.addEventListener("click", () => {
-  if ($("postEditWrap")) $("postEditWrap").style.display = "none";
-  if ($("postDisplayWrap")) $("postDisplayWrap").style.display = "block";
-  if ($("btnEditPostText")) $("btnEditPostText").textContent = "Edit";
-});
-
-$("btnDoneEditPost")?.addEventListener("click", () => {
-  const updatedText = $("postEditText").value.trim();
-  if (currentPost) {
-    currentPost.text = updatedText;
-  } else {
-    currentPost = {
-      id: "manual-" + Date.now(),
-      text: updatedText,
-      authorName: "Author",
-      authorHandle: "",
-      url: "#",
-    };
-  }
-  if ($("postEditWrap")) $("postEditWrap").style.display = "none";
-  if ($("postDisplayWrap")) $("postDisplayWrap").style.display = "block";
-  if ($("btnEditPostText")) $("btnEditPostText").textContent = "Edit";
-  renderPost(currentPost);
-});
-
-async function refreshPost(forceRegen = false) {
-  const tab = await getActiveTab();
-  if (!tab?.url || !/^https?:\/\/(x|twitter)\.com\//.test(tab.url)) {
-    renderPost(null);
-    $("status").textContent = "Open an X page to detect its post.";
-    return;
-  }
-
+async function refreshPost() {
   try {
-    const response = await sendTabMessage(tab.id, { type: "GET_POST" });
-    if (forceRegen) {
-      lastDraftedPostId = null;
-      $("result").value = "";
+    const tab = await getActiveTab();
+    if (tab && tab.id) {
+      const response = await sendTabMessage(tab.id, { type: "GET_POST" });
+      const post = response?.post || (response?.text ? response : null);
+      if (post && (post.text || post.id)) {
+        renderPost(post);
+        return;
+      }
     }
-    renderPost(response?.post || null);
-    $("status").textContent = "";
   } catch (err) {
-    renderPost(null);
-    $("status").textContent = err.message;
+    console.warn("refreshPost error:", err);
+  }
+  renderPost(null);
+}
+
+// -----------------------------------------------------------------------------
+// 8. DRAFT GENERATION ENGINE (Real Cloudflare Worker API)
+// -----------------------------------------------------------------------------
+function clearTimers() {
+  activeTimers.forEach((id) => {
+    clearTimeout(id);
+    clearInterval(id);
+  });
+  activeTimers = [];
+  const polarityLayer = $("polarity-text-layer");
+  if (polarityLayer) {
+    polarityLayer.classList.add("hidden");
+    polarityLayer.innerHTML = "";
   }
 }
 
-$("refresh").onclick = async () => {
-  const refreshText = $("refreshText") || $("refresh");
-  const oldText = refreshText ? refreshText.textContent : "Refresh";
-  if (refreshText) refreshText.textContent = "Refreshing…";
-  await refreshPost(true);
-  if (refreshText) refreshText.textContent = oldText;
-};
-
-chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type === "POST_CONTEXT") {
-    renderPost(message.post);
+async function generateReply(customAngle = null) {
+  if (isGuest) {
+    showToast("Please sign in to OneReply to draft replies");
+    return;
   }
-});
-
-function formatErrorMessage(err) {
-  const raw = (err || "").trim();
-  if (!raw) return "Draft generation failed. Please try again.";
-  if (
-    raw.toLowerCase().includes("sign in") ||
-    raw.toLowerCase().includes("unauthorized")
-  ) {
-    return "Sign in required to draft replies. Click 'Sign In' above.";
+  if (!currentPost || !currentPost.text) {
+    showToast("Open any X post first to draft");
+    return;
   }
-  if (
-    raw.includes("429") ||
-    raw.toLowerCase().includes("allowance") ||
-    raw.toLowerCase().includes("limit")
-  ) {
-    return "Daily allowance reached (resets at 00:00 UTC).";
+
+  clearTimers();
+  isDrafting = true;
+  setShaderState("generating");
+
+  const draftingOverlay = $("drafting-overlay");
+  const polarityLayer = $("polarity-text-layer");
+  const noticeOverlay = $("notice-overlay");
+  const statusPillText = $("status-pill-text");
+  const timingEl = $("draft-timing");
+  const insertBtn = $("insert-btn");
+
+  if (noticeOverlay) noticeOverlay.classList.add("hidden");
+  if (draftTextarea) draftTextarea.classList.add("opacity-0");
+  if (draftingOverlay) draftingOverlay.classList.remove("hidden");
+  if (polarityLayer) {
+    polarityLayer.classList.add("hidden");
+    polarityLayer.innerHTML = "";
   }
-  if (
-    raw.includes("503") ||
-    raw.includes("unavailable") ||
-    raw.includes("high demand") ||
-    raw.includes("busy") ||
-    raw.includes("resource_exhausted") ||
-    raw.includes("overloaded") ||
-    raw.startsWith("{")
-  ) {
-    return "AI provider is momentarily busy. Click ↻ to try again.";
-  }
-  return raw;
-}
+  if (statusPillText) statusPillText.textContent = customAngle ? "Steering with your angle..." : "Calibrating room vibe & peer angle...";
+  if (timingEl) timingEl.textContent = "Drafting...";
+  if (insertBtn) insertBtn.disabled = true;
 
-function showInsertToast(msg, type = "success") {
-  const statusEl = $("insertStatus");
-  if (!statusEl) return;
-  statusEl.textContent = msg;
-  statusEl.className = `insert-feedback ${type}`;
-  clearTimeout(window.__insertToastTimer);
-  window.__insertToastTimer = setTimeout(() => {
-    if (statusEl) statusEl.textContent = "";
-  }, 2600);
-}
+  const startTime = performance.now();
 
-// -------------------------------------------------------------
-// Your Point Inline Strip Controls
-// -------------------------------------------------------------
-$("btnTogglePointInput")?.addEventListener("click", () => {
-  const inputWrap = $("pointInputWrap");
-  if (!inputWrap) return;
-  const isHidden = inputWrap.classList.contains("hidden");
-  if (isHidden) {
-    inputWrap.classList.remove("hidden");
-    $("take").value = userPoint;
-    $("take").focus();
-  } else {
-    inputWrap.classList.add("hidden");
-  }
-});
+  const focalImage =
+    currentPost.images && Array.isArray(currentPost.images) && currentPost.images.length > 0
+      ? currentPost.images[0]
+      : currentPost.videoPoster || null;
 
-$("btnSavePoint")?.addEventListener("click", () => {
-  userPoint = $("take")?.value.trim() || "";
-  const display = $("pointDisplay");
-  if (display) display.textContent = userPoint || "None";
-  const wrap = $("pointInputWrap");
-  if (wrap) wrap.classList.add("hidden");
-  if (currentPost?.text) {
-    generateReply();
-  }
-});
+  const payload = {
+    post: currentPost.text,
+    postAuthor: currentPost.authorName || currentPost.authorHandle,
+    authorHandle: currentPost.authorHandle,
+    cardContext: currentPost.cardContext || null,
+    quoteContext: currentPost.quoteContext || null,
+    parentContext: currentPost.parentContext || null,
+    linkUrl: currentPost.linkUrl || null,
+    linkDomain: currentPost.linkDomain || null,
+    cardTitle: currentPost.cardTitle || null,
+    hasLink: Boolean(currentPost.hasLink),
+    hasImage: Boolean(currentPost.hasImage),
+    hasVideo: Boolean(currentPost.hasVideo),
+    isGif: Boolean(currentPost.isGif),
+    imageAlt: currentPost.imageAlt || null,
+    imageUrl: focalImage,
+    take: customAngle || angleInput?.value.trim() || "",
+    tone: params.tone,
+    style: params.style,
+    length: params.length,
+    allowEmoji: params.features.emojis,
+    useMyVoice: params.features.voice,
+    tactic: params.approach,
+    pitch: params.features.softPitch ? "soft" : "off",
+    spin: "steady",
+    algoMode: params.features.algo,
+    humanTone: params.features.human,
+    contextAware: params.features.context,
+    threadComments: Array.isArray(currentPost.threadComments) ? currentPost.threadComments : [],
+    previousDrafts: draftHistory.slice(-4),
+  };
 
-$("take")?.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    $("btnSavePoint")?.click();
-  }
-});
+  chrome.runtime.sendMessage({ type: "GENERATE_REPLY", ...payload }, (res) => {
+    isDrafting = false;
+    setShaderState("settled");
+    if (draftingOverlay) draftingOverlay.classList.add("hidden");
+    if (insertBtn) insertBtn.disabled = false;
 
-// Click parameter summary pill to toggle drawer
-$("dialsSummaryText")?.addEventListener("click", () => {
-  $("btnToggleAdjust")?.click();
-});
-
-// Keyboard shortcut: Cmd+Enter (Mac) / Ctrl+Enter (Win) to insert or generate
-window.addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-    if (document.activeElement === $("take")) {
-      e.preventDefault();
-      $("btnSavePoint")?.click();
+    if (res?.error) {
+      if (timingEl) timingEl.textContent = "Failed";
+      showToast(res.error);
+      if (draftTextarea) draftTextarea.classList.remove("opacity-0");
       return;
     }
-    const insertBtn = $("btnInsertReply");
-    if (insertBtn && !insertBtn.disabled && $("result")?.value.trim()) {
-      e.preventDefault();
-      insertBtn.click();
+
+    const replyText = res?.text || "";
+    const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+    if (timingEl) timingEl.textContent = `${elapsed}s`;
+
+    // Polarity stream animation
+    if (polarityLayer && replyText) {
+      polarityLayer.classList.remove("hidden");
+      polarityLayer.innerHTML = "";
+      if (draftTextarea) draftTextarea.value = "";
+
+      const words = replyText.split(" ");
+      let idx = 0;
+      const streamId = setInterval(() => {
+        if (idx < words.length) {
+          const word = words[idx];
+          const isEven = idx % 2 === 0;
+          const poleClass = isEven ? "polarity-north" : "polarity-south";
+
+          const span = document.createElement("span");
+          span.className = `polarity-token ${poleClass}`;
+          span.textContent = (idx === 0 ? "" : " ") + word;
+          polarityLayer.appendChild(span);
+
+          if (draftTextarea) draftTextarea.value += (idx === 0 ? "" : " ") + word;
+          idx++;
+          updateCharMetrics();
+        } else {
+          clearInterval(streamId);
+          setTimeout(() => {
+            polarityLayer.classList.add("hidden");
+            if (draftTextarea) {
+              draftTextarea.value = replyText;
+              draftTextarea.classList.remove("opacity-0");
+            }
+          }, 350);
+        }
+      }, 35);
+      activeTimers.push(streamId);
+    } else if (draftTextarea) {
+      draftTextarea.value = replyText;
+      draftTextarea.classList.remove("opacity-0");
+      updateCharMetrics();
     }
+
+    commitDraftToHistory(replyText);
+    syncAnglePlaceholder();
+    if (creditsLeft > 0) {
+      creditsLeft--;
+      updateCreditsUI();
+    }
+  });
+}
+
+// -----------------------------------------------------------------------------
+// 9. DRAFT REFINEMENT ENGINE
+// -----------------------------------------------------------------------------
+function refineDraft(mode) {
+  if (isGuest || !currentPost) {
+    showToast("Active post & sign-in required");
+    return;
   }
-});
-
-// -------------------------------------------------------------
-// Adjust Drawer & Dials Controls
-// -------------------------------------------------------------
-$("btnToggleAdjust")?.addEventListener("click", () => {
-  const drawer = $("adjustDrawer");
-  if (!drawer) return;
-  const isCollapsed = drawer.classList.contains("collapsed");
-  drawer.classList.toggle("collapsed", !isCollapsed);
-  $("btnToggleAdjust").setAttribute("aria-expanded", String(isCollapsed));
-  $("btnToggleAdjust").textContent = isCollapsed ? "Close" : "Adjust";
-});
-
-$("btnCloseAdjust")?.addEventListener("click", () => {
-  $("adjustDrawer")?.classList.add("collapsed");
-  $("btnToggleAdjust").setAttribute("aria-expanded", "false");
-  $("btnToggleAdjust").textContent = "Adjust";
-});
-
-$("activeTacticBadge")?.addEventListener("click", () => {
-  const pills = Array.from(
-    document.querySelectorAll("#tacticPills .tactic-pill"),
-  );
-  const currentIndex = pills.findIndex(
-    (p) => p.dataset.tactic === selectedTactic,
-  );
-  const nextPill = pills[(currentIndex + 1) % pills.length];
-  if (nextPill) nextPill.click();
-});
-
-// Style segmented buttons
-document.querySelectorAll("#styleSegments .segment-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document
-      .querySelectorAll("#styleSegments .segment-btn")
-      .forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    selectedStyle = btn.dataset.style || "Plain";
-    updateDialsSummary();
-    saveDialSettings();
-  });
-});
-
-// Tone dropdown selector
-$("toneSelect")?.addEventListener("change", (e) => {
-  selectedTone = e.target.value || "Friendly";
-  updateDialsSummary();
-  saveDialSettings();
-});
-
-// Tactic/Approach dropdown selector
-$("tacticSelect")?.addEventListener("change", (e) => {
-  selectedTactic = e.target.value || "auto";
-  updateDialsSummary();
-  saveDialSettings();
-});
-
-// Tactic pills
-document.querySelectorAll("#tacticPills .tactic-pill").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document
-      .querySelectorAll("#tacticPills .tactic-pill")
-      .forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    selectedTactic = btn.dataset.tactic || "auto";
-    const noteEl = $("autoTacticNote");
-    if (noteEl) {
-      noteEl.textContent =
-        selectedTactic === "auto"
-          ? "Auto matches post context"
-          : `Selected ${btn.textContent.trim()}`;
-    }
-    updateDialsSummary();
-    saveDialSettings();
-  });
-});
-
-// Pitch rotary dial toggle
-$("btnDialPitch")?.addEventListener("click", () => {
-  selectedPitch = selectedPitch === "off" ? "soft" : "off";
-  syncDialsUIToState();
-  updateDialsSummary();
-  saveDialSettings();
-});
-
-// Spin rotary dial toggle
-$("btnDialSpin")?.addEventListener("click", () => {
-  selectedSpin = selectedSpin === "steady" ? "provocative" : "steady";
-  syncDialsUIToState();
-  updateDialsSummary();
-  saveDialSettings();
-});
-
-// Algo Mode switch toggle (Off by default)
-$("btnToggleAlgo")?.addEventListener("click", () => {
-  algoMode = !algoMode;
-  syncDialsUIToState();
-  updateDialsSummary();
-  saveDialSettings();
-});
-
-// Emoji switch toggle
-$("btnToggleEmoji")?.addEventListener("click", () => {
-  allowEmoji = !allowEmoji;
-  syncDialsUIToState();
-  updateDialsSummary();
-  saveDialSettings();
-});
-
-// My Voice switch toggle
-$("btnToggleMyVoice")?.addEventListener("click", () => {
-  useMyVoice = !useMyVoice;
-  syncDialsUIToState();
-  updateDialsSummary();
-  saveDialSettings();
-});
-
-// Human Tone switch toggle (Off by default, as requested)
-$("btnToggleHumanTone")?.addEventListener("click", () => {
-  humanTone = !humanTone;
-  syncDialsUIToState();
-  updateDialsSummary();
-  saveDialSettings();
-});
-
-// Context Awareness switch toggle (On by default)
-$("btnToggleContextAware")?.addEventListener("click", () => {
-  contextAware = !contextAware;
-  syncDialsUIToState();
-  updateDialsSummary();
-  saveDialSettings();
-  if (currentPost) renderPost(currentPost);
-  chrome.tabs?.query({ active: true, currentWindow: true }, (tabs) => {
-    if (tabs[0]?.id) {
-      chrome.tabs.sendMessage(
-        tabs[0].id,
-        { type: "SET_CONTEXT_AWARENESS", enabled: contextAware },
-        () => void chrome.runtime.lastError,
-      );
-    }
-  });
-});
-
-// Tone pills
-document.querySelectorAll("#tonePills .tone-pill").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document
-      .querySelectorAll("#tonePills .tone-pill")
-      .forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    selectedTone = btn.dataset.tone || "Friendly";
-    updateDialsSummary();
-    saveDialSettings();
-  });
-});
-
-// Length segmented buttons
-document.querySelectorAll("#lengthSegments .segment-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document
-      .querySelectorAll("#lengthSegments .segment-btn")
-      .forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    selectedLength = btn.dataset.length || "Short";
-    updateDialsSummary();
-    saveDialSettings();
-  });
-});
-
-// -------------------------------------------------------------
-// Draft Generation Engine
-// -------------------------------------------------------------
-async function generateReply() {
-  if (!currentPost?.text) {
-    $("status").textContent = "Open a post on X and refresh first.";
+  const currentDraft = draftTextarea?.value.trim();
+  if (!currentDraft) {
+    showToast("Draft a reply first to refine it");
     return;
   }
 
-  const latencyEl = $("generationLatency");
-  if (latencyEl) {
-    latencyEl.textContent = "Drafting…";
-    latencyEl.classList.add("is-drafting");
-  }
-  const charCountEl = $("charCount");
-  if (charCountEl) charCountEl.style.visibility = "hidden";
-  $("btnRegenerate").disabled = true;
-  $("btnInsertReply").disabled = true;
-  if ($("btnDrawerGenerate")) $("btnDrawerGenerate").disabled = true;
-  $("status").textContent = "";
+  isDrafting = true;
+  setShaderState("generating");
+  const timingEl = $("draft-timing");
+  if (timingEl) timingEl.textContent = "Refining...";
 
-  // Skeleton Loading Animation State
-  const skeletonEl = $("composerSkeleton");
-  const skeletonStatusText = $("skeletonStatusText");
-  const resultTextarea = $("result");
+  const payload = {
+    draft: currentDraft,
+    action: mode,
+    post: currentPost.text,
+    postAuthor: currentPost.authorName,
+    authorHandle: currentPost.authorHandle,
+    length: params.length,
+    allowEmoji: params.features.emojis,
+    useMyVoice: params.features.voice,
+    algoMode: params.features.algo,
+    humanTone: params.features.human,
+    contextAware: params.features.context,
+    previousDrafts: draftHistory.slice(-4),
+  };
 
-  if (skeletonEl) skeletonEl.classList.remove("hidden");
-  if (resultTextarea) resultTextarea.classList.add("drafting-hidden");
+  chrome.runtime.sendMessage({ type: "REFINE_REPLY", ...payload }, (res) => {
+    isDrafting = false;
+    setShaderState("settled");
+    if (timingEl) timingEl.textContent = "Ready";
 
-  let statusTimer1 = null;
-  let statusTimer2 = null;
-  let statusTimer3 = null;
+    if (res?.error) {
+      showToast(res.error);
+      return;
+    }
 
-  if (skeletonStatusText) {
-    skeletonStatusText.textContent = "Reading post & thread context…";
-    statusTimer1 = setTimeout(() => {
-      if (skeletonStatusText)
-        skeletonStatusText.textContent = "Calibrating room vibe & peer angle…";
-    }, 2400);
-    statusTimer2 = setTimeout(() => {
-      if (skeletonStatusText)
-        skeletonStatusText.textContent =
-          "Purging AI tells & applying your voice…";
-    }, 5200);
-    statusTimer3 = setTimeout(() => {
-      if (skeletonStatusText)
-        skeletonStatusText.textContent = "Polishing conversational reply…";
-    }, 8000);
-  }
-
-  $("headerPipMascot")?.classList.add("reacting");
-  generationStartTime = performance.now();
-
-  const saved = useMyVoice
-    ? await chrome.storage.local.get([
-        "voiceProfile",
-        "voiceProfileMarkdown",
-        "customInstructions",
-      ])
-    : {};
-
-  chrome.runtime.sendMessage(
-    {
-      type: "GENERATE_REPLY",
-      post: currentPost.text,
-      postAuthor: currentPost.authorName || "",
-      authorHandle: currentPost.authorHandle || "",
-      linkUrl: currentPost.linkUrl || null,
-      linkDomain: currentPost.linkDomain || null,
-      cardTitle: currentPost.cardTitle || null,
-      cardDescription: currentPost.cardDescription || null,
-      cardContext: currentPost.cardContext || null,
-      quoteContext: currentPost.quoteContext || null,
-      parentContext: currentPost.parentContext || null,
-      hasLink: Boolean(currentPost.hasLink),
-      hasImage: Boolean(currentPost.hasImage),
-      hasVideo: Boolean(currentPost.hasVideo),
-      isGif: Boolean(currentPost.isGif),
-      imageAlt: currentPost.imageAlt || null,
-      images: currentPost.images || [],
-      take: (userPoint || "").trim() || null,
-      profile: useMyVoice
-        ? (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim()
-        : "",
-      guidance: useMyVoice ? (saved.customInstructions || "").trim() : "",
-      tone: selectedTone,
-      style: selectedStyle,
-      length: selectedLength,
-      allowEmoji: Boolean(allowEmoji),
-      useMyVoice: Boolean(useMyVoice),
-      tactic: selectedTactic,
-      pitch: selectedPitch || "off",
-      spin: selectedSpin || "steady",
-      algoMode: Boolean(algoMode),
-      humanTone: Boolean(humanTone),
-      contextAware: Boolean(contextAware),
-      threadComments: contextAware
-        ? (currentPost.threadComments || []).slice(0, 3)
-        : [],
-      previousDrafts,
-    },
-    (response) => {
-      clearTimeout(statusTimer1);
-      clearTimeout(statusTimer2);
-      clearTimeout(statusTimer3);
-      if (skeletonEl) skeletonEl.classList.add("hidden");
-      if (resultTextarea) resultTextarea.classList.remove("drafting-hidden");
-
-      $("btnRegenerate").disabled = false;
-      $("btnInsertReply").disabled = false;
-      if ($("btnDrawerGenerate")) $("btnDrawerGenerate").disabled = false;
-
-      $("headerPipMascot")?.classList.remove("reacting");
-
-      if (chrome.runtime.lastError || response?.error) {
-        const errorMsg =
-          response?.error || chrome.runtime.lastError?.message || "";
-        $("status").textContent = formatErrorMessage(errorMsg);
-        if (latencyEl) {
-          if (errorMsg.toLowerCase().includes("sign in") || errorMsg.toLowerCase().includes("unauthorized")) {
-            latencyEl.textContent = "Sign in needed";
-          } else if (errorMsg.toLowerCase().includes("allowance") || errorMsg.toLowerCase().includes("429")) {
-            latencyEl.textContent = "Limit reached";
-          } else {
-            latencyEl.textContent = "Failed";
-          }
-        }
-        return;
-      }
-
-      const elapsed = (
-        (performance.now() - generationStartTime) /
-        1000
-      ).toFixed(1);
-      if (latencyEl) {
-        latencyEl.classList.remove("is-drafting");
-        latencyEl.textContent = `Done in ${elapsed}s`;
-      }
-      const charCountEl = $("charCount");
-      if (charCountEl) charCountEl.style.visibility = "visible";
-
-      const generated = (response?.text || "")
-        .replace(/^\[+/, "")
-        .replace(/\]+$/, "")
-        .trim();
-      $("result").value = generated;
-      lastDraftedPostId = currentPostId;
-
-      if (response?.mood) {
-        const catBadge = $("postCategoryBadge");
-        if (catBadge) {
-          catBadge.textContent = response.mood;
-        }
-      }
-
-      if (response?.fit) {
-        const fitBadge = $("postFitBadge");
-        if (fitBadge) {
-          fitBadge.textContent = response.fit;
-          fitBadge.className = "post-badge fit";
-          const fitLower = response.fit.toLowerCase();
-          if (fitLower.includes("high")) fitBadge.classList.add("high");
-          else if (fitLower.includes("okay")) fitBadge.classList.add("okay");
-          else if (fitLower.includes("unfit")) fitBadge.classList.add("unfit");
-        }
-      }
-
-      if (response?.takeaway) {
-        const takeawayEl = $("postTakeawayText");
-        if (takeawayEl) {
-          const cleanTakeaway = String(response.takeaway)
-            .replace(/^\[+/, "")
-            .replace(/\]+$/, "")
-            .trim();
-          takeawayEl.textContent = cleanTakeaway;
-        }
-      }
-
-      if (response?.intent) {
-        const intentEl = $("intentBadge");
-        if (intentEl) {
-          const cleanIntent = String(response.intent)
-            .replace(/^\[+/, "")
-            .replace(/\]+$/, "")
-            .trim();
-          intentEl.textContent = cleanIntent;
-          if (response?.vibe) {
-            intentEl.title = `Vibe detected: ${response.vibe}`;
-          }
-        }
-      }
-
-      if (typeof response?.freshness === "number") {
-        const freshEl = $("freshnessBadge");
-        if (freshEl) freshEl.textContent = `Fresh ${response.freshness}%`;
-      }
-
-      // Preserve and ensure media and link context chips remain visible in composer
-      if (currentPost?.hasLink || currentPost?.linkDomain) {
-        const draftLink = $("draftLinkContextBadge");
-        const draftLinkText = $("draftLinkContextBadgeText");
-        if (draftLink) {
-          draftLink.classList.remove("hidden");
-          if (draftLinkText) {
-            draftLinkText.textContent = "Link context";
-          }
-        }
-      }
-      if (
-        currentPost?.hasImage ||
-        currentPost?.hasVideo ||
-        currentPost?.isGif
-      ) {
-        const draftMedia = $("draftMediaContextBadge");
-        const draftMediaText = $("draftMediaContextBadgeText");
-        if (draftMedia) {
-          draftMedia.classList.remove("hidden");
-          if (draftMediaText) {
-            draftMediaText.textContent = currentPost.isGif
-              ? "GIF context"
-              : currentPost.hasVideo
-                ? "Video context"
-                : "Image context";
-          }
-        }
-      }
-      if (contextAware && currentPost?.threadComments?.length > 0) {
-        const draftThread = $("draftThreadContextBadge");
-        if (draftThread) draftThread.classList.remove("hidden");
-      }
-
-      if (generated && !previousDrafts.includes(generated)) {
-        previousDrafts.push(generated);
-        if (previousDrafts.length > 5) previousDrafts.shift();
-      }
-
-      updateCharCount();
-      updateUsageBadge();
-      $("status").textContent = "";
-    },
-  );
+    const newText = res?.text || "";
+    if (draftTextarea && newText) {
+      draftTextarea.value = newText;
+      updateCharMetrics();
+      commitDraftToHistory(newText);
+      showToast(`Refined: ${mode}`);
+    }
+  });
 }
 
-$("btnDrawerGenerate")?.addEventListener("click", () => {
-  $("adjustDrawer")?.classList.add("collapsed");
-  $("btnToggleAdjust").setAttribute("aria-expanded", "false");
-  $("btnToggleAdjust").textContent = "Adjust";
-  generateReply();
+document.querySelectorAll("[data-refine]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    refineDraft(btn.dataset.refine);
+  });
 });
 
-// 1-Click Regenerate
-$("btnRegenerate")?.addEventListener("click", () => {
-  generateReply();
-});
+// -----------------------------------------------------------------------------
+// 10. ANGLE SUBMIT ENGINE
+// -----------------------------------------------------------------------------
+function submitAngle() {
+  const text = angleInput?.value.trim();
+  if (!text) {
+    angleInput?.focus();
+    return;
+  }
+  angleInput.value = "";
+  autoResizeAngleInput();
+  updateAngleTrayVisibility();
+  generateReply(text);
+}
 
-$("copy").onclick = async () => {
-  const text = $("result").value;
-  if (!text) return;
-  await navigator.clipboard.writeText(text);
-  const copyBtn = $("copy");
-  const origHtml = copyBtn.innerHTML;
-  copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-emerald)"><path d="M20 6 9 17l-5-5"/></svg>`;
-  copyBtn.title = "Copied to clipboard!";
-  setTimeout(() => {
-    copyBtn.innerHTML = origHtml;
-    copyBtn.title = "Copy draft to clipboard (⌘C)";
-  }, 1400);
-};
-
-// 1-Click Direct Insert into X Reply
-$("btnInsertReply")?.addEventListener("click", async () => {
-  const draft = $("result")?.value?.trim();
-  if (!draft) return;
-
-  const tab = await getActiveTab();
-  if (!tab?.id || !/^https?:\/\/(x|twitter)\.com\//.test(tab.url || "")) {
-    await navigator.clipboard.writeText(draft);
-    showInsertToast("Copied — open X to paste", "info");
+// -----------------------------------------------------------------------------
+// 11. INSERT & COPY ACTIONS
+// -----------------------------------------------------------------------------
+async function insertReply() {
+  const text = draftTextarea?.value.trim();
+  if (!text) {
+    showToast("No draft to insert");
     return;
   }
 
   try {
-    const res = await sendTabMessage(tab.id, {
-      type: "INSERT_REPLY_TEXT",
-      text: draft,
-      postId: currentPostId,
-    });
-
-    if (res?.fallbackCopied) {
-      showInsertToast("Copied — paste into X", "info");
-    } else if (res?.success) {
-      showInsertToast("Inserted into X reply", "success");
-    } else {
-      await navigator.clipboard.writeText(draft);
-      showInsertToast("Copied — paste into X", "info");
+    const tab = await getActiveTab();
+    if (tab && tab.id) {
+      await sendTabMessage(tab.id, { type: "INSERT_REPLY", text });
+      const label = $("insert-label");
+      if (label) label.textContent = "Inserted ✓";
+      showToast("Inserted into X reply composer");
+      setTimeout(() => {
+        if (label) label.textContent = "Insert into reply";
+      }, 1800);
     }
-  } catch {
-    await navigator.clipboard.writeText(draft);
-    showInsertToast("Copied — paste into X", "info");
+  } catch (err) {
+    showToast(err.message || "Could not insert into X");
   }
+}
+
+$("insert-btn")?.addEventListener("click", insertReply);
+
+function copyReply() {
+  const text = draftTextarea?.value;
+  if (!text) return;
+
+  const copyIcon = $("copy-icon");
+  const checkIcon = $("copy-check-icon");
+
+  navigator.clipboard.writeText(text).then(() => {
+    if (copyIcon) copyIcon.classList.add("hidden");
+    if (checkIcon) checkIcon.classList.remove("hidden");
+    showToast("Copied draft to clipboard");
+    setTimeout(() => {
+      if (copyIcon) copyIcon.classList.remove("hidden");
+      if (checkIcon) checkIcon.classList.add("hidden");
+    }, 1800);
+  }).catch(() => {
+    showToast("Failed to copy");
+  });
+}
+
+$("copy-btn")?.addEventListener("click", copyReply);
+
+$("regen-btn")?.addEventListener("click", () => {
+  generateReply();
 });
 
-// -------------------------------------------------------------
-// 1-Tap Refinement Actions
-// -------------------------------------------------------------
-async function refineDraft(action, buttonEl) {
-  const draft = $("result").value.trim();
-  if (!draft || !currentPost) return;
+// -----------------------------------------------------------------------------
+// 12. ADJUST PARAMS SHEET (Dials & Sliders)
+// -----------------------------------------------------------------------------
+function toggleParamsSheet(forceState) {
+  const sheet = $("params-sheet");
+  const backdrop = $("sheet-backdrop");
+  const chevron = $("adjust-chevron");
+  if (!sheet || !backdrop) return;
 
-  const originalText = buttonEl.textContent;
-  buttonEl.textContent = "…";
-  buttonEl.disabled = true;
-  const latencyEl = $("generationLatency");
-  if (latencyEl) latencyEl.textContent = "Refining…";
-  $("result")?.classList.add("is-refining");
-  $("headerPipMascot")?.classList.add("reacting");
+  const shouldOpen = typeof forceState === "boolean" ? forceState : sheet.classList.contains("sheet-closed");
 
-  const refineStartTime = performance.now();
+  if (shouldOpen) {
+    backdrop.classList.remove("hidden");
+    sheet.classList.remove("sheet-closed");
+    sheet.classList.add("sheet-open");
+    if (chevron) chevron.style.transform = "rotate(180deg)";
+    requestAnimationFrame(() => updateActiveIndicators());
+  } else {
+    backdrop.classList.add("hidden");
+    sheet.classList.remove("sheet-open");
+    sheet.classList.add("sheet-closed");
+    if (chevron) chevron.style.transform = "rotate(0deg)";
+  }
+}
 
-  const saved = useMyVoice
-    ? await chrome.storage.local.get([
-        "voiceProfile",
-        "voiceProfileMarkdown",
-        "customInstructions",
-      ])
-    : {};
+$("adjust-trigger")?.addEventListener("click", () => toggleParamsSheet());
+$("preset-summary-pill")?.addEventListener("click", () => toggleParamsSheet(true));
+$("sheet-backdrop")?.addEventListener("click", () => {
+  toggleParamsSheet(false);
+  toggleAccountSheet(false);
+});
+$("btn-close-sheet")?.addEventListener("click", () => toggleParamsSheet(false));
+$("sheet-drag-handle")?.addEventListener("click", () => toggleParamsSheet(false));
 
-  chrome.runtime.sendMessage(
-    {
-      type: "REFINE_REPLY",
-      action,
-      draft,
-      post: currentPost.text,
-      authorHandle: currentPost.authorHandle || "",
-      linkUrl: currentPost.linkUrl || null,
-      linkDomain: currentPost.linkDomain || null,
-      cardTitle: currentPost.cardTitle || null,
-      cardContext: currentPost.cardContext || null,
-      quoteContext: currentPost.quoteContext || null,
-      parentContext: currentPost.parentContext || null,
-      hasLink: Boolean(currentPost.hasLink),
-      hasImage: Boolean(currentPost.hasImage),
-      hasVideo: Boolean(currentPost.hasVideo),
-      isGif: Boolean(currentPost.isGif),
-      imageAlt: currentPost.imageAlt || null,
-      images: currentPost.images || [],
-      profile: useMyVoice
-        ? (saved.voiceProfile || saved.voiceProfileMarkdown || "").trim()
-        : "",
-      guidance: useMyVoice ? (saved.customInstructions || "").trim() : "",
-      tone: selectedTone,
-      style: selectedStyle,
-      length: selectedLength,
-      allowEmoji: Boolean(allowEmoji),
-      useMyVoice: Boolean(useMyVoice),
-      algoMode: Boolean(algoMode),
-      humanTone: Boolean(humanTone),
-      contextAware: Boolean(contextAware),
-      threadComments: contextAware
-        ? (currentPost.threadComments || []).slice(0, 3)
-        : [],
-      take: (userPoint || "").trim() || null,
-      previousDrafts,
-    },
-    (response) => {
-      $("result")?.classList.remove("is-refining");
-      buttonEl.textContent = originalText;
-      buttonEl.disabled = false;
-
-      $("headerPipMascot")?.classList.remove("reacting");
-
-      if (chrome.runtime.lastError || response?.error) {
-        const errorMsg =
-          response?.error || chrome.runtime.lastError?.message || "";
-        $("status").textContent = formatErrorMessage(errorMsg);
-        if (latencyEl) {
-          if (errorMsg.toLowerCase().includes("sign in") || errorMsg.toLowerCase().includes("unauthorized")) {
-            latencyEl.textContent = "Sign in needed";
-          } else if (errorMsg.toLowerCase().includes("allowance") || errorMsg.toLowerCase().includes("429")) {
-            latencyEl.textContent = "Limit reached";
-          } else {
-            latencyEl.textContent = "Failed";
-          }
-        }
-        return;
-      }
-
-      const elapsed = ((performance.now() - refineStartTime) / 1000).toFixed(1);
-      if (latencyEl) {
-        latencyEl.classList.remove("is-drafting");
-        latencyEl.textContent = `Done in ${elapsed}s`;
-      }
-      const charCountEl = $("charCount");
-      if (charCountEl) charCountEl.style.visibility = "visible";
-
-      const refined = (response?.text || draft)
-        .replace(/^\[+/, "")
-        .replace(/\]+$/, "")
-        .trim();
-      $("result").value = refined;
-
-      if (response?.intent) {
-        const intentEl = $("intentBadge");
-        if (intentEl) {
-          const cleanIntent = String(response.intent)
-            .replace(/^\[+/, "")
-            .replace(/\]+$/, "")
-            .trim();
-          intentEl.textContent = cleanIntent;
-          if (response?.vibe) {
-            intentEl.title = `Vibe detected: ${response.vibe}`;
-          }
-        }
-      }
-
-      if (typeof response?.freshness === "number") {
-        const freshEl = $("freshnessBadge");
-        if (freshEl) freshEl.textContent = `Fresh ${response.freshness}%`;
-      }
-
-      if (refined && !previousDrafts.includes(refined)) {
-        previousDrafts.push(refined);
-        if (previousDrafts.length > 5) previousDrafts.shift();
-      }
-
-      updateCharCount();
-      updateUsageBadge();
-      $("status").textContent = "";
-    },
+function isParamsModified() {
+  return (
+    params.style !== defaultParams.style ||
+    params.length !== defaultParams.length ||
+    params.tone !== defaultParams.tone ||
+    params.approach !== defaultParams.approach ||
+    Object.keys(defaultParams.features).some((k) => params.features[k] !== defaultParams.features[k])
   );
 }
 
-document.querySelectorAll(".refine-chip, .refine-pill").forEach((btn) => {
-  btn.onclick = () => {
-    const action = btn.dataset.action;
-    if (action) refineDraft(action, btn);
+function renderParamsUI() {
+  const modified = isParamsModified();
+  const toneDisplayMap = {
+    Friendly: "Casual",
+    Casual: "Casual",
+    Empathetic: "Warm",
+    Warm: "Warm",
+    Witty: "Witty",
+    Bold: "Direct",
+    Direct: "Direct",
   };
+  const toneLabel = toneDisplayMap[params.tone] || params.tone;
+  const summaryParts = [params.style, toneLabel, params.length];
+  if (params.approach !== "auto") {
+    const approachLabels = { value_first: "Agree & add", contrarian: "Contrarian", question: "Ask question" };
+    summaryParts.push(approachLabels[params.approach] || params.approach);
+  }
+  const labelEl = $("preset-inline-label");
+  if (labelEl) labelEl.textContent = summaryParts.join(" · ");
+
+  const styleHints = {
+    Plain: "Natural & conversational",
+    Sharp: "Punchy, crisp & concise",
+    Expert: "Insightful & authoritative",
+  };
+  const lengthHints = {
+    Short: "~70 chars",
+    Medium: "~145 chars",
+    Full: "~240 chars",
+  };
+  if ($("style-hint")) $("style-hint").textContent = styleHints[params.style] || "";
+  if ($("length-hint")) $("length-hint").textContent = lengthHints[params.length] || "";
+
+  $("sheet-modified-dot")?.classList.toggle("hidden", !modified);
+  const resetBtn = $("btn-reset-params");
+  if (resetBtn) resetBtn.dataset.enabled = String(modified);
+
+  // Style buttons
+  document.querySelectorAll("#seg-style .seg-btn").forEach((btn) => {
+    btn.dataset.active = String(btn.dataset.value === params.style);
+  });
+  // Length buttons
+  document.querySelectorAll("#seg-length .len-btn").forEach((btn) => {
+    btn.dataset.active = String(btn.dataset.len === params.length);
+  });
+  // Tone buttons
+  document.querySelectorAll("#seg-tone .seg-btn").forEach((btn) => {
+    btn.dataset.active = String(btn.dataset.value === params.tone);
+  });
+
+  updateActiveIndicators();
+
+  // Approach radio pills
+  document.querySelectorAll("#pill-approach .choice-pill").forEach((btn) => {
+    btn.setAttribute("aria-checked", String(btn.dataset.approach === params.approach));
+  });
+
+  // Feature toggle pills
+  const activeCount = Object.values(params.features).filter(Boolean).length;
+  if ($("options-count")) $("options-count").textContent = `${activeCount} of 6 active`;
+
+  document.querySelectorAll(".feat-toggle").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(Boolean(params.features[btn.dataset.feat])));
+  });
+}
+
+function updateActiveIndicators() {
+  document.querySelectorAll(".seg").forEach((seg) => {
+    const indicator = seg.querySelector(".seg-indicator");
+    const activeBtn = seg.querySelector('.seg-btn[data-active="true"]');
+    if (!indicator || !activeBtn) return;
+    const w = activeBtn.offsetWidth;
+    const left = activeBtn.offsetLeft;
+    if (w > 0) {
+      indicator.style.width = `${w}px`;
+      indicator.style.transform = `translateX(${left}px)`;
+    }
+  });
+}
+
+function setupSegmentedHover() {
+  document.querySelectorAll(".seg").forEach((seg) => {
+    const hoverBox = seg.querySelector(".seg-hover-box");
+    const buttons = seg.querySelectorAll(".seg-btn");
+    if (!hoverBox || !buttons.length) return;
+
+    buttons.forEach((btn) => {
+      btn.addEventListener("mouseenter", () => {
+        const isActive = btn.dataset.active === "true";
+        if (!isActive) {
+          const w = btn.offsetWidth;
+          const left = btn.offsetLeft;
+          if (w > 0) {
+            hoverBox.style.width = `${w}px`;
+            hoverBox.style.transform = `translateX(${left}px)`;
+          }
+          hoverBox.style.opacity = "1";
+        } else {
+          hoverBox.style.opacity = "0";
+        }
+      });
+    });
+
+    seg.addEventListener("mouseleave", () => {
+      hoverBox.style.opacity = "0";
+    });
+  });
+}
+
+// Attach dial click handlers
+document.querySelectorAll("#seg-style .seg-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    params.style = btn.dataset.value;
+    renderParamsUI();
+  });
 });
 
-// -------------------------------------------------------------
+document.querySelectorAll("#seg-length .len-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    params.length = btn.dataset.len;
+    renderParamsUI();
+  });
+});
+
+document.querySelectorAll("#seg-tone .seg-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    params.tone = btn.dataset.value;
+    renderParamsUI();
+  });
+});
+
+document.querySelectorAll("#pill-approach .choice-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    params.approach = btn.dataset.approach;
+    renderParamsUI();
+  });
+});
+
+document.querySelectorAll(".feat-toggle").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const feat = btn.dataset.feat;
+    params.features[feat] = !params.features[feat];
+    renderParamsUI();
+  });
+});
+
+$("btn-reset-params")?.addEventListener("click", () => {
+  params = JSON.parse(JSON.stringify(defaultParams));
+  saveParams();
+  renderParamsUI();
+  showToast("Reset to default settings");
+});
+
+$("apply-params-btn")?.addEventListener("click", async () => {
+  await saveParams();
+  toggleParamsSheet(false);
+  generateReply();
+});
+
+// -----------------------------------------------------------------------------
+// 13. ACCOUNT MENU & AUTHENTICATION SYNC (90-Day Extension Tokens)
+// -----------------------------------------------------------------------------
+function toggleAccountSheet(forceState) {
+  const sheet = $("account-sheet");
+  const backdrop = $("sheet-backdrop");
+  if (!sheet || !backdrop) return;
+
+  const shouldOpen = typeof forceState === "boolean" ? forceState : sheet.classList.contains("sheet-closed");
+
+  if (shouldOpen) {
+    backdrop.classList.remove("hidden");
+    sheet.classList.remove("sheet-closed");
+    sheet.classList.add("sheet-open");
+  } else {
+    backdrop.classList.add("hidden");
+    sheet.classList.remove("sheet-open");
+    sheet.classList.add("sheet-closed");
+  }
+}
+
+$("account-avatar-btn")?.addEventListener("click", () => toggleAccountSheet());
+$("credits-pill")?.addEventListener("click", () => toggleAccountSheet());
+$("btn-close-account-sheet")?.addEventListener("click", () => toggleAccountSheet(false));
+
+$("signin-pill")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+});
+$("notice-cta")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+});
+$("btn-open-web-dashboard")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+});
+
+$("btn-sync-session")?.addEventListener("click", async () => {
+  showToast("Syncing session with open tabs...");
+  try {
+    const tabs = await chrome.tabs.query({ url: ["http://localhost:3000/*", "https://*.onereply.app/*"] });
+    if (!tabs || tabs.length === 0) {
+      chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+      return;
+    }
+    for (const t of tabs) {
+      if (t.id) chrome.tabs.sendMessage(t.id, { type: "TRIGGER_ONEREPLY_SYNC" }).catch(() => {});
+    }
+    setTimeout(updateUsageBadge, 800);
+  } catch {
+    updateUsageBadge();
+  }
+});
+
+$("btn-sign-out")?.addEventListener("click", async () => {
+  await chrome.storage.local.remove(["clerk_token", "authToken", "token"]);
+  toggleAccountSheet(false);
+  await updateUsageBadge();
+  showToast("Signed out");
+});
+
+function updateCreditsUI() {
+  const creditsText = $("credits-text");
+  if (creditsText) creditsText.textContent = `${creditsLeft} left`;
+}
+
+async function updateUsageBadge() {
+  chrome.runtime.sendMessage({ type: "GET_USAGE" }, (res) => {
+    const signedInEl = $("account-signed-in");
+    const guestEl = $("account-guest");
+    const planBadge = $("plan-badge");
+    const creditsText = $("credits-text");
+    const avatarLetter = $("account-avatar-letter");
+    const menuEmail = $("account-menu-email");
+    const menuPlan = $("account-menu-plan");
+    const menuQuota = $("account-menu-quota");
+
+    if (res?.success && res.usage) {
+      const u = res.usage;
+      isGuest = Boolean(u.isGuest);
+      userPlan = u.plan || "free";
+      userEmail = u.userEmail || "";
+      const limit = u.limit || 20;
+      const used = u.generationCount || 0;
+      creditsLeft = typeof u.remaining === "number" ? u.remaining : Math.max(0, limit - used);
+
+      if (isGuest) {
+        signedInEl?.classList.add("hidden");
+        guestEl?.classList.remove("hidden");
+      } else {
+        signedInEl?.classList.remove("hidden");
+        guestEl?.classList.add("hidden");
+      }
+
+      if (planBadge) planBadge.textContent = userPlan === "pro" ? "Pro" : "Free";
+      if (creditsText) creditsText.textContent = `${creditsLeft} left`;
+      if (avatarLetter) {
+        avatarLetter.textContent = (userEmail ? userEmail[0] : (u.userId && !u.userId.startsWith("guest") ? u.userId.replace(/^user_/, "")[0] : "D")).toUpperCase();
+      }
+      if (menuEmail) {
+        menuEmail.textContent = userEmail || (u.userId && !u.userId.startsWith("guest") ? `Account (${u.userId.slice(0, 12)}...)` : "OneReply Account");
+      }
+      if (menuPlan) menuPlan.textContent = (userPlan || "free").toUpperCase();
+      if (menuQuota) menuQuota.textContent = `${used} / ${limit} drafts used today · Resets at midnight UTC`;
+    } else {
+      isGuest = true;
+      signedInEl?.classList.add("hidden");
+      guestEl?.classList.remove("hidden");
+      if (creditsText) creditsText.textContent = "Sign in";
+    }
+
+    // Refresh post notice overlay
+    renderPost(currentPost);
+  });
+}
+
+// -----------------------------------------------------------------------------
+// 14. IN-PANEL VIEW NAVIGATION & VOICE STUDIO
+// -----------------------------------------------------------------------------
+let isScanningPosts = false;
+let isScanningReplies = false;
+let postsPreviewVisible = true;
+let repliesPreviewVisible = true;
+let isEditingProfile = false;
+
+function showView(viewName) {
+  if (viewName === "voice") {
+    $("view-drafting")?.classList.add("hidden");
+    $("view-voice")?.classList.remove("hidden");
+    refreshVoiceStudio();
+    checkProfileTabGuard();
+    setTimeout(updateActiveIndicators, 60);
+  } else {
+    $("view-voice")?.classList.add("hidden");
+    $("view-drafting")?.classList.remove("hidden");
+    updateVoiceHeaderPill();
+    refreshPost();
+    setTimeout(updateActiveIndicators, 60);
+  }
+}
+
+$("voice-pill")?.addEventListener("click", () => {
+  showView("voice");
+});
+
+$("btnBackToReply")?.addEventListener("click", () => {
+  showView("drafting");
+});
+
+async function updateVoiceHeaderPill() {
+  const data = await chrome.storage?.local?.get(["voiceProfile", "voiceProfileMarkdown"]);
+  const profileStr = (data?.voiceProfile || data?.voiceProfileMarkdown || "").trim();
+  hasVoiceProfile = Boolean(profileStr);
+
+  const dot = $("voice-dot");
+  const text = $("voice-text");
+
+  if (dot && text) {
+    if (hasVoiceProfile) {
+      dot.style.background = "var(--good)";
+      text.textContent = "Voice";
+    } else {
+      dot.style.background = "var(--warn)";
+      text.textContent = "Set up voice";
+    }
+  }
+}
+
+// Segmented Tab Switching (Posts / Replies / Profile)
+function switchStudioTab(tabName) {
+  const isPosts = tabName === "posts";
+  const isReplies = tabName === "replies";
+  const isProfile = tabName === "profile";
+
+  $("studioPosts")?.classList.toggle("hidden", !isPosts);
+  $("studioReplies")?.classList.toggle("hidden", !isReplies);
+  $("studioProfile")?.classList.toggle("hidden", !isProfile);
+
+  $("studioTabPosts")?.setAttribute("data-active", String(isPosts));
+  $("studioTabReplies")?.setAttribute("data-active", String(isReplies));
+  $("studioTabProfile")?.setAttribute("data-active", String(isProfile));
+
+  updateActiveIndicators();
+}
+
+$("studioTabPosts")?.addEventListener("click", () => switchStudioTab("posts"));
+$("studioTabReplies")?.addEventListener("click", () => switchStudioTab("replies"));
+$("studioTabProfile")?.addEventListener("click", () => switchStudioTab("profile"));
+
 // Auto-Detect & Persist User Handle
-// -------------------------------------------------------------
 async function resolveUserHandle(activeTabInfo = null) {
-  // 1. Stored ownerHandle
   const stored = await chrome.storage.local.get(["ownerHandle"]);
   if (stored.ownerHandle) {
     return stored.ownerHandle.replace(/^@/, "");
   }
-
-  // 2. Query active X tab's DOM for logged-in profile link
   if (activeTabInfo?.loggedInHandle) {
     const handle = activeTabInfo.loggedInHandle.replace(/^@/, "");
     await chrome.storage.local.set({ ownerHandle: handle });
     return handle;
   }
-
-  // 3. Extract from current profile URL
   if (activeTabInfo?.isProfile && activeTabInfo?.username) {
     const handle = activeTabInfo.username.replace(/^@/, "");
     await chrome.storage.local.set({ ownerHandle: handle });
     return handle;
   }
-
-  return null;
+  return "";
 }
 
-// -------------------------------------------------------------
-// Shortcut Navigation to X Profile Tabs
-// -------------------------------------------------------------
+// Navigation to X profile tabs
 async function navigateToXTab(subpath) {
   const tab = await getActiveTab();
   let tabInfo = null;
@@ -1841,7 +1604,6 @@ async function navigateToXTab(subpath) {
       await chrome.tabs.create({ url: targetUrl });
     }
   } else {
-    // Fallback if handle is not yet discovered
     const fallbackUrl = "https://x.com";
     if (tab?.id && tab.url && /^https?:\/\/(x|twitter)\.com\//.test(tab.url)) {
       await chrome.tabs.update(tab.id, { url: fallbackUrl });
@@ -1849,117 +1611,163 @@ async function navigateToXTab(subpath) {
       await chrome.tabs.create({ url: fallbackUrl });
     }
     const statusHint = subpath === "" ? "postsScanStatus" : "repliesScanStatus";
-    $(statusHint).textContent = "Sign in to X, then click again.";
+    const el = $(statusHint);
+    if (el) el.textContent = "Open your X profile tab to scan.";
   }
 }
 
-$("btnNavPosts").onclick = () => navigateToXTab("");
-$("btnNavReplies").onclick = () => navigateToXTab("/with_replies");
+$("btnNavPosts")?.addEventListener("click", () => navigateToXTab(""));
+$("btnNavReplies")?.addEventListener("click", () => navigateToXTab("/with_replies"));
 
-// -------------------------------------------------------------
 // Voice Studio Tab Guard & Status Checking
-// -------------------------------------------------------------
 async function checkProfileTabGuard() {
   const tab = await getActiveTab();
   if (!tab?.url || !/^https?:\/\/(x|twitter)\.com\//.test(tab.url)) {
-    setTrackAGuard(false, "Open your X Profile → Posts tab to scan");
-    setTrackBGuard(false, "Switch to your X Profile → Replies tab to scan");
+    setTrackAGuard(false, "Open X Profile Posts to scan");
+    setTrackBGuard(false, "Switch to X Profile Replies to scan");
     return;
   }
 
   try {
     const info = await sendTabMessage(tab.id, { type: "CHECK_PROFILE_TAB" });
 
-    // Persist discovered handle
     if (info?.loggedInHandle || (info?.isProfile && info?.username)) {
-      await chrome.storage.local.set({
-        ownerHandle: info.loggedInHandle || info.username,
-      });
+      const handle = info.loggedInHandle || info.username;
+      await chrome.storage.local.set({ ownerHandle: handle });
+      const badge = $("studioHandleBadge");
+      if (badge) {
+        badge.textContent = `@${handle.replace(/^@/, "")}`;
+        badge.classList.remove("hidden");
+      }
     }
 
     if (!info?.isProfile) {
-      setTrackAGuard(false, "Open your X Profile → Posts tab to scan");
-      setTrackBGuard(false, "Switch to your X Profile → Replies tab to scan");
+      setTrackAGuard(false, "Open X Profile Posts to scan");
+      setTrackBGuard(false, "Switch to X Profile Replies to scan");
       return;
     }
 
-    // Evaluate Track A (Posts tab)
     if (info.activeTab === "posts") {
       setTrackAGuard(true, `Ready to scan @${info.username}'s posts`);
     } else {
       setTrackAGuard(false, "Open X Profile Posts tab to scan");
     }
 
-    // Evaluate Track B (Replies tab)
     if (info.activeTab === "replies") {
       setTrackBGuard(true, `Ready to scan @${info.username}'s replies`);
     } else {
       setTrackBGuard(false, "Switch to X Profile Replies tab to scan");
     }
   } catch {
-    setTrackAGuard(false, "Open X Profile Posts tab to scan");
-    setTrackBGuard(false, "Switch to X Profile Replies tab to scan");
+    setTrackAGuard(false, "Open X Profile Posts to scan");
+    setTrackBGuard(false, "Switch to X Profile Replies to scan");
   }
 }
 
 function setTrackAGuard(ready, message) {
   const dot = $("trackADot");
   const text = $("trackAText");
-  if (dot) dot.className = ready ? "guard-dot green" : "guard-dot amber";
+  if (dot) dot.style.background = ready ? "var(--good)" : "#f59e0b";
   if (text) text.textContent = message;
-  if (!isScanningPosts) {
-    $("btnScanPosts").disabled = !ready;
+  const btn = $("btnScanPosts");
+  if (btn && !isScanningPosts) {
+    btn.disabled = !ready;
   }
 }
 
 function setTrackBGuard(ready, message) {
   const dot = $("trackBDot");
   const text = $("trackBText");
-  if (dot) dot.className = ready ? "guard-dot green" : "guard-dot amber";
+  if (dot) dot.style.background = ready ? "var(--good)" : "#f59e0b";
   if (text) text.textContent = message;
-  if (!isScanningReplies) {
-    $("btnScanReplies").disabled = !ready;
+  const btn = $("btnScanReplies");
+  if (btn && !isScanningReplies) {
+    btn.disabled = !ready;
   }
 }
 
-// Reactive Tab change listeners
-chrome.tabs.onActivated?.addListener(() => {
-  if (!$("view-voice").classList.contains("hidden")) {
-    checkProfileTabGuard();
-  } else {
-    refreshPost();
-  }
-});
+// Refresh Studio Views & Data
+async function refreshVoiceStudio() {
+  const data = await chrome.storage.local.get([
+    "adoptedPosts",
+    "adoptedReplies",
+    "voicePosts",
+    "voiceReplies",
+    "voiceProfile",
+    "customInstructions",
+    "ownerHandle",
+  ]);
 
-chrome.tabs.onUpdated?.addListener((_tabId, changeInfo) => {
-  if (changeInfo.status === "complete" || changeInfo.url) {
-    if (!$("view-voice").classList.contains("hidden")) {
-      checkProfileTabGuard();
+  const posts = data.adoptedPosts || data.voicePosts || [];
+  const replies = data.adoptedReplies || data.voiceReplies || [];
+  const handle = data.ownerHandle ? `@${data.ownerHandle.replace(/^@/, "")}` : "";
+
+  if ($("postsCountBadge")) $("postsCountBadge").textContent = `${posts.length} / 40`;
+  if ($("repliesCountBadge")) $("repliesCountBadge").textContent = `${replies.length} / 50`;
+  if ($("studioPostsCount")) $("studioPostsCount").textContent = String(posts.length);
+  if ($("studioRepliesCount")) $("studioRepliesCount").textContent = String(replies.length);
+
+  const handleBadge = $("studioHandleBadge");
+  if (handleBadge) {
+    if (handle) {
+      handleBadge.textContent = handle;
+      handleBadge.classList.remove("hidden");
     } else {
-      refreshPost();
+      handleBadge.classList.add("hidden");
     }
   }
-});
 
-// -------------------------------------------------------------
-// Sample Preview Renderers & Individual Deletion
-// -------------------------------------------------------------
+  if ($("postsScanStatus")) {
+    $("postsScanStatus").textContent = posts.length > 0 ? `Saved ${posts.length} posts${handle ? ` from ${handle}` : ""}.` : "";
+  }
+  if ($("repliesScanStatus")) {
+    $("repliesScanStatus").textContent = replies.length > 0 ? `Saved ${replies.length} replies${handle ? ` from ${handle}` : ""}.` : "";
+  }
+
+  renderPostsPreview(posts, handle);
+  renderRepliesPreview(replies, handle);
+
+  const total = posts.length + replies.length;
+  const buildBtn = $("btnBuildProfile");
+  const buildStatus = $("buildProfileStatus");
+  if (buildBtn) buildBtn.disabled = total === 0;
+  if (buildStatus) {
+    buildStatus.textContent = total === 0
+      ? "Adopt at least one post or reply to synthesize your profile."
+      : `${total} samples ready for synthesis.`;
+  }
+
+  updateProfileView(data.voiceProfile);
+
+  if (data.customInstructions && $("txtCustomRules")) {
+    $("txtCustomRules").value = data.customInstructions;
+  }
+}
+
+// Sample Preview Renderers & Management
+function escapeHTML(str) {
+  const p = document.createElement("p");
+  p.textContent = str || "";
+  return p.innerHTML;
+}
+
 function renderPostsPreview(posts, handle) {
   const container = $("postsPreviewContainer");
   const list = $("postsPreviewList");
   const countEl = $("postsPreviewCount");
+  const posEl = $("postsSamplePosition");
 
-  countEl.textContent = `${posts.length} / 40`;
+  if (!container || !list) return;
+
+  if (countEl) countEl.textContent = `${posts.length} / 40`;
+  if (posEl) posEl.textContent = posts.length > 0 ? `${posts.length} adopted` : "0";
 
   if (!posts || posts.length === 0) {
-    postSampleIndex = 0;
     container.classList.add("hidden");
     list.innerHTML = "";
-    $("postsSamplePosition").textContent = "0 of 0";
     return;
   }
 
-  postSampleIndex = Math.min(postSampleIndex, posts.length - 1);
   container.classList.remove("hidden");
   list.innerHTML = "";
 
@@ -1967,71 +1775,51 @@ function renderPostsPreview(posts, handle) {
     const rawText = item.text || (typeof item === "string" ? item : "");
     const charCount = rawText.length;
 
-    const card = document.createElement("div");
-    card.className = "sample-preview-card sample-preview-item";
-    card.classList.toggle("active", index === postSampleIndex);
-
-    const header = document.createElement("div");
-    header.className = "sample-card-header";
-
-    const badgeGroup = document.createElement("div");
-    badgeGroup.className = "sample-badge-group";
-
-    const indexPill = document.createElement("span");
-    indexPill.className = "sample-index-pill";
-    indexPill.textContent = `#${String(index + 1).padStart(2, "0")}`;
-
-    const charPill = document.createElement("span");
-    charPill.className = "sample-meta-pill";
-    charPill.textContent = `${charCount} chars`;
-
-    badgeGroup.append(indexPill, charPill);
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.className = "delete-sample-btn";
-    deleteBtn.type = "button";
-    deleteBtn.title = "Remove this post sample";
-    deleteBtn.innerHTML = `
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M18 6L6 18M6 6l12 12"/>
-      </svg>
+    const frame = document.createElement("div");
+    frame.className = "craft-frame rounded-[14px] p-[2px] transition-all duration-180 hover:border-[var(--border-strong)]";
+    frame.innerHTML = `
+      <div class="craft-inner rounded-[12px] p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <span class="pill font-mono-num text-[10px] px-1.5 py-0.5 rounded font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
+            <span class="text-[10.5px] font-mono-num t-faint">${charCount} chars</span>
+          </div>
+          <button class="delete-sample-btn tile interactive-btn w-6 h-6 rounded-[6px] shrink-0 t-faint hover:text-rose-400 flex items-center justify-center cursor-pointer" type="button" title="Remove sample">
+            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="text-[12px] leading-relaxed t-fg select-text whitespace-pre-wrap break-words">${escapeHTML(rawText)}</div>
+      </div>
     `;
-    deleteBtn.onclick = async (e) => {
+
+    frame.querySelector(".delete-sample-btn").onclick = async (e) => {
       e.stopPropagation();
       const updated = posts.filter((_, i) => i !== index);
       await chrome.storage.local.set({ adoptedPosts: updated });
       refreshVoiceStudio();
     };
 
-    header.append(badgeGroup, deleteBtn);
-
-    const body = document.createElement("div");
-    body.className = "sample-card-body sample-snippet";
-    body.textContent = rawText;
-
-    card.append(header, body);
-    list.appendChild(card);
+    list.appendChild(frame);
   });
-  $("postsSamplePosition").textContent =
-    `${postSampleIndex + 1} of ${posts.length}`;
 }
 
 function renderRepliesPreview(replies, handle) {
   const container = $("repliesPreviewContainer");
   const list = $("repliesPreviewList");
   const countEl = $("repliesPreviewCount");
+  const posEl = $("repliesSamplePosition");
 
-  countEl.textContent = `${replies.length} / 50`;
+  if (!container || !list) return;
+
+  if (countEl) countEl.textContent = `${replies.length} / 50`;
+  if (posEl) posEl.textContent = replies.length > 0 ? `${replies.length} adopted` : "0";
 
   if (!replies || replies.length === 0) {
-    replySampleIndex = 0;
     container.classList.add("hidden");
     list.innerHTML = "";
-    $("repliesSamplePosition").textContent = "0 of 0";
     return;
   }
 
-  replySampleIndex = Math.min(replySampleIndex, replies.length - 1);
   container.classList.remove("hidden");
   list.innerHTML = "";
 
@@ -2039,232 +1827,57 @@ function renderRepliesPreview(replies, handle) {
     const rawText = item.text || (typeof item === "string" ? item : "");
     const charCount = rawText.length;
 
-    const card = document.createElement("div");
-    card.className = "sample-preview-card sample-preview-item";
-    card.classList.toggle("active", index === replySampleIndex);
-
-    const header = document.createElement("div");
-    header.className = "sample-card-header";
-
-    const badgeGroup = document.createElement("div");
-    badgeGroup.className = "sample-badge-group";
-
-    const indexPill = document.createElement("span");
-    indexPill.className = "sample-index-pill";
-    indexPill.textContent = `#${String(index + 1).padStart(2, "0")}`;
-
-    const charPill = document.createElement("span");
-    charPill.className = "sample-meta-pill";
-    charPill.textContent = `${charCount} chars`;
-
-    badgeGroup.append(indexPill, charPill);
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.className = "delete-sample-btn";
-    deleteBtn.type = "button";
-    deleteBtn.title = "Remove this reply sample";
-    deleteBtn.innerHTML = `
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M18 6L6 18M6 6l12 12"/>
-      </svg>
+    const frame = document.createElement("div");
+    frame.className = "craft-frame rounded-[14px] p-[2px] transition-all duration-180 hover:border-[var(--border-strong)]";
+    frame.innerHTML = `
+      <div class="craft-inner rounded-[12px] p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <span class="pill font-mono-num text-[10px] px-1.5 py-0.5 rounded font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
+            <span class="text-[10.5px] font-mono-num t-faint">${charCount} chars</span>
+          </div>
+          <button class="delete-sample-btn tile interactive-btn w-6 h-6 rounded-[6px] shrink-0 t-faint hover:text-rose-400 flex items-center justify-center cursor-pointer" type="button" title="Remove sample">
+            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="text-[12px] leading-relaxed t-fg select-text whitespace-pre-wrap break-words">${escapeHTML(rawText)}</div>
+      </div>
     `;
-    deleteBtn.onclick = async (e) => {
+
+    frame.querySelector(".delete-sample-btn").onclick = async (e) => {
       e.stopPropagation();
       const updated = replies.filter((_, i) => i !== index);
       await chrome.storage.local.set({ adoptedReplies: updated });
       refreshVoiceStudio();
     };
 
-    header.append(badgeGroup, deleteBtn);
-
-    const body = document.createElement("div");
-    body.className = "sample-card-body sample-snippet";
-    body.textContent = rawText;
-
-    card.append(header, body);
-    list.appendChild(card);
+    list.appendChild(frame);
   });
-  $("repliesSamplePosition").textContent =
-    `${replySampleIndex + 1} of ${replies.length}`;
 }
 
-function moveSample(kind, direction) {
-  const isPost = kind === "post";
-  const rows = document.querySelectorAll(
-    `#${isPost ? "postsPreviewList" : "repliesPreviewList"} .sample-preview-item`,
-  );
-  if (!rows.length) return;
-  const current = isPost ? postSampleIndex : replySampleIndex;
-  const next = (current + direction + rows.length) % rows.length;
-  if (isPost) postSampleIndex = next;
-  else replySampleIndex = next;
-  rows.forEach((row, index) => row.classList.toggle("active", index === next));
-  $(`${isPost ? "posts" : "replies"}SamplePosition`).textContent =
-    `${next + 1} of ${rows.length}`;
-}
-
-$("btnPrevPostSample").onclick = () => moveSample("post", -1);
-$("btnNextPostSample").onclick = () => moveSample("post", 1);
-$("btnPrevReplySample").onclick = () => moveSample("reply", -1);
-$("btnNextReplySample").onclick = () => moveSample("reply", 1);
-
-// Toggle preview visibility
-$("btnTogglePostsPreview").onclick = () => {
+$("btnTogglePostsPreview")?.addEventListener("click", () => {
   postsPreviewVisible = !postsPreviewVisible;
-  $("postsPreviewList").classList.toggle("hidden", !postsPreviewVisible);
-  $("btnTogglePostsPreview").textContent = postsPreviewVisible
-    ? "Hide"
-    : "Show";
-};
+  $("postsPreviewList")?.classList.toggle("hidden", !postsPreviewVisible);
+  if ($("btnTogglePostsPreview")) {
+    $("btnTogglePostsPreview").textContent = postsPreviewVisible ? "Hide" : "Show";
+  }
+});
 
-$("btnToggleRepliesPreview").onclick = () => {
+$("btnToggleRepliesPreview")?.addEventListener("click", () => {
   repliesPreviewVisible = !repliesPreviewVisible;
-  $("repliesPreviewList").classList.toggle("hidden", !repliesPreviewVisible);
-  $("btnToggleRepliesPreview").textContent = repliesPreviewVisible
-    ? "Hide"
-    : "Show";
-};
-
-// -------------------------------------------------------------
-// Voice Studio State & Synchronized Refresh
-// -------------------------------------------------------------
-async function refreshVoiceStudio() {
-  await checkProfileTabGuard();
-
-  const data = await chrome.storage.local.get([
-    "adoptedPosts",
-    "adoptedReplies",
-    "voicePosts",
-    "voiceReplies",
-    "voiceProfile",
-    "voiceProfileUpdatedAt",
-    "customInstructions",
-    "ownerHandle",
-  ]);
-
-  const posts = data.adoptedPosts || data.voicePosts || [];
-  const replies = data.adoptedReplies || data.voiceReplies || [];
-  const handle = data.ownerHandle
-    ? `@${data.ownerHandle.replace(/^@/, "")}`
-    : "";
-
-  // Clean tabular count in card header row
-  $("postsCountBadge").textContent = `${posts.length} / 40`;
-  $("repliesCountBadge").textContent = `${replies.length} / 50`;
-  $("studioPostsCount").textContent = posts.length;
-  $("studioRepliesCount").textContent = replies.length;
-
-  if (posts.length > 0) {
-    $("postsScanStatus").textContent =
-      `Saved ${posts.length} posts${handle ? ` from ${handle}` : ""}.`;
-  } else {
-    $("postsScanStatus").textContent = "";
+  $("repliesPreviewList")?.classList.toggle("hidden", !repliesPreviewVisible);
+  if ($("btnToggleRepliesPreview")) {
+    $("btnToggleRepliesPreview").textContent = repliesPreviewVisible ? "Hide" : "Show";
   }
+});
 
-  if (replies.length > 0) {
-    $("repliesScanStatus").textContent =
-      `Saved ${replies.length} replies${handle ? ` from ${handle}` : ""}.`;
-  } else {
-    $("repliesScanStatus").textContent = "";
-  }
-
-  // Render previews
-  renderPostsPreview(posts, handle);
-  renderRepliesPreview(replies, handle);
-
-  // Profile synthesis readiness
-  const total = posts.length + replies.length;
-  $("btnBuildProfile").disabled = total === 0;
-
-  if (total === 0) {
-    $("buildProfileStatus").textContent =
-      "Adopt at least one post or reply to build your profile.";
-  } else {
-    $("buildProfileStatus").textContent =
-      `${total} samples ready for synthesis.`;
-  }
-
-  updateProfileView(data.voiceProfile);
-
-  if (data.customInstructions) {
-    $("txtCustomRules").value = data.customInstructions;
-  }
-}
-
-// -------------------------------------------------------------
-// Voice Profile Display & Clean Edit Toggle
-// -------------------------------------------------------------
-let isEditingProfile = false;
-
-function updateProfileView(profileText) {
-  const card = $("profileViewCard");
-  const txt = $("txtVoiceProfile");
-  const editBtn = $("btnEditProfile");
-  const val = (profileText || "").trim();
-
-  txt.value = val;
-
-  if (val) {
-    card.textContent = val;
-    card.classList.remove("empty");
-    if (editBtn) editBtn.classList.remove("hidden");
-    $("profileMeta").textContent = "ready";
-    $("profileMeta").className = "meta-tag ready";
-  } else {
-    card.textContent =
-      "Click 'Build / Rebuild Voice Profile' once you have adopted posts or replies...";
-    card.classList.add("empty");
-    if (editBtn) editBtn.classList.add("hidden");
-    $("profileMeta").textContent = "not built yet";
-    $("profileMeta").className = "meta-tag";
-  }
-
-  if (!isEditingProfile) {
-    card.classList.remove("hidden");
-    txt.classList.add("hidden");
-    if (editBtn) editBtn.textContent = "Edit";
-  } else {
-    card.classList.add("hidden");
-    txt.classList.remove("hidden");
-    if (editBtn) editBtn.textContent = "Done";
-  }
-}
-
-if ($("btnEditProfile")) {
-  $("btnEditProfile").onclick = async () => {
-    isEditingProfile = !isEditingProfile;
-    const card = $("profileViewCard");
-    const txt = $("txtVoiceProfile");
-    const editBtn = $("btnEditProfile");
-
-    if (isEditingProfile) {
-      card.classList.add("hidden");
-      txt.classList.remove("hidden");
-      txt.focus();
-      editBtn.textContent = "Done";
-    } else {
-      const val = txt.value.trim();
-      await chrome.storage.local.set({
-        voiceProfile: val,
-        voiceProfileUpdatedAt: Date.now(),
-      });
-      updateProfileView(val);
-      $("profileMeta").textContent = "edited";
-      $("profileMeta").className = "meta-tag";
-      updateVoiceHeaderPill();
-    }
-  };
-}
-
-// -------------------------------------------------------------
-// Track A — Scan & Clear Posts
-// -------------------------------------------------------------
-$("btnScanPosts").onclick = async () => {
+// Scan & Clear Posts Handlers
+$("btnScanPosts")?.addEventListener("click", async () => {
   const tab = await getActiveTab();
   if (!tab?.id) return;
 
   if (isScanningPosts) {
-    $("postsScanStatus").textContent = "Stopping scan…";
+    if ($("postsScanStatus")) $("postsScanStatus").textContent = "Stopping scan…";
     try {
       await chrome.tabs.sendMessage(tab.id, { type: "STOP_SCAN" });
     } catch {}
@@ -2272,9 +1885,12 @@ $("btnScanPosts").onclick = async () => {
   }
 
   isScanningPosts = true;
-  $("btnScanPosts").textContent = "Stop scan";
-  $("btnScanPosts").classList.add("scanning");
-  $("postsScanStatus").textContent = "Scanning visible posts on X…";
+  const btn = $("btnScanPosts");
+  if (btn) {
+    btn.textContent = "Stop scan";
+    btn.classList.add("scanning");
+  }
+  if ($("postsScanStatus")) $("postsScanStatus").textContent = "Scanning visible posts on X…";
 
   try {
     const response = await sendTabMessage(tab.id, {
@@ -2284,19 +1900,15 @@ $("btnScanPosts").onclick = async () => {
     });
 
     if (response?.error) {
-      $("postsScanStatus").textContent = response.error;
+      if ($("postsScanStatus")) $("postsScanStatus").textContent = response.error;
     } else if (response?.posts) {
       if (response.username) {
         await chrome.storage.local.set({ ownerHandle: response.username });
       }
 
-      const stored = await chrome.storage.local.get([
-        "adoptedPosts",
-        "voicePosts",
-      ]);
+      const stored = await chrome.storage.local.get(["adoptedPosts", "voicePosts"]);
       const currentList = stored.adoptedPosts || stored.voicePosts || [];
 
-      // Deduplicate by status ID
       const map = new Map();
       currentList.forEach((item) => {
         const id = item.id || item.url || item;
@@ -2311,35 +1923,34 @@ $("btnScanPosts").onclick = async () => {
       const updated = [...map.values()].slice(0, 40);
       await chrome.storage.local.set({ adoptedPosts: updated });
 
-      // Automatically expand preview after scan
       postsPreviewVisible = true;
-      $("postsPreviewList").classList.remove("hidden");
-      $("btnTogglePostsPreview").textContent = "Hide";
+      $("postsPreviewList")?.classList.remove("hidden");
+      if ($("btnTogglePostsPreview")) $("btnTogglePostsPreview").textContent = "Hide";
     }
   } catch (err) {
-    $("postsScanStatus").textContent = err.message || "Scan interrupted.";
+    if ($("postsScanStatus")) $("postsScanStatus").textContent = err.message || "Scan interrupted.";
   } finally {
     isScanningPosts = false;
-    $("btnScanPosts").textContent = "Scan posts";
-    $("btnScanPosts").classList.remove("scanning");
+    if (btn) {
+      btn.textContent = "Scan posts";
+      btn.classList.remove("scanning");
+    }
     refreshVoiceStudio();
   }
-};
+});
 
-$("btnClearPosts").onclick = async () => {
+$("btnClearPosts")?.addEventListener("click", async () => {
   await chrome.storage.local.remove(["adoptedPosts", "voicePosts"]);
   refreshVoiceStudio();
-};
+});
 
-// -------------------------------------------------------------
-// Track B — Scan & Clear Replies
-// -------------------------------------------------------------
-$("btnScanReplies").onclick = async () => {
+// Scan & Clear Replies Handlers
+$("btnScanReplies")?.addEventListener("click", async () => {
   const tab = await getActiveTab();
   if (!tab?.id) return;
 
   if (isScanningReplies) {
-    $("repliesScanStatus").textContent = "Stopping scan…";
+    if ($("repliesScanStatus")) $("repliesScanStatus").textContent = "Stopping scan…";
     try {
       await chrome.tabs.sendMessage(tab.id, { type: "STOP_SCAN" });
     } catch {}
@@ -2347,9 +1958,12 @@ $("btnScanReplies").onclick = async () => {
   }
 
   isScanningReplies = true;
-  $("btnScanReplies").textContent = "Stop scan";
-  $("btnScanReplies").classList.add("scanning");
-  $("repliesScanStatus").textContent = "Scanning user replies on X…";
+  const btn = $("btnScanReplies");
+  if (btn) {
+    btn.textContent = "Stop scan";
+    btn.classList.add("scanning");
+  }
+  if ($("repliesScanStatus")) $("repliesScanStatus").textContent = "Scanning replies on X…";
 
   try {
     const response = await sendTabMessage(tab.id, {
@@ -2359,19 +1973,15 @@ $("btnScanReplies").onclick = async () => {
     });
 
     if (response?.error) {
-      $("repliesScanStatus").textContent = response.error;
+      if ($("repliesScanStatus")) $("repliesScanStatus").textContent = response.error;
     } else if (response?.posts) {
       if (response.username) {
         await chrome.storage.local.set({ ownerHandle: response.username });
       }
 
-      const stored = await chrome.storage.local.get([
-        "adoptedReplies",
-        "voiceReplies",
-      ]);
+      const stored = await chrome.storage.local.get(["adoptedReplies", "voiceReplies"]);
       const currentList = stored.adoptedReplies || stored.voiceReplies || [];
 
-      // Deduplicate by status ID
       const map = new Map();
       currentList.forEach((item) => {
         const id = item.id || item.url || item;
@@ -2386,33 +1996,117 @@ $("btnScanReplies").onclick = async () => {
       const updated = [...map.values()].slice(0, 50);
       await chrome.storage.local.set({ adoptedReplies: updated });
 
-      // Automatically expand preview after scan
       repliesPreviewVisible = true;
-      $("repliesPreviewList").classList.remove("hidden");
-      $("btnToggleRepliesPreview").textContent = "Hide";
+      $("repliesPreviewList")?.classList.remove("hidden");
+      if ($("btnToggleRepliesPreview")) $("btnToggleRepliesPreview").textContent = "Hide";
     }
   } catch (err) {
-    $("repliesScanStatus").textContent = err.message || "Scan interrupted.";
+    if ($("repliesScanStatus")) $("repliesScanStatus").textContent = err.message || "Scan interrupted.";
   } finally {
     isScanningReplies = false;
-    $("btnScanReplies").textContent = "Scan replies";
-    $("btnScanReplies").classList.remove("scanning");
+    if (btn) {
+      btn.textContent = "Scan replies";
+      btn.classList.remove("scanning");
+    }
     refreshVoiceStudio();
   }
-};
+});
 
-$("btnClearReplies").onclick = async () => {
+$("btnClearReplies")?.addEventListener("click", async () => {
   await chrome.storage.local.remove(["adoptedReplies", "voiceReplies"]);
   refreshVoiceStudio();
-};
+});
 
-// -------------------------------------------------------------
-// Card 3 — Build / Rebuild Profile & Custom Rules
-// -------------------------------------------------------------
-$("btnBuildProfile").onclick = async () => {
-  $("btnBuildProfile").disabled = true;
-  $("btnBuildProfile").textContent = "Analyzing writing style…";
-  $("buildProfileStatus").textContent = "Synthesizing voice profile…";
+// Profile View, Inline Edit & Synthesis Handlers
+function updateProfileView(profileText) {
+  const card = $("profileViewCard");
+  const txt = $("txtVoiceProfile");
+  const editBtn = $("btnEditProfile");
+  const meta = $("profileMeta");
+  const val = (profileText || "").trim();
+
+  if (txt) txt.value = val;
+
+  if (val) {
+    if (card) {
+      card.textContent = val;
+      card.classList.remove("empty");
+    }
+    if (editBtn) editBtn.classList.remove("hidden");
+    if (meta) {
+      meta.textContent = "ready";
+      meta.style.color = "var(--good)";
+    }
+  } else {
+    if (card) {
+      card.textContent = "Click 'Synthesize voice profile' once you have adopted posts or replies…";
+      card.classList.add("empty");
+    }
+    if (editBtn) editBtn.classList.add("hidden");
+    if (meta) {
+      meta.textContent = "not built yet";
+      meta.style.color = "var(--muted)";
+    }
+  }
+
+  if (!isEditingProfile) {
+    card?.classList.remove("hidden");
+    txt?.classList.add("hidden");
+    if (editBtn) editBtn.textContent = "Edit";
+  } else {
+    card?.classList.add("hidden");
+    txt?.classList.remove("hidden");
+    if (editBtn) editBtn.textContent = "Done";
+  }
+}
+
+$("btnEditProfile")?.addEventListener("click", async () => {
+  isEditingProfile = !isEditingProfile;
+  const card = $("profileViewCard");
+  const txt = $("txtVoiceProfile");
+  const editBtn = $("btnEditProfile");
+  const meta = $("profileMeta");
+
+  if (isEditingProfile) {
+    card?.classList.add("hidden");
+    txt?.classList.remove("hidden");
+    txt?.focus();
+    if (editBtn) editBtn.textContent = "Done";
+  } else {
+    const val = txt ? txt.value.trim() : "";
+    await chrome.storage.local.set({
+      voiceProfile: val,
+      voiceProfileUpdatedAt: Date.now(),
+    });
+    updateProfileView(val);
+    if (meta) {
+      meta.textContent = "edited";
+      meta.style.color = "var(--accent-strong)";
+    }
+    updateVoiceHeaderPill();
+  }
+});
+
+$("txtVoiceProfile")?.addEventListener("change", async () => {
+  const val = $("txtVoiceProfile").value;
+  await chrome.storage.local.set({ voiceProfile: val });
+  const meta = $("profileMeta");
+  if (meta) {
+    meta.textContent = "edited";
+    meta.style.color = "var(--accent-strong)";
+  }
+  updateVoiceHeaderPill();
+});
+
+$("btnBuildProfile")?.addEventListener("click", async () => {
+  const btn = $("btnBuildProfile");
+  const status = $("buildProfileStatus");
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Analyzing writing style…";
+  }
+  if (status) status.textContent = "Synthesizing voice profile…";
 
   try {
     const data = await chrome.storage.local.get([
@@ -2426,7 +2120,7 @@ $("btnBuildProfile").onclick = async () => {
     const replies = data.adoptedReplies || data.voiceReplies || [];
 
     if (posts.length + replies.length === 0) {
-      throw new Error("Adopt posts or replies first before building profile.");
+      throw new Error("Adopt posts or replies first before synthesizing profile.");
     }
 
     const response = await new Promise((resolve, reject) => {
@@ -2437,19 +2131,15 @@ $("btnBuildProfile").onclick = async () => {
           replies,
         },
         (res) => {
-          if (chrome.runtime.lastError)
-            reject(new Error(chrome.runtime.lastError.message));
+          if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
           else if (res?.error) reject(new Error(res.error));
           else resolve(res);
         },
       );
     });
 
-    let profile = (response.profile || "").trim();
-    // Strip enclosing markdown code fences if model wrapped them
-    const fenceMatch = profile.match(
-      /^```(?:markdown)?\s*\n?([\s\S]*?)\n?```$/i,
-    );
+    let profile = (response?.profile || "").trim();
+    const fenceMatch = profile.match(/^```(?:markdown)?\s*\n?([\s\S]*?)\n?```$/i);
     if (fenceMatch) {
       profile = fenceMatch[1].trim();
     }
@@ -2461,45 +2151,77 @@ $("btnBuildProfile").onclick = async () => {
 
     isEditingProfile = false;
     updateProfileView(profile);
-    $("buildProfileStatus").textContent = "Voice profile successfully built!";
+    if (status) status.textContent = "Voice profile successfully synthesized!";
+    showToast("Voice profile synthesized ✓");
     updateVoiceHeaderPill();
   } catch (err) {
-    $("buildProfileStatus").textContent =
-      err.message || "Failed to synthesize profile.";
+    if (status) status.textContent = err.message || "Failed to synthesize profile.";
   } finally {
-    $("btnBuildProfile").disabled = false;
-    $("btnBuildProfile").textContent = "Synthesize voice profile";
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Synthesize voice profile";
+    }
   }
-};
+});
 
-$("txtVoiceProfile").onchange = async () => {
-  await chrome.storage.local.set({ voiceProfile: $("txtVoiceProfile").value });
-  $("profileMeta").textContent = "edited";
-  $("profileMeta").className = "meta-tag";
-  updateVoiceHeaderPill();
-};
-
-$("btnSaveRules").onclick = async () => {
-  const rules = $("txtCustomRules").value;
+$("btnSaveRules")?.addEventListener("click", async () => {
+  const rules = $("txtCustomRules") ? $("txtCustomRules").value : "";
   await chrome.storage.local.set({ customInstructions: rules });
-  $("saveRulesFeedback").textContent = "Rules saved";
+  const feedback = $("saveRulesFeedback");
+  if (feedback) feedback.textContent = "Rules saved ✓";
+  showToast("Custom instructions saved ✓");
   setTimeout(() => {
-    $("saveRulesFeedback").textContent = "";
-  }, 2000);
-};
+    if (feedback) feedback.textContent = "";
+  }, 2500);
+});
 
-// -------------------------------------------------------------
-// Initialization & Automatic Auth Sync Listener
-// -------------------------------------------------------------
+// Reactive Tab change listeners for Voice Studio
+chrome.tabs?.onActivated?.addListener(() => {
+  const voiceView = $("view-voice");
+  if (voiceView && !voiceView.classList.contains("hidden")) {
+    checkProfileTabGuard();
+  } else {
+    refreshPost();
+  }
+});
+
+chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo) => {
+  if (changeInfo.status === "complete" || changeInfo.url) {
+    const voiceView = $("view-voice");
+    if (voiceView && !voiceView.classList.contains("hidden")) {
+      checkProfileTabGuard();
+    } else {
+      refreshPost();
+    }
+  }
+});
+
+// -----------------------------------------------------------------------------
+// 15. INITIALIZATION
+// -----------------------------------------------------------------------------
+// Listen for background post context broadcast
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === "POST_CONTEXT") {
+    renderPost(message.post || null);
+  }
+});
+
+// Listen for storage changes (e.g. auth token synced from tab)
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && (changes.clerk_token || changes.authToken)) {
     updateUsageBadge();
   }
 });
 
-(async () => {
+window.addEventListener("load", async () => {
+  resizeCanvas();
+  await loadSavedParams();
+  renderParamsUI();
+  switchStudioTab("posts");
+  setupSegmentedHover();
+  renderAngleSuggestions();
   await updateVoiceHeaderPill();
-  await loadDialSettings();
   await updateUsageBadge();
-  refreshPost();
-})();
+  await refreshPost();
+  requestAnimationFrame(renderLoop);
+});
