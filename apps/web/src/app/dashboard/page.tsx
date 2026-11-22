@@ -3,9 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useUser, useAuth, UserButton, SignInButton, SignedIn, SignedOut } from "@clerk/nextjs";
-import { MascotPip } from "@/components/MascotPip";
 import {
-  User as UserIcon,
   Sliders,
   Sparkles,
   Zap,
@@ -14,8 +12,13 @@ import {
   ArrowLeft,
   RefreshCw,
   Copy,
-  ExternalLink,
+  Check,
   ShieldCheck,
+  Chrome,
+  User as UserIcon,
+  MessageSquare,
+  Flame,
+  Layers,
 } from "lucide-react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8787";
@@ -27,7 +30,7 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<"overview" | "voice" | "preferences">("overview");
 
   // Dials & Preferences state
-  const [tone, setTone] = useState("Friendly");
+  const [tone, setTone] = useState("Casual");
   const [style, setStyle] = useState("Plain");
   const [length, setLength] = useState("Short");
   const [allowEmoji, setAllowEmoji] = useState(true);
@@ -57,7 +60,10 @@ export default function DashboardPage() {
   // Web-to-Extension postMessage listener & auto-sync
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
-      if (event.data?.type === "ONEREPLY_EXTENSION_READY" || event.data?.type === "TRIGGER_ONEREPLY_SYNC") {
+      if (
+        event.data?.type === "ONEREPLY_EXTENSION_READY" ||
+        event.data?.type === "TRIGGER_ONEREPLY_SYNC"
+      ) {
         setIsExtensionDetected(true);
         if (sessionToken) {
           window.postMessage({ type: "ONEREPLY_AUTH_SYNC", token: sessionToken }, "*");
@@ -65,13 +71,12 @@ export default function DashboardPage() {
       }
       if (event.data?.type === "ONEREPLY_AUTH_SYNC_ACK" && event.data?.success) {
         setIsExtensionSynced(true);
-        setSyncStatusText("Extension automatically synchronized!");
+        setSyncStatusText("Extension successfully paired and synchronized.");
         setTimeout(() => setSyncStatusText(""), 4000);
       }
     }
 
     window.addEventListener("message", handleMessage);
-    // Ping to check if extension content script is already loaded
     window.postMessage({ type: "CHECK_ONEREPLY_EXTENSION" }, "*");
 
     return () => window.removeEventListener("message", handleMessage);
@@ -86,7 +91,6 @@ export default function DashboardPage() {
         let effectiveToken = token || "";
 
         if (token) {
-          // Request 90-day Long-Lived Extension Session Token from backend
           try {
             const extRes = await fetch(`${API_BASE}/api/auth/extension-token`, {
               method: "POST",
@@ -106,7 +110,6 @@ export default function DashboardPage() {
           }
 
           setSessionToken(effectiveToken);
-          // Broadcast long-lived token to extension immediately
           window.postMessage({ type: "ONEREPLY_AUTH_SYNC", token: effectiveToken }, "*");
         }
 
@@ -179,7 +182,7 @@ export default function DashboardPage() {
       });
 
       if (!res.ok) throw new Error("Failed to save dials");
-      setPrefsSaveStatus("Dials saved to database!");
+      setPrefsSaveStatus("Dials synchronized to database.");
     } catch (err: any) {
       setPrefsSaveStatus(`Error: ${err.message}`);
     } finally {
@@ -204,7 +207,7 @@ export default function DashboardPage() {
       });
 
       if (!res.ok) throw new Error("Failed to save voice profile");
-      setVoiceSaveStatus("Voice profile saved to database!");
+      setVoiceSaveStatus("Voice profile saved successfully.");
     } catch (err: any) {
       setVoiceSaveStatus(`Error: ${err.message}`);
     } finally {
@@ -224,21 +227,23 @@ export default function DashboardPage() {
   const percentage = Math.min(100, Math.round((usageCount / (dailyLimit || 20)) * 100));
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#0D0E11] text-zinc-100 font-sans">
+    <div className="flex flex-col min-h-screen bg-[var(--bg)] text-[var(--fg)] selection:bg-indigo-500/20 selection:text-indigo-300">
       {/* Header */}
-      <header className="sticky top-0 z-50 backdrop-blur-md bg-[#0D0E11]/80 border-b border-zinc-800">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+      <header className="sticky top-0 z-50 backdrop-blur-md bg-[var(--bg)]/85 border-b border-[var(--border)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="text-xs text-zinc-400 hover:text-white flex items-center gap-1.5 transition-colors"
+              className="text-xs text-[var(--muted)] hover:text-white flex items-center gap-1.5 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to Home
             </Link>
-            <span className="text-zinc-600">/</span>
+            <span className="text-[var(--faint)]">/</span>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-white">OneReply Dashboard</span>
-              <span className="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+              <span className="font-display font-bold text-sm text-[var(--fg)]">
+                Control Plane
+              </span>
+              <span className="badge-good px-2 py-0.5 text-[9.5px] font-mono uppercase">
                 {userPlan} Plan
               </span>
             </div>
@@ -246,23 +251,30 @@ export default function DashboardPage() {
 
           <div className="flex items-center gap-3">
             <SignedIn>
-              <div className="flex items-center gap-2 px-3 py-1 bg-zinc-900 border border-zinc-800 rounded-lg text-xs text-zinc-300">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <div className="pill px-3 py-1 rounded-[8px] text-xs text-[var(--muted-strong)] flex items-center gap-2 font-mono">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 <span>{user?.primaryEmailAddress?.emailAddress || user?.username || "Authenticated"}</span>
               </div>
-              <UserButton afterSignOutUrl="/" />
+              <UserButton
+                afterSignOutUrl="/"
+                appearance={{
+                  elements: {
+                    userButtonAvatarBox: "w-7 h-7 rounded-[8px] border border-[var(--border)]",
+                  },
+                }}
+              />
             </SignedIn>
             <SignedOut>
-              <div className="flex items-center gap-2 px-3 py-1 bg-zinc-900 border border-zinc-800 rounded-lg text-xs text-zinc-400">
+              <div className="pill px-3 py-1 rounded-[8px] text-xs text-[var(--faint)] flex items-center gap-2">
                 <UserIcon className="w-3.5 h-3.5" />
-                <span>Guest Mode (Local)</span>
+                <span>Guest Mode</span>
               </div>
               <SignInButton mode="modal">
                 <button
                   type="button"
-                  className="px-3 py-1 bg-purple-600 hover:bg-purple-500 text-xs font-semibold rounded-lg text-white transition-all"
+                  className="btn-primary interactive-btn h-8 px-3 rounded-[8px] text-xs font-semibold cursor-pointer"
                 >
-                  Sign In
+                  Sign in
                 </button>
               </SignInButton>
             </SignedOut>
@@ -271,317 +283,399 @@ export default function DashboardPage() {
       </header>
 
       {/* Main Body */}
-      <main className="max-w-6xl mx-auto px-6 py-10 w-full flex-1">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Left Column: Mascot & Navigation */}
-          <div className="md:col-span-1 flex flex-col gap-6">
-            {/* Mascot Pip Studio Card */}
-            <div className="craft-card p-6 flex flex-col items-center text-center">
-              <MascotPip size={96} interactive={true} reaction="neutral" />
-              <h3 className="font-bold text-sm text-white mt-3">Pip the Finch</h3>
-              <p className="text-[11px] text-zinc-400 mt-1">
-                Your anti-slop guardian. Watching your X replies!
-              </p>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full flex-1">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-start">
+          {/* Left Column: Navigation Tabs & Profile Badge */}
+          <div className="md:col-span-1 flex flex-col gap-4">
+            {/* Identity Card */}
+            <div className="craft-frame frame-card">
+              <div className="craft-inner p-4 space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-[9px] bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center font-bold text-white text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
+                    {user?.firstName?.charAt(0) || "1R"}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-sm text-[var(--fg)] truncate">
+                      {user?.fullName || "X Creator"}
+                    </div>
+                    <div className="text-[11px] font-mono text-[var(--faint)] truncate">
+                      Active Account
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 hairline-t flex items-center justify-between text-xs">
+                  <span className="text-[var(--muted)]">Status</span>
+                  <span className="badge-good px-2 py-0.5 text-[9.5px] font-mono">
+                    <span className="w-1 h-1 rounded-full bg-[var(--good)]" />
+                    Synced
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex flex-col gap-1 bg-zinc-900/60 p-1.5 rounded-xl border border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setActiveTab("overview")}
-                className={`flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold rounded-lg text-left transition-all ${
-                  activeTab === "overview"
-                    ? "bg-purple-600 text-white shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                <Zap className="w-4 h-4" />
-                <span>Account & Quota</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("voice")}
-                className={`flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold rounded-lg text-left transition-all ${
-                  activeTab === "voice"
-                    ? "bg-purple-600 text-white shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>My Voice Studio</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("preferences")}
-                className={`flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold rounded-lg text-left transition-all ${
-                  activeTab === "preferences"
-                    ? "bg-purple-600 text-white shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                <Sliders className="w-4 h-4" />
-                <span>Writing Dials</span>
-              </button>
+            <div className="craft-frame frame-card">
+              <div className="craft-inner p-1.5 flex flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("overview")}
+                  data-active={activeTab === "overview"}
+                  className="seg-btn interactive-btn px-3 py-2 text-xs text-left flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>Account & Quota</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("voice")}
+                  data-active={activeTab === "voice"}
+                  className="seg-btn interactive-btn px-3 py-2 text-xs text-left flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>Voice Studio</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("preferences")}
+                  data-active={activeTab === "preferences"}
+                  className="seg-btn interactive-btn px-3 py-2 text-xs text-left flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>Default Dials</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Right Column: Tab Content */}
+          {/* Right Column: Active Tab Content */}
           <div className="md:col-span-3">
             {/* Tab 1: Overview & Quota */}
             {activeTab === "overview" && (
               <div className="space-y-6">
-                <div className="craft-card p-6">
-                  <span className="text-[10px] font-mono text-purple-400 uppercase tracking-wider">
-                    Usage & Plan
-                  </span>
-                  <h2 className="text-xl font-bold text-white mt-1">Today&apos;s Generation Quota</h2>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    {userPlan === "pro"
-                      ? "Pro plan includes 500 draft generations per day."
-                      : "Free plan includes 20 successful draft generations per day."}{" "}
-                    Resets at midnight UTC.
-                  </p>
+                {/* Generation Quota Card */}
+                <div className="craft-frame frame-master">
+                  <div className="craft-inner p-6 space-y-6">
+                    <div className="flex items-start justify-between pb-3 hairline-b">
+                      <div>
+                        <span className="tag font-mono text-[10px] uppercase">Usage & Quota</span>
+                        <h2 className="font-display text-xl font-bold text-[var(--fg)] mt-1">
+                          Daily Generation Allowance
+                        </h2>
+                        <p className="text-xs text-[var(--muted)] mt-0.5">
+                          {userPlan === "pro"
+                            ? "Pro plan includes unlimited fast draft generations."
+                            : "Free plan includes 20 daily replies."}{" "}
+                          Resets daily at midnight UTC.
+                        </p>
+                      </div>
 
-                  <div className="mt-6">
-                    <div className="flex justify-between text-xs font-mono mb-2">
-                      <span className="text-zinc-300">
-                        {isLoadingUsage ? "Loading..." : `${usageCount} / ${dailyLimit} drafts used`}
+                      <span className="badge-good px-2.5 py-0.5 text-xs font-mono">
+                        {remaining} left
                       </span>
-                      <span className="text-emerald-400 font-semibold">{remaining} remaining</span>
                     </div>
-                    <div className="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-purple-500 to-indigo-500 rounded-full transition-all duration-500"
-                        style={{ width: `${percentage}%` }}
-                      />
-                    </div>
-                  </div>
 
-                  <div className="mt-8 pt-6 border-t border-zinc-800 flex items-center justify-between">
-                    <div>
-                      <h4 className="text-sm font-bold text-white">Upgrade to OneReply Pro</h4>
-                      <p className="text-xs text-zinc-400">
-                        500 daily generations, multi-voice profiles, and priority Groq inference.
-                      </p>
+                    {/* Quota Progress Bar */}
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-xs font-mono">
+                        <span className="text-[var(--muted-strong)]">
+                          {isLoadingUsage ? "Loading..." : `${usageCount} of ${dailyLimit} used today`}
+                        </span>
+                        <span className="text-[var(--good)] font-semibold">{percentage}%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-[var(--soft-bg)] border border-[var(--border)] overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-indigo-500 to-indigo-400 rounded-full transition-all duration-500"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-xs font-semibold rounded-lg text-white shadow-md hover:from-purple-500 hover:to-indigo-500 transition-all"
-                    >
-                      Upgrade for $12/mo
-                    </button>
+
+                    {/* Pro Upgrade Callout */}
+                    {userPlan !== "pro" && (
+                      <div className="p-4 rounded-xl border border-indigo-500/20 bg-indigo-500/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div>
+                          <div className="font-display font-bold text-sm text-[var(--fg)] flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>Unlock OneReply Pro</span>
+                          </div>
+                          <p className="text-xs text-[var(--muted)] mt-0.5">
+                            Unlimited drafts, full 90-post voice modeling, custom avoid-lists, and priority inference.
+                          </p>
+                        </div>
+                        <Link
+                          href="/#pricing"
+                          className="btn-primary interactive-btn h-9 px-4 rounded-[10px] text-xs font-semibold shrink-0"
+                        >
+                          Upgrade for $15/mo
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Chrome Extension Connection & Auto-Sync */}
-                <div className="craft-card p-6">
-                  <div className="flex items-center justify-between mb-2">
-                    <h3 className="text-sm font-bold text-white">Chrome Extension Connection</h3>
-                    <div className="flex items-center gap-2">
-                      {isExtensionSynced ? (
-                        <span className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-                          <CheckCircle className="w-3.5 h-3.5" /> Extension Synchronized
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1.5 text-xs text-zinc-400 font-mono">
-                          <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> API: {API_BASE}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <p className="text-xs text-zinc-400 mb-4">
-                    OneReply extension automatically synchronizes with your active web session. Open the Chrome side panel on X anytime to draft with your authentic voice and daily quota.
-                  </p>
-
-                  {sessionToken ? (
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            window.postMessage({ type: "ONEREPLY_AUTH_SYNC", token: sessionToken }, "*");
-                            setSyncStatusText("Dispatched sync signal to extension...");
-                            setTimeout(() => setSyncStatusText(""), 3000);
-                          }}
-                          className="px-3.5 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-xs font-semibold rounded-lg text-white flex items-center gap-1.5 shadow transition-all"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          Sync Extension Now
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleCopyToken}
-                          className="px-3 py-1.5 text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 rounded-lg flex items-center gap-1.5 transition-all"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                          {copiedToken ? "Copied Token!" : "Copy Token (Fallback)"}
-                        </button>
+                {/* Chrome Extension Connection */}
+                <div className="craft-frame frame-master">
+                  <div className="craft-inner p-6 space-y-5">
+                    <div className="flex items-center justify-between pb-3 hairline-b">
+                      <div className="flex items-center gap-2.5">
+                        <Chrome className="w-4 h-4 text-[var(--accent)]" />
+                        <div>
+                          <h3 className="font-display font-bold text-sm text-[var(--fg)]">
+                            Chrome Side Panel Pairing
+                          </h3>
+                          <span className="text-[11px] font-mono text-[var(--faint)]">
+                            Auto-sync protocol active
+                          </span>
+                        </div>
                       </div>
 
-                      {syncStatusText && (
-                        <div className="text-xs text-purple-400 font-medium mt-1">
-                          {syncStatusText}
-                        </div>
+                      {isExtensionSynced ? (
+                        <span className="badge-good px-2.5 py-0.5 text-xs font-mono">
+                          Connected
+                        </span>
+                      ) : (
+                        <span className="tag font-mono text-xs">
+                          Ready for pairing
+                        </span>
                       )}
                     </div>
-                  ) : (
-                    <div className="p-3 bg-zinc-900/50 border border-zinc-800 rounded-xl text-xs text-zinc-400">
-                      Sign in above with your Clerk account to link the Chrome Extension.
-                    </div>
-                  )}
+
+                    <p className="text-xs text-[var(--muted)] leading-relaxed">
+                      OneReply automatically synchronizes with your active browser session. Open the side panel on X.com anytime to draft with your authentic voice and daily quota.
+                    </p>
+
+                    {sessionToken ? (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              window.postMessage({ type: "ONEREPLY_AUTH_SYNC", token: sessionToken }, "*");
+                              setSyncStatusText("Dispatched pairing signal to active extension tab...");
+                              setTimeout(() => setSyncStatusText(""), 3000);
+                            }}
+                            className="btn-primary interactive-btn h-9 px-3.5 rounded-[10px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Pair with Extension</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleCopyToken}
+                            className="tile interactive-btn h-9 px-3.5 rounded-[10px] text-xs font-medium flex items-center gap-1.5 cursor-pointer text-[var(--muted-strong)] hover:text-white"
+                          >
+                            {copiedToken ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copiedToken ? "Copied" : "Copy session token"}</span>
+                          </button>
+                        </div>
+
+                        {syncStatusText && (
+                          <div className="text-xs font-mono text-indigo-400">
+                            {syncStatusText}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--soft-bg)] text-xs text-[var(--muted)]">
+                        Sign in above with your Clerk account to link the Chrome Extension.
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
 
             {/* Tab 2: My Voice Studio */}
             {activeTab === "voice" && (
-              <div className="craft-card p-6 space-y-6">
-                <div>
-                  <span className="text-[10px] font-mono text-purple-400 uppercase tracking-wider">
-                    Voice Studio
-                  </span>
-                  <h2 className="text-xl font-bold text-white mt-1">Authentic Stylometric Profile</h2>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    This profile dictates rhythm, sentence brevity, and humor without forcing specific topics.
-                  </p>
-                </div>
+              <div className="craft-frame frame-master">
+                <div className="craft-inner p-6 space-y-6">
+                  <div className="flex items-start justify-between pb-3 hairline-b">
+                    <div>
+                      <span className="tag font-mono text-[10px] uppercase">Voice Profile</span>
+                      <h2 className="font-display text-xl font-bold text-[var(--fg)] mt-1">
+                        Authentic Stylometric Model
+                      </h2>
+                      <p className="text-xs text-[var(--muted)] mt-0.5">
+                        Extracted from your actual posts and replies to preserve your rhythm, vocabulary, and punctuation.
+                      </p>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-2">
-                    Synthesized Style Markdown
-                  </label>
-                  <textarea
-                    rows={8}
-                    value={profileMarkdown}
-                    onChange={(e) => setProfileMarkdown(e.target.value)}
-                    placeholder="Enter or synthesize your voice profile rules..."
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-xs font-mono text-zinc-200 focus:outline-none focus:border-purple-500 transition-colors"
-                  />
-                </div>
+                    <span className="badge-good px-2.5 py-0.5 text-xs font-mono">
+                      Active
+                    </span>
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-2">
-                    Custom Guidance & Permanent Directives
-                  </label>
-                  <input
-                    type="text"
-                    value={customGuidance}
-                    onChange={(e) => setCustomGuidance(e.target.value)}
-                    placeholder="e.g. Keep replies punchy and under 160 characters."
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-xs text-zinc-200 focus:outline-none focus:border-purple-500 transition-colors"
-                  />
-                </div>
+                  {/* Profile Markdown Textarea */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-[var(--muted-strong)]">
+                        Synthesized Stylometric Rules
+                      </label>
+                      <span className="text-[10.5px] font-mono text-[var(--faint)]">
+                        Markdown format
+                      </span>
+                    </div>
+                    <textarea
+                      rows={8}
+                      value={profileMarkdown}
+                      onChange={(e) => setProfileMarkdown(e.target.value)}
+                      placeholder="Your synthesized voice profile will appear here once scanned in the extension..."
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--soft-bg)] p-3 text-xs font-mono text-[var(--fg)] focus:outline-none focus:border-[var(--accent-border)] transition-colors leading-relaxed"
+                    />
+                  </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-zinc-800">
-                  <button
-                    type="button"
-                    onClick={handleSaveVoice}
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-xs font-semibold rounded-lg text-white flex items-center gap-2 transition-all"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    Save Voice Profile
-                  </button>
-                  {voiceSaveStatus && (
-                    <span className="text-xs text-emerald-400 font-medium">{voiceSaveStatus}</span>
-                  )}
+                  {/* Custom Guidance Input */}
+                  <div className="space-y-2">
+                    <label className="text-xs font-medium text-[var(--muted-strong)]">
+                      Permanent Directives & Avoid-List
+                    </label>
+                    <input
+                      type="text"
+                      value={customGuidance}
+                      onChange={(e) => setCustomGuidance(e.target.value)}
+                      placeholder="e.g. Always sound skeptical of hype. Never use rocket emojis."
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--soft-bg)] px-3 py-2 text-xs text-[var(--fg)] focus:outline-none focus:border-[var(--accent-border)] transition-colors"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 hairline-t">
+                    <button
+                      type="button"
+                      onClick={handleSaveVoice}
+                      className="btn-primary interactive-btn h-9 px-4 rounded-[10px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Save Voice Profile</span>
+                    </button>
+                    {voiceSaveStatus && (
+                      <span className="text-xs font-mono text-emerald-400 font-medium">
+                        {voiceSaveStatus}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
 
             {/* Tab 3: Writing Dials */}
             {activeTab === "preferences" && (
-              <div className="craft-card p-6 space-y-6">
-                <div>
-                  <span className="text-[10px] font-mono text-purple-400 uppercase tracking-wider">
-                    Generation Dials
-                  </span>
-                  <h2 className="text-xl font-bold text-white mt-1">Default Extension Settings</h2>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    These defaults will automatically synchronize with your Chrome Extension.
-                  </p>
-                </div>
+              <div className="craft-frame frame-master">
+                <div className="craft-inner p-6 space-y-6">
+                  <div className="flex items-start justify-between pb-3 hairline-b">
+                    <div>
+                      <span className="tag font-mono text-[10px] uppercase">Default Settings</span>
+                      <h2 className="font-display text-xl font-bold text-[var(--fg)] mt-1">
+                        Default Generation Dials
+                      </h2>
+                      <p className="text-xs text-[var(--muted)] mt-0.5">
+                        These default preferences automatically synchronize across the extension and dashboard.
+                      </p>
+                    </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                      Default Tone
-                    </label>
-                    <select
-                      value={tone}
-                      onChange={(e) => setTone(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-200 focus:outline-none focus:border-purple-500"
-                    >
-                      <option>Friendly</option>
-                      <option>Casual</option>
-                      <option>Sharp</option>
-                      <option>Witty</option>
-                      <option>Bold</option>
-                      <option>Empathetic</option>
-                      <option>Pro</option>
-                    </select>
+                    <span className="badge-good px-2.5 py-0.5 text-xs font-mono">
+                      Synced
+                    </span>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                      Default Length
-                    </label>
-                    <select
-                      value={length}
-                      onChange={(e) => setLength(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-200 focus:outline-none focus:border-purple-500"
-                    >
-                      <option>Short</option>
-                      <option>Medium</option>
-                      <option>Full</option>
-                    </select>
+                  {/* Dials Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-[var(--muted-strong)]">
+                        Default Style
+                      </label>
+                      <div className="seg grid-cols-3">
+                        {(["Plain", "Sharp", "Expert"] as const).map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => setStyle(s)}
+                            data-active={style === s}
+                            className="seg-btn interactive-btn py-1.5 text-xs text-center cursor-pointer"
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-[var(--muted-strong)]">
+                        Default Length
+                      </label>
+                      <div className="seg grid-cols-3">
+                        {(["Short", "Medium", "Full"] as const).map((l) => (
+                          <button
+                            key={l}
+                            type="button"
+                            onClick={() => setLength(l)}
+                            data-active={length === l}
+                            className="seg-btn interactive-btn py-1.5 text-xs text-center cursor-pointer"
+                          >
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                </div>
 
-                <div className="space-y-3 pt-2">
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={allowEmoji}
-                      onChange={(e) => setAllowEmoji(e.target.checked)}
-                      className="rounded bg-zinc-800 border-zinc-700 text-purple-600 focus:ring-0"
-                    />
-                    <span className="text-xs text-zinc-300">Allow natural conversational emoji (e.g. 😭, 💀, 🫡)</span>
-                  </label>
+                  {/* Toggles */}
+                  <div className="space-y-3 pt-2">
+                    <label className="flex items-center gap-3 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={allowEmoji}
+                        onChange={(e) => setAllowEmoji(e.target.checked)}
+                        className="rounded border-[var(--border)] bg-[var(--soft-bg)] text-indigo-500 focus:ring-0"
+                      />
+                      <span className="text-xs text-[var(--muted-strong)]">
+                        Allow natural conversational emoji (e.g. 😭, 💀, 🫡)
+                      </span>
+                    </label>
 
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={humanTone}
-                      onChange={(e) => setHumanTone(e.target.checked)}
-                      className="rounded bg-zinc-800 border-zinc-700 text-purple-600 focus:ring-0"
-                    />
-                    <span className="text-xs text-zinc-300">Strict anti-AI rhythm & zero rhetorical tropes</span>
-                  </label>
+                    <label className="flex items-center gap-3 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={humanTone}
+                        onChange={(e) => setHumanTone(e.target.checked)}
+                        className="rounded border-[var(--border)] bg-[var(--soft-bg)] text-indigo-500 focus:ring-0"
+                      />
+                      <span className="text-xs text-[var(--muted-strong)]">
+                        Strict anti-AI rhythm & zero rhetorical tropes
+                      </span>
+                    </label>
 
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={contextAware}
-                      onChange={(e) => setContextAware(e.target.checked)}
-                      className="rounded bg-zinc-800 border-zinc-700 text-purple-600 focus:ring-0"
-                    />
-                    <span className="text-xs text-zinc-300">Thread Context Awareness (analyze room vibe)</span>
-                  </label>
-                </div>
+                    <label className="flex items-center gap-3 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={contextAware}
+                        onChange={(e) => setContextAware(e.target.checked)}
+                        className="rounded border-[var(--border)] bg-[var(--soft-bg)] text-indigo-500 focus:ring-0"
+                      />
+                      <span className="text-xs text-[var(--muted-strong)]">
+                        Thread Context Awareness (analyze room vibe & quoted context)
+                      </span>
+                    </label>
+                  </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-zinc-800">
-                  <button
-                    type="button"
-                    onClick={handleSavePreferences}
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-xs font-semibold rounded-lg text-white flex items-center gap-2 transition-all"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    Save Dials
-                  </button>
-                  {prefsSaveStatus && (
-                    <span className="text-xs text-emerald-400 font-medium">{prefsSaveStatus}</span>
-                  )}
+                  <div className="flex items-center justify-between pt-3 hairline-t">
+                    <button
+                      type="button"
+                      onClick={handleSavePreferences}
+                      className="btn-primary interactive-btn h-9 px-4 rounded-[10px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Save Default Dials</span>
+                    </button>
+                    {prefsSaveStatus && (
+                      <span className="text-xs font-mono text-emerald-400 font-medium">
+                        {prefsSaveStatus}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

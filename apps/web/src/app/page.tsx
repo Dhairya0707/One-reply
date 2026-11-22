@@ -1,309 +1,203 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
-import { MascotPip } from "@/components/MascotPip";
+import { Navbar } from "@/components/Navbar";
+import { HeroShowcase } from "@/components/HeroShowcase";
+import { InteractiveDemo } from "@/components/InteractiveDemo";
+import { BentoGrid } from "@/components/BentoGrid";
+import { ComparisonSection } from "@/components/ComparisonSection";
+import { PricingSection } from "@/components/PricingSection";
+import { Footer } from "@/components/Footer";
 import {
-  Sparkles,
+  Chrome,
   ArrowRight,
-  ShieldCheck,
-  Zap,
+  Sparkles,
   CheckCircle2,
   Sliders,
-  Feather,
-  Copy,
-  ExternalLink,
+  Terminal,
+  Zap,
 } from "lucide-react";
 
 export default function LandingPage() {
-  const [activeTab, setActiveTab] = useState<"before" | "after">("after");
-
   return (
-    <div className="flex flex-col min-h-screen bg-[#0D0E11] text-zinc-100 font-sans selection:bg-purple-600/30">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-50 backdrop-blur-md bg-[#0D0E11]/80 border-b border-zinc-800/80">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center font-bold text-white text-sm shadow-md">
-              1R
-            </div>
-            <span className="font-bold text-base tracking-tight text-white">OneReply</span>
-            <span className="text-[10px] uppercase font-semibold tracking-wider text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-full border border-purple-500/20">
-              Copilot
+    <div className="flex flex-col min-h-screen bg-transparent text-[var(--fg)] selection:bg-indigo-500/20 selection:text-indigo-300">
+      {/* Floating Island Header */}
+      <Navbar />
+
+      <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 w-full pt-12 sm:pt-20 space-y-24">
+        {/* ==========================================================================
+            HERO SECTION
+            ========================================================================== */}
+        <section className="text-center flex flex-col items-center max-w-4xl mx-auto space-y-6 pt-4 relative">
+          {/* Status Pill with Pulsing Dot */}
+          <div className="pill px-3.5 py-1.5 rounded-full text-xs font-medium text-[var(--muted-strong)] flex items-center gap-2 shadow-[0_4px_20px_rgba(79,70,229,0.15)] backdrop-blur-md">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Anti-slop reply companion for X</span>
+            <span className="text-[var(--faint)]">·</span>
+            <span className="text-[var(--accent)] font-mono text-[11px]">v1.0 Live</span>
+          </div>
+
+          {/* Master Headline in Cabinet Grotesk */}
+          <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight text-[var(--fg)] leading-[1.08]">
+            Your thoughts. Your voice. <br />
+            <span className="bg-gradient-to-r from-indigo-200 via-indigo-300 to-indigo-100 bg-clip-text text-transparent drop-shadow-[0_2px_24px_rgba(129,140,248,0.35)]">
+              Better replies on X.
+            </span>
+          </h1>
+
+          {/* Subtitle strictly following anti-slop copy rules */}
+          <p className="text-base sm:text-lg text-[var(--muted)] max-w-2xl leading-relaxed">
+            Stop sounding like a ChatGPT bot. OneReply sits inside your Chrome side panel, hooks into full thread sentiment and linked blogs, and drafts peer-grade responses with a single keystroke.
+          </p>
+
+          {/* Primary Action Buttons */}
+          <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 w-full sm:w-auto">
+            <a
+              href="#demo"
+              className="btn-primary interactive-btn h-11 px-5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer shadow-[0_10px_30px_rgba(79,70,229,0.3)]"
+            >
+              <Chrome className="w-4 h-4" />
+              <span>Add to Chrome for Free</span>
+              <kbd className="keycap ml-1">⌘↵</kbd>
+            </a>
+
+            <a
+              href="#demo"
+              className="btn-ghost interactive-btn h-11 px-5 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer"
+            >
+              <span>Test Interactive Engine</span>
+              <ArrowRight className="w-4 h-4" />
+            </a>
+          </div>
+
+          {/* Value Proof Badges */}
+          <div className="flex flex-wrap items-center justify-center gap-y-2 gap-x-4 text-xs font-mono text-[var(--faint)] pt-2">
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Zero em dashes</span>
+            </span>
+            <span>·</span>
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Zero corporate flattery</span>
+            </span>
+            <span>·</span>
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>20 free daily drafts</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <Link
-              href="/dashboard"
-              className="text-xs text-zinc-400 hover:text-white transition-colors"
-            >
-              Dashboard
-            </Link>
-            <a
-              href="#demo"
-              className="text-xs text-zinc-400 hover:text-white transition-colors"
-            >
-              How it works
-            </a>
-            <SignedIn>
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-500 rounded-lg transition-all"
-              >
-                Dashboard
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-              <UserButton afterSignOutUrl="/" />
-            </SignedIn>
-            <SignedOut>
-              <SignInButton mode="modal">
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-lg transition-all"
-                >
-                  Sign In
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </SignInButton>
-            </SignedOut>
+          {/* Hero Live Chrome Side Panel Showcase */}
+          <HeroShowcase />
+        </section>
+
+        {/* ==========================================================================
+            INTERACTIVE ENGINE SHOWCASE
+            ========================================================================== */}
+        <InteractiveDemo />
+
+        {/* ==========================================================================
+            HOW IT WORKS (PRODUCT JOURNEY)
+            ========================================================================== */}
+        <section id="how-it-works" className="py-16 scroll-mt-20">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <span className="text-xs font-mono uppercase tracking-wider text-[var(--accent)] font-semibold">
+              Workflow
+            </span>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--fg)] mt-2">
+              How OneReply works on X
+            </h2>
+            <p className="text-sm sm:text-base text-[var(--muted)] mt-3 leading-relaxed">
+              No copying and pasting across tabs. Zero friction inside your active browser session.
+            </p>
           </div>
-        </div>
-      </header>
 
-      {/* Hero Section */}
-      <section className="relative pt-20 pb-16 px-6 max-w-5xl mx-auto text-center flex flex-col items-center">
-        {/* Pip Mascot with speech interaction */}
-        <div className="mb-6">
-          <MascotPip
-            size={120}
-            interactive={true}
-            reaction="neutral"
-            speechBubble="Meet Pip — your anti-slop copilot!"
-          />
-        </div>
-
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 mb-6">
-          <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-          <span>Zero em dashes. Zero corporate flattery. Real peer voice.</span>
-        </div>
-
-        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight text-white max-w-3xl leading-[1.12]">
-          Your thoughts. Your voice. <br />
-          <span className="bg-gradient-to-r from-purple-400 via-indigo-300 to-blue-400 bg-clip-text text-transparent">
-            Better replies on X.
-          </span>
-        </h1>
-
-        <p className="mt-6 text-base md:text-lg text-zinc-400 max-w-2xl leading-relaxed">
-          OneReply hooks into the actual premise, media, links, and thread sentiment of the tweet
-          in front of you. It crafts one sharp, human reply that compels the author to write back.
-        </p>
-
-        <div className="mt-8 flex flex-col sm:flex-row items-center gap-4">
-          <a
-            href="https://chromewebstore.google.com"
-            target="_blank"
-            rel="noreferrer"
-            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 font-semibold text-sm text-white shadow-lg shadow-purple-600/20 flex items-center justify-center gap-2 transition-all"
-          >
-            Install Chrome Extension
-            <ExternalLink className="w-4 h-4" />
-          </a>
-          <Link
-            href="/dashboard"
-            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 font-semibold text-sm text-zinc-300 flex items-center justify-center gap-2 transition-all"
-          >
-            Open Web Studio
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        {/* Trust Badges */}
-        <div className="mt-12 flex flex-wrap justify-center items-center gap-6 text-xs text-zinc-500">
-          <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Never Auto-Posts (User in Control)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Sub-Second Inference (Groq LPUs)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Stylometric Voice Matching
-          </span>
-        </div>
-      </section>
-
-      {/* Interactive Demonstration Section */}
-      <section id="demo" className="py-16 px-6 max-w-4xl mx-auto w-full">
-        <div className="concentric-outer">
-          <div className="concentric-inner p-6 md:p-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 mb-6 border-b border-zinc-800 gap-4">
-              <div>
-                <span className="text-[11px] font-mono text-purple-400 uppercase tracking-wider">
-                  Live Demonstration
-                </span>
-                <h3 className="text-lg font-bold text-white mt-1">
-                  How OneReply Thinks Differently
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="craft-frame frame-card">
+              <div className="craft-inner p-6 space-y-3 h-full">
+                <span className="tag font-mono text-[10px]">STEP 01</span>
+                <h3 className="font-display text-lg font-bold text-[var(--fg)]">
+                  Click reply on any post
                 </h3>
-              </div>
-
-              {/* Toggle switch between Generic AI vs OneReply */}
-              <div className="inline-flex p-1 bg-zinc-900 rounded-lg border border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("before")}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
-                    activeTab === "before"
-                      ? "bg-red-500/10 text-red-400 border border-red-500/20"
-                      : "text-zinc-500 hover:text-zinc-300"
-                  }`}
-                >
-                  Generic AI Tools
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("after")}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
-                    activeTab === "after"
-                      ? "bg-purple-500/20 text-purple-300 border border-purple-500/30"
-                      : "text-zinc-500 hover:text-zinc-300"
-                  }`}
-                >
-                  OneReply Copilot
-                </button>
+                <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
+                  OneReply automatically extracts the author, quoted tweets, link titles, and full thread discussion in under 200ms.
+                </p>
               </div>
             </div>
 
-            {/* Target Tweet Simulation */}
-            <div className="bg-zinc-900/60 rounded-xl p-4 border border-zinc-800 mb-6 text-left">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-xs">
-                  C
-                </div>
-                <span className="text-xs font-bold text-zinc-200">Chandu</span>
-                <span className="text-xs text-zinc-500">@chanduuu_cs</span>
-              </div>
-              <p className="text-sm text-zinc-300 leading-relaxed font-sans">
-                &ldquo;If AGI can think like a Human. What would ASI look like ?&rdquo;
-              </p>
-              <div className="mt-3 flex gap-2">
-                <span className="text-[10px] bg-zinc-800 text-zinc-400 px-2 py-0.5 rounded">
-                  Question
-                </span>
-                <span className="text-[10px] bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">
-                  Target context
-                </span>
+            <div className="craft-frame frame-card">
+              <div className="craft-inner p-6 space-y-3 h-full">
+                <span className="tag font-mono text-[10px]">STEP 02</span>
+                <h3 className="font-display text-lg font-bold text-[var(--fg)]">
+                  Pick an angle or dial
+                </h3>
+                <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
+                  Calibrate length, style, or type your own rough angle. The engine drafts in your genuine stylometric voice.
+                </p>
               </div>
             </div>
 
-            {/* Generated Output Comparison */}
-            <div className="text-left">
-              {activeTab === "before" ? (
-                <div className="bg-red-950/20 border border-red-900/40 rounded-xl p-5">
-                  <span className="text-[10px] font-semibold text-red-400 uppercase tracking-wider block mb-2">
-                    Generic AI (Robotic, Lecture & Em Dashes)
-                  </span>
-                  <p className="text-sm text-red-200/90 font-mono leading-relaxed">
-                    &ldquo;Great post! ✨ It&apos;s not just about thinking faster—it&apos;s about
-                    navigating a multidimensional cognitive landscape that serves as a testament
-                    to human evolution. What are your thoughts on this pivotal milestone? 🚀&rdquo;
-                  </p>
-                  <div className="mt-3 text-xs text-red-400/80">
-                    ⚠️ 4 robotic tells: hollow praise, em dash, &ldquo;not just X but Y&rdquo;,
-                    unwanted counter-question.
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-purple-950/20 border border-purple-900/40 rounded-xl p-5">
-                  <span className="text-[10px] font-semibold text-purple-400 uppercase tracking-wider block mb-2">
-                    OneReply Draft (1-Beat Sharp Analogy)
-                  </span>
-                  <p className="text-sm text-purple-100 font-sans leading-relaxed">
-                    &ldquo;Probably something we can&apos;t even simulate in our heads 💀 At that
-                    point it solves problems we don&apos;t even know exist yet.&rdquo;
-                  </p>
-                  <div className="mt-3 flex items-center gap-3 text-xs text-purple-400/90">
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px]">
-                      <Zap className="w-3.5 h-3.5 text-yellow-400" /> Done in 0.3s
-                    </span>
-                    <span>·</span>
-                    <span className="text-[11px] font-mono">112 / 280 chars</span>
-                    <span>·</span>
-                    <span className="text-[11px] font-mono text-emerald-400">Freshness: 100%</span>
-                  </div>
-                </div>
-              )}
+            <div className="craft-frame frame-card">
+              <div className="craft-inner p-6 space-y-3 h-full">
+                <span className="tag font-mono text-[10px]">STEP 03</span>
+                <h3 className="font-display text-lg font-bold text-[var(--fg)]">
+                  Press ⌘↵ to insert
+                </h3>
+                <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
+                  The draft drops directly into the active X composer. Review, tweak if desired, and publish with confidence.
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Feature Grid */}
-      <section className="py-16 px-6 max-w-6xl mx-auto w-full">
-        <div className="text-center mb-12">
-          <h2 className="text-2xl md:text-3xl font-bold text-white">
-            Designed Exclusively for X Conversational Culture
-          </h2>
-          <p className="text-sm text-zinc-400 mt-2">
-            One reply that actually works is better than ten interchangeable summaries.
-          </p>
-        </div>
+        {/* ==========================================================================
+            BENTO ARCHITECTURE GRID
+            ========================================================================== */}
+        <BentoGrid />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="craft-card p-6 text-left">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-4">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white mb-2">Deterministic Anti-AI Law</h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Regex linter rigorously purges em dashes, &ldquo;at its core&rdquo;, &ldquo;delve&rdquo;,
-              and corporate buzzwords. Your replies never read like a ChatGPT draft.
+        {/* ==========================================================================
+            COMPARISON SECTION (ANTI-SLOP)
+            ========================================================================== */}
+        <ComparisonSection />
+
+        {/* ==========================================================================
+            PRICING TIERS
+            ========================================================================== */}
+        <PricingSection />
+
+        {/* ==========================================================================
+            FINAL CTA HORIZON BANNER
+            ========================================================================== */}
+        <section className="craft-frame frame-master">
+          <div className="craft-inner p-8 sm:p-12 text-center flex flex-col items-center space-y-5">
+            <span className="badge-good px-2.5 py-0.5 text-xs font-mono">
+              Chrome Extension Ready
+            </span>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--fg)] max-w-xl">
+              Ready to write replies people actually read and respect?
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--muted)] max-w-lg leading-relaxed">
+              Install OneReply for free. Calibrate your voice profile in 60 seconds and start participating in high-value conversations on X.
             </p>
-          </div>
-
-          <div className="craft-card p-6 text-left">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-4">
-              <Feather className="w-5 h-5" />
+            <div className="pt-2">
+              <a
+                href="#demo"
+                className="btn-primary interactive-btn h-11 px-6 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Chrome className="w-4 h-4" />
+                <span>Add to Chrome for Free</span>
+                <kbd className="keycap">⌘↵</kbd>
+              </a>
             </div>
-            <h3 className="text-base font-bold text-white mb-2">Stylometric Voice Matching</h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Adopt your authentic rhythm from past tweets. OneReply mirrors your sentence brevity,
-              humor, and cadence without regurgitating old topics.
-            </p>
           </div>
+        </section>
+      </main>
 
-          <div className="craft-card p-6 text-left">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 mb-4">
-              <Sliders className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white mb-2">1-Tap Refinements</h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Instantly dial your reply shorter, punchier, witty, bolder, or softer pitch with a single
-              click. Insert directly into X without copy-pasting.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="mt-auto py-8 border-t border-zinc-800/80 text-center text-xs text-zinc-500">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span>© 2026 OneReply.</span>
-            <span>·</span>
-            <span>Crafted with Pip the Finch.</span>
-          </div>
-          <div className="flex gap-4">
-            <Link href="/dashboard" className="hover:text-zinc-300 transition-colors">
-              Dashboard
-            </Link>
-            <a href="https://x.com" target="_blank" rel="noreferrer" className="hover:text-zinc-300 transition-colors">
-              X / Twitter
-            </a>
-          </div>
-        </div>
-      </footer>
+      {/* Minimalist Craft Footer */}
+      <Footer />
     </div>
   );
 }

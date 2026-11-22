@@ -10,26 +10,50 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "var(--background)",
-        foreground: "var(--foreground)",
+        background: "var(--bg)",
+        foreground: "var(--fg)",
         border: "var(--border)",
-        surface: {
-          DEFAULT: "var(--surface)",
-          subtle: "var(--surface-subtle)",
-          muted: "var(--surface-muted)",
+        "border-strong": "var(--border-strong)",
+        muted: "var(--muted)",
+        "muted-strong": "var(--muted-strong)",
+        faint: "var(--faint)",
+        accent: {
+          DEFAULT: "var(--accent)",
+          strong: "var(--accent-strong)",
+          bg: "var(--accent-bg)",
+          border: "var(--accent-border)",
         },
-        brand: {
-          DEFAULT: "#000000",
-          accent: "#2563EB",
-          purple: "#9333EA",
+        good: {
+          DEFAULT: "var(--good)",
+          bg: "var(--good-bg)",
+          border: "var(--good-border)",
+        },
+        surface: {
+          DEFAULT: "var(--inner-bg)",
+          frame: "var(--frame-bg)",
+          soft: "var(--soft-bg)",
+          tile: "var(--tile-bg)",
+          pill: "var(--pill-bg)",
         },
       },
       fontFamily: {
-        sans: ["Plus Jakarta Sans", "Inter", "-apple-system", "sans-serif"],
+        sans: ["Satoshi", "Inter", "-apple-system", "sans-serif"],
+        display: ["Cabinet Grotesk", "Satoshi", "sans-serif"],
         mono: ["JetBrains Mono", "monospace"],
       },
       transitionTimingFunction: {
         craft: "cubic-bezier(0.23, 1, 0.32, 1)",
+        spring: "cubic-bezier(0.16, 1, 0.3, 1)",
+        modal: "cubic-bezier(0.32, 0.72, 0, 1)",
+      },
+      borderRadius: {
+        "craft-outer": "1.35rem",
+        "craft-inner": "1.12rem",
+      },
+      boxShadow: {
+        craft: "0 12px 40px rgba(0, 0, 0, 0.35)",
+        "craft-card": "0 20px 48px -16px rgba(0, 0, 0, 0.75)",
+        specular: "inset 0 1px 0 rgba(255, 255, 255, 0.15)",
       },
     },
   },
