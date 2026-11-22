@@ -1829,6 +1829,46 @@ video {
           transparent 58%
         );
       }
+      /* Context Card Author Avatar Ring: Inset recessed ring treatment */
+      #author-avatar {
+        width: 28px;
+        height: 28px;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1;
+        border-radius: 9999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow:
+          0 0 0 2px #27272A,
+          inset 0 1px 2px rgba(0, 0, 0, 0.50);
+      }
+      #author-avatar::before {
+        display: none;
+      }
+      #author-avatar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.50);
+      }
+      #author-avatar img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 9999px;
+      }
+      html.light #author-avatar {
+        border: 1px solid rgba(0, 0, 0, 0.08);
+        box-shadow:
+          0 0 0 2px #F4F4F5,
+          inset 0 1px 2px rgba(0, 0, 0, 0.10);
+      }
+      html.light #author-avatar::after {
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.10);
+      }
       .status-dot {
         background: var(--good);
         box-shadow: 0 0 0 2px var(--avatar-ring);
