@@ -1388,6 +1388,12 @@ function setupSegmentedHover() {
     seg.addEventListener("mouseleave", () => {
       hoverBox.style.opacity = "0";
     });
+
+    // Hide hover effect immediately when a tab is selected, so it doesn't
+    // linger until the mouse leaves the segment.
+    seg.addEventListener("click", () => {
+      hoverBox.style.opacity = "0";
+    });
   });
 }
 
