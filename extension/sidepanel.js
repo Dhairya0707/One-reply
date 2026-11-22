@@ -139,10 +139,10 @@ const fragmentShaderSource = `
 
       float cellSize = 13.0 * max(u_dpr, 1.0);
       vec2 meshUV = fract(gl_FragCoord.xy / cellSize) - 0.5;
-      float meshDot = 1.0 - smoothstep(0.045, 0.115, length(meshUV));
-      float meshLines = max(1.0 - smoothstep(0.0, 0.032, abs(meshUV.x)), 1.0 - smoothstep(0.0, 0.032, abs(meshUV.y))) * 0.22;
-      float meshPattern = (meshDot * 0.85 + meshLines) * (0.75 + 0.25 * n2);
-      float meshLight = clamp((activeMask * 0.95 + activeEdge * 0.72) * u_intensity, 0.0, 1.0);
+      float meshDot = 1.0 - smoothstep(0.030, 0.095, length(meshUV));
+      float meshLines = max(1.0 - smoothstep(0.0, 0.030, abs(meshUV.x)), 1.0 - smoothstep(0.0, 0.030, abs(meshUV.y))) * 0.25;
+      float meshPattern = (meshDot * 0.65 + meshLines * 0.75) * (0.75 + 0.25 * n2);
+      float meshLight = clamp((activeMask * 1.05 + activeEdge * 0.78) * u_intensity, 0.0, 1.0);
 
       float waveA = smoothstep(-0.65, 0.75, n1 + sin(uv.x * 2.8 + u_phase * 1.1) * 0.25);
       float waveB = smoothstep(-0.45, 0.85, n2 + cos(uv.x * 2.1 - u_phase * 0.9) * 0.22);
@@ -157,10 +157,10 @@ const fragmentShaderSource = `
       darkAurora = mix(darkAurora, darkRoyalGlow, waveB * 0.42);
       darkAurora = mix(darkAurora, darkViolet, u_prism * waveB * 0.45);
 
-      float darkStrength = clamp(activeMask * u_intensity, 0.0, 1.0);
+      float darkStrength = clamp(activeMask * u_intensity * 1.15, 0.0, 1.0);
       vec3 darkResult = mix(darkBase, darkAurora, darkStrength);
-      darkResult += darkRoyalGlow * activeEdge * (0.24 + 0.10 * n2) * u_intensity;
-      darkResult += vec3(0.58, 0.66, 1.0) * meshPattern * (0.010 + 0.085 * meshLight);
+      darkResult += darkRoyalGlow * activeEdge * (0.34 + 0.12 * n2) * u_intensity;
+      darkResult += vec3(0.58, 0.68, 1.0) * meshPattern * (0.014 + 0.110 * meshLight);
 
       vec3 lightBase       = vec3(0.968, 0.973, 0.988);
       vec3 lightPeriwinkle = vec3(0.820, 0.855, 0.995);
@@ -170,10 +170,10 @@ const fragmentShaderSource = `
       vec3 lightAurora = mix(lightPeriwinkle, lightCobaltMist, waveA);
       lightAurora = mix(lightAurora, lightOrchid, (0.28 + u_prism * 0.42) * waveB);
 
-      float lightStrength = clamp(activeMask * u_intensity * 1.05, 0.0, 1.0);
+      float lightStrength = clamp(activeMask * u_intensity * 1.20, 0.0, 1.0);
       vec3 lightResult = mix(lightBase, lightAurora, lightStrength);
-      lightResult = mix(lightResult, lightCobaltMist * 0.94, activeEdge * (0.28 + 0.10 * n2) * u_intensity);
-      lightResult = mix(lightResult, vec3(0.30, 0.38, 0.70), meshPattern * (0.008 + 0.075 * meshLight));
+      lightResult = mix(lightResult, lightCobaltMist * 0.94, activeEdge * (0.36 + 0.12 * n2) * u_intensity);
+      lightResult = mix(lightResult, vec3(0.28, 0.35, 0.68), meshPattern * (0.012 + 0.095 * meshLight));
 
       vec3 color = mix(darkResult, lightResult, u_theme);
       color += (ign(gl_FragCoord.xy) - 0.5) / 255.0 * 1.4;
@@ -232,34 +232,34 @@ try {
 
 let isLightMode = false;
 let targetTheme = 0.0, currentTheme = 0.0;
-let targetElevation = 3.0, currentElevation = 3.0;
-let targetIntensity = 0.62, currentIntensity = 0.62;
+let targetElevation = 2.35, currentElevation = 2.35;
+let targetIntensity = 0.82, currentIntensity = 0.82;
 let targetTopShift = 0.05, currentTopShift = 0.05;
-let targetSpeed = 0.16, currentSpeed = 0.16;
-let targetPrism = 0.32, currentPrism = 0.32;
+let targetSpeed = 0.18, currentSpeed = 0.18;
+let targetPrism = 0.40, currentPrism = 0.40;
 let typingBoost = 0.0;
 let targetMouse = { x: 0.5, y: 0.5 }, currentMouse = { x: 0.5, y: 0.5 };
 let currentDpr = Math.min(window.devicePixelRatio || 1, 2);
 
 function setShaderState(state) {
   if (state === "generating") {
-    targetElevation = 2.0;
-    targetIntensity = 1.18;
+    targetElevation = 1.75;
+    targetIntensity = 1.30;
     targetTopShift = 1.0;
-    targetSpeed = 0.45;
+    targetSpeed = 0.48;
     targetPrism = 0.95;
   } else if (state === "focused") {
-    targetElevation = 2.4;
-    targetIntensity = 0.88;
+    targetElevation = 2.05;
+    targetIntensity = 1.02;
     targetTopShift = 0.15;
-    targetSpeed = 0.28;
-    targetPrism = 0.58;
+    targetSpeed = 0.30;
+    targetPrism = 0.64;
   } else {
-    targetElevation = 3.0;
-    targetIntensity = 0.62;
+    targetElevation = 2.35;
+    targetIntensity = 0.82;
     targetTopShift = 0.05;
-    targetSpeed = 0.16;
-    targetPrism = 0.32;
+    targetSpeed = 0.18;
+    targetPrism = 0.40;
   }
 }
 
