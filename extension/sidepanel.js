@@ -773,8 +773,39 @@ function renderPost(post) {
   const avatar = $("author-avatar");
   if (avatar) {
     const initial = (authorName.replace(/^@/, "").trim()[0] || "A").toUpperCase();
-    avatar.textContent = initial;
-    avatar.style.backgroundColor = getAvatarColor(post?.authorHandle || authorName);
+    const fallbackColor = getAvatarColor(post?.authorHandle || authorName);
+
+    const showFallback = () => {
+      avatar.innerHTML = "";
+      avatar.textContent = initial;
+      avatar.style.backgroundColor = fallbackColor;
+      avatar.removeAttribute("title");
+    };
+
+    if (post?.authorAvatarUrl) {
+      avatar.innerHTML = "";
+      avatar.textContent = "";
+      avatar.style.backgroundColor = fallbackColor; // Seamless placeholder background while loading (avoids layout shift)
+      avatar.title = authorName;
+
+      const img = document.createElement("img");
+      img.src = post.authorAvatarUrl;
+      img.alt = authorName;
+      img.className = "w-full h-full object-cover rounded-full pointer-events-none select-none";
+      img.referrerPolicy = "no-referrer";
+
+      img.onload = () => {
+        avatar.style.backgroundColor = "transparent";
+      };
+
+      img.onerror = () => {
+        showFallback();
+      };
+
+      avatar.appendChild(img);
+    } else {
+      showFallback();
+    }
   }
 
   // 2. Post snippet & full text
@@ -1123,26 +1154,59 @@ function submitAngle() {
 // -----------------------------------------------------------------------------
 // 11. INSERT & COPY ACTIONS
 // -----------------------------------------------------------------------------
+let isInsertingReply = false;
 async function insertReply() {
+  if (isInsertingReply) return;
   const text = draftTextarea?.value.trim();
   if (!text) {
     showToast("No draft to insert");
     return;
   }
 
+  const opId = `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  console.log(`[OneReply][${opId}] Insert button clicked`);
+
+  isInsertingReply = true;
+  const insertBtn = $("insert-btn");
+  if (insertBtn) insertBtn.disabled = true;
+
   try {
     const tab = await getActiveTab();
     if (tab && tab.id) {
-      await sendTabMessage(tab.id, { type: "INSERT_REPLY", text });
+      const res = await sendTabMessage(tab.id, {
+        type: "INSERT_REPLY",
+        text,
+        opId,
+      });
+
+      console.log(`[OneReply][${opId}] Insertion response:`, res);
+
       const label = $("insert-label");
-      if (label) label.textContent = "Inserted ✓";
-      showToast("Inserted into X reply composer");
-      setTimeout(() => {
-        if (label) label.textContent = "Insert into reply";
-      }, 1800);
+      if (res?.fallbackCopied) {
+        showToast("Copied draft to clipboard (paste into X)");
+      } else if (res?.reason === "already_present") {
+        showToast("Draft already in reply composer");
+        if (label) label.textContent = "Inserted ✓";
+        setTimeout(() => {
+          if (label) label.textContent = "Insert into reply";
+        }, 1500);
+      } else {
+        if (label) label.textContent = "Inserted ✓";
+        showToast("Inserted into X reply composer");
+        setTimeout(() => {
+          if (label) label.textContent = "Insert into reply";
+        }, 1800);
+      }
     }
   } catch (err) {
+    console.error(`[OneReply][${opId}] Insertion error:`, err.message);
     showToast(err.message || "Could not insert into X");
+  } finally {
+    // Release the insertion lock after frame settles to prevent bounce
+    setTimeout(() => {
+      isInsertingReply = false;
+      if (insertBtn) insertBtn.disabled = false;
+    }, 200);
   }
 }
 

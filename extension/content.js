@@ -1,3 +1,14 @@
+import {
+  findActiveComposer,
+  determineInsertionAction,
+  dispatchPasteEvent,
+  verifyComposerContent,
+  checkAndMarkOpId,
+  logInsertionStage,
+  LogStage,
+} from "./core/composer-insertion.js";
+import { extractAuthorAvatar } from "./core/avatar-extractor.js";
+
 (() => {
   if (window.__ONE_REPLY_CONTENT_INITIALIZED__) {
     return;
@@ -228,6 +239,13 @@
 
   const getPost = () => {
     const statusMatch = location.pathname.match(/\/status\/(\d+)/);
+
+    // Only extract post context when viewing a specific post page.
+    // On the home feed, profile pages, notifications, etc., there is no
+    // single focal post to detect, so return null to avoid broadcasting
+    // a random tweet from the timeline as the "current post".
+    if (!statusMatch) return null;
+
     let article = null;
     if (statusMatch) {
       article = [...document.querySelectorAll("article")].find((a) =>
@@ -262,7 +280,7 @@
       ? new URL(href, location.origin).href
       : location.href;
 
-    // 2. Author display name & @handle
+    // 2. Author display name, @handle & profile picture
     const userElem = article.querySelector('[data-testid="User-Name"]');
     let authorName = "";
     let authorHandle = "";
@@ -277,6 +295,8 @@
         authorName = userText.split("\n")[0].trim();
       }
     }
+
+    const authorAvatarUrl = extractAuthorAvatar(article, authorHandle, getLoggedInHandle());
 
     // 3. Main post text & quoted tweet separation
     const allTextNodes = [
@@ -583,6 +603,7 @@
       text,
       authorName: authorName || "Author",
       authorHandle: authorHandle || "",
+      authorAvatarUrl: authorAvatarUrl || null,
       url: canonicalUrl,
       cardContext: cardContext || null,
       cardTitle: cardTitle || null,
@@ -640,103 +661,20 @@
   };
 
   const clearThreadContextHighlights = () => {
-    document
-      .querySelectorAll(".onereply-context-pill")
-      .forEach((b) => b.remove());
     document.querySelectorAll("[data-onereply-context]").forEach((article) => {
       article.removeAttribute("data-onereply-context");
-      article.style.borderLeft = "";
-      article.style.backgroundColor = "";
-      article.style.transition = "";
+      article.removeAttribute("data-onereply-context-index");
     });
   };
 
   const markThreadContextTweet = (replyArticle, index) => {
     if (!replyArticle || !isContextAwarenessEnabled) return;
-    if (
-      replyArticle.dataset.onereplyContext === "true" ||
-      replyArticle.querySelector(".onereply-context-pill")
-    ) {
-      return;
-    }
+    if (replyArticle.dataset.onereplyContext === "true") return;
+
+    // Mark with a data attribute only — never inject DOM nodes or inline styles
+    // into X's React-managed article elements, which causes layout mesh on re-render.
     replyArticle.dataset.onereplyContext = "true";
-
-    // Subtle royal purple indicator border & soft ambient tint
-    replyArticle.style.borderLeft = "3px solid #9333EA";
-    replyArticle.style.backgroundColor = "rgba(147, 51, 234, 0.035)";
-    replyArticle.style.transition =
-      "border-color 0.2s ease, background-color 0.2s ease";
-
-    // Header badge
-    const badge = document.createElement("div");
-    badge.className = "onereply-context-pill";
-    badge.title = `OneReply Context: Reply #${index} analyzed for room vibe & sarcasm calibration`;
-    badge.style.cssText = `
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      margin-left: auto;
-      margin-right: 8px;
-      padding: 2.5px 8px;
-      background: rgba(147, 51, 234, 0.1);
-      color: #9333EA;
-      border: 1px solid rgba(147, 51, 234, 0.28);
-      border-radius: 9999px;
-      font: 600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      line-height: 1.2;
-      user-select: none;
-      cursor: default;
-      z-index: 5;
-      flex-shrink: 0;
-    `;
-
-    // Static SVG speech bubble icon (safe, no innerHTML)
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("width", "10");
-    svg.setAttribute("height", "10");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "2.2");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
-    const path = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "path",
-    );
-    path.setAttribute(
-      "d",
-      "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
-    );
-    svg.appendChild(path);
-
-    const label = document.createElement("span");
-    label.textContent = "OneReply Context";
-
-    badge.appendChild(svg);
-    badge.appendChild(label);
-
-    badge.addEventListener("click", (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-    });
-
-    // Mount in header line right before the 3-dots caret menu, or fall back to user-name container
-    const caret = replyArticle.querySelector('[data-testid="caret"]');
-    if (caret && caret.parentNode) {
-      caret.parentNode.insertBefore(badge, caret);
-    } else {
-      const userElem = replyArticle.querySelector('[data-testid="User-Name"]');
-      if (userElem) {
-        userElem.appendChild(badge);
-      } else {
-        replyArticle.style.position = "relative";
-        badge.style.position = "absolute";
-        badge.style.top = "10px";
-        badge.style.right = "14px";
-        replyArticle.appendChild(badge);
-      }
-    }
+    replyArticle.dataset.onereplyContextIndex = String(index);
   };
 
   // -------------------------------------------------------------
@@ -744,51 +682,17 @@
   // -------------------------------------------------------------
   const highlightCapturedTweet = (article, captureIndex) => {
     if (!article || article.dataset.onereplyCaptured === "true") return;
+
+    // Mark with a data attribute only — never inject DOM nodes or inline styles
+    // into X's React-managed article elements, which causes layout mesh on re-render.
     article.dataset.onereplyCaptured = "true";
-
-    // Apply clean temporary highlight box
-    article.style.position = "relative";
-    article.style.outline = "2px solid #4BA8F7";
-    article.style.outlineOffset = "-2px";
-    article.style.borderRadius = "12px";
-    article.style.backgroundColor = "rgba(75, 168, 247, 0.06)";
-    article.style.transition = "outline 0.2s ease, background-color 0.2s ease";
-
-    // Corner pill: ✓ Captured #N
-    const badge = document.createElement("div");
-    badge.className = "onereply-captured-badge";
-    badge.textContent = `✓ Captured #${captureIndex}`;
-    badge.style.cssText = `
-      position: absolute;
-      top: 8px;
-      right: 12px;
-      z-index: 10;
-      background: #121316;
-      color: #ffffff;
-      font: 600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      padding: 3px 8px;
-      border-radius: 9999px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
-      pointer-events: none;
-      user-select: none;
-    `;
-    article.appendChild(badge);
+    article.dataset.onereplyCapturedIndex = String(captureIndex);
   };
 
   const clearCapturedHighlights = () => {
-    document
-      .querySelectorAll(".onereply-captured-badge")
-      .forEach((b) => b.remove());
     document.querySelectorAll("[data-onereply-captured]").forEach((article) => {
       article.removeAttribute("data-onereply-captured");
-      article.style.outline = "";
-      article.style.outlineOffset = "";
-      article.style.borderRadius = "";
-      article.style.backgroundColor = "";
-      article.style.transition = "";
-      if (article.style.position === "relative") {
-        article.style.position = "";
-      }
+      article.removeAttribute("data-onereply-captured-index");
     });
   };
 
@@ -1130,6 +1034,8 @@
     step();
   };
 
+  let lastInsertedDraft = null;
+
   // Message listener
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === "GET_POST" || message?.type === "GET_CURRENT_POST") {
@@ -1138,14 +1044,25 @@
     }
 
     if (message?.type === "INSERT_REPLY_TEXT" || message?.type === "INSERT_REPLY") {
+      const opId = message.opId || `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const textToInsert = message.text || "";
       const targetPostId = message.postId || null;
 
+      logInsertionStage(LogStage.RECEIVED, opId);
+
+      // Check idempotency guard (protects against duplicate messaging/retransmission)
+      const { isDuplicate } = checkAndMarkOpId(opId);
+      if (isDuplicate) {
+        logInsertionStage(LogStage.COMPLETED, opId, { skipped: true, reason: "duplicate_opId" });
+        sendResponse({ success: true, opId, inserted: false, reason: "duplicate_opId" });
+        return false;
+      }
+
       (async () => {
-        // 1. Look for an already-open X reply composer
-        let composer = document.querySelector(
-          'div[data-testid="tweetTextarea_0"], div[role="textbox"][contenteditable="true"]',
-        );
+        logInsertionStage(LogStage.OPERATION_STARTED, opId);
+
+        // 1. Locate active X reply composer (modal popup has priority over background inline)
+        let { element: composer, type: composerType } = findActiveComposer(document);
 
         // 2. If no composer is mounted, locate the focal tweet and click its native reply button
         if (!composer) {
@@ -1177,54 +1094,89 @@
             const replyBtn = targetArticle.querySelector('[data-testid="reply"]');
             if (replyBtn) {
               replyBtn.click();
-              // Wait ~350ms for X's modal or inline composer to mount
-              await new Promise((r) => setTimeout(r, 350));
-              composer = document.querySelector(
-                'div[data-testid="tweetTextarea_0"], div[role="textbox"][contenteditable="true"]',
-              );
+              // Poll up to 1000ms for X's modal or inline composer to mount
+              for (let i = 0; i < 20; i++) {
+                await new Promise((r) => setTimeout(r, 50));
+                const found = findActiveComposer(document);
+                if (found.element) {
+                  composer = found.element;
+                  composerType = found.type;
+                  break;
+                }
+              }
             }
           }
         }
 
-        // 3. If composer found, focus and insert
+        // 3. If composer found, safely focus and insert using Draft.js native pipeline
         if (composer) {
+          logInsertionStage(LogStage.TARGET_IDENTIFIED, opId, { type: composerType });
+
           try {
-            composer.focus();
+            const currentContent = composer.textContent || composer.innerText || "";
+            const decision = determineInsertionAction(currentContent, textToInsert, lastInsertedDraft);
 
-            // Select all existing text if any to replace
-            const selection = window.getSelection();
-            const range = document.createRange();
-            range.selectNodeContents(composer);
-            selection.removeAllRanges();
-            selection.addRange(range);
-
-            const inserted = document.execCommand("insertText", false, textToInsert);
-            if (!inserted) {
-              composer.textContent = textToInsert;
-              composer.dispatchEvent(
-                new InputEvent("input", {
-                  bubbles: true,
-                  cancelable: true,
-                  inputType: "insertText",
-                  data: textToInsert,
-                }),
-              );
+            if (decision.action === "skip") {
+              logInsertionStage(LogStage.COMPLETED, opId, { skipped: true, reason: decision.reason });
+              sendResponse({ success: true, opId, inserted: false, reason: decision.reason });
+              return;
             }
 
+            const pasteMode = decision.action === "replace_previous" ? "replace" : "cursor";
+
+            // Dispatch single native-like paste event with DataTransfer payload.
+            // Draft.js intercepts this via its internal editOnPaste / handlePastedText handler.
+            // Because this is a synthetic event (isTrusted: false), Chrome never triggers
+            // native DOM insertion, preventing double text insertion.
+            // Draft.js updates its EditorState cleanly:
+            // - Preserves <div data-contents="true"> and <span data-offset-key>
+            // - Automatically hides the .public-DraftEditorPlaceholder-root
+            // - Enables the native "Reply" button ([data-testid="tweetButtonInline"])
+            // - Preserves single-character Backspace / Delete behavior
+            logInsertionStage(LogStage.UPDATE_DISPATCHED, opId, { mode: pasteMode, action: decision.action });
+            dispatchPasteEvent(composer, textToInsert, pasteMode);
+
+            // Wait for React to process batched render and reconcile into DOM
+            const isVerified = await verifyComposerContent(composer, textToInsert, 220);
+            logInsertionStage(LogStage.VERIFIED, opId, { verified: isVerified });
+
+            if (isVerified) {
+              lastInsertedDraft = textToInsert;
+              composer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              logInsertionStage(LogStage.COMPLETED, opId, { success: true });
+              sendResponse({ success: true, opId, inserted: true, verified: true });
+              return;
+            }
+
+            // Fallback ONLY if paste event was completely ignored (isVerified === false after waiting)
+            // Use execCommand('insertText') without destroying DOM nodes
+            logInsertionStage(LogStage.UPDATE_DISPATCHED, opId, { mode: "execCommand_fallback" });
+            if (pasteMode === "replace") {
+              document.execCommand("selectAll", false, null);
+            }
+            document.execCommand("insertText", false, textToInsert);
+
+            const fallbackVerified = await verifyComposerContent(composer, textToInsert, 150);
+            logInsertionStage(LogStage.VERIFIED, opId, { fallbackVerified });
+
+            lastInsertedDraft = textToInsert;
             composer.scrollIntoView({ behavior: "smooth", block: "nearest" });
-            sendResponse({ success: true, inserted: true });
+            logInsertionStage(LogStage.COMPLETED, opId, { success: true, fallback: true });
+            sendResponse({ success: true, opId, inserted: true, verified: fallbackVerified });
             return;
           } catch (err) {
+            logInsertionStage(LogStage.FAILED, opId, { error: err.message });
             // Fall through to clipboard fallback
           }
         }
 
         // 4. Fallback if composer still cannot be found: copy to clipboard
+        logInsertionStage(LogStage.FAILED, opId, { reason: "no_composer_found" });
         try {
           await navigator.clipboard.writeText(textToInsert);
-          sendResponse({ success: true, fallbackCopied: true });
+          sendResponse({ success: true, opId, fallbackCopied: true });
         } catch (clipErr) {
-          sendResponse({ success: false, reason: "no_composer" });
+          sendResponse({ success: false, opId, reason: "no_composer" });
         }
       })();
       return true; // Keep channel open for async response
