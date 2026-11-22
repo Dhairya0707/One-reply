@@ -19,7 +19,13 @@ import {
   MessageSquare,
   Flame,
   Layers,
+  Radio,
+  Clock,
+  Compass,
 } from "lucide-react";
+import { VoiceAuroraWave } from "@/components/wensity/voice-aurora-wave";
+import { CopyButton } from "@/components/wensity/copy-button";
+import { TextShimmer } from "@/components/wensity/text-shimmer";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8787";
 
@@ -33,10 +39,13 @@ export default function DashboardPage() {
   const [tone, setTone] = useState("Casual");
   const [style, setStyle] = useState("Plain");
   const [length, setLength] = useState("Short");
+  const [approach, setApproach] = useState<"auto" | "value_first" | "contrarian" | "question">("auto");
   const [allowEmoji, setAllowEmoji] = useState(true);
   const [algoMode, setAlgoMode] = useState(false);
   const [humanTone, setHumanTone] = useState(true);
   const [contextAware, setContextAware] = useState(true);
+  const [softPitch, setSoftPitch] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
 
   // Voice Studio state
   const [profileMarkdown, setProfileMarkdown] = useState("");
@@ -52,7 +61,6 @@ export default function DashboardPage() {
 
   // Extension sync state
   const [sessionToken, setSessionToken] = useState<string>("");
-  const [copiedToken, setCopiedToken] = useState<boolean>(false);
   const [isExtensionDetected, setIsExtensionDetected] = useState<boolean>(false);
   const [isExtensionSynced, setIsExtensionSynced] = useState<boolean>(false);
   const [syncStatusText, setSyncStatusText] = useState<string>("");
@@ -134,6 +142,7 @@ export default function DashboardPage() {
           if (prefs.tone) setTone(prefs.tone);
           if (prefs.style) setStyle(prefs.style);
           if (prefs.length) setLength(prefs.length);
+          if (prefs.tactic) setApproach(prefs.tactic);
           if (typeof prefs.allowEmoji === "boolean") setAllowEmoji(prefs.allowEmoji);
           if (typeof prefs.algoMode === "boolean") setAlgoMode(prefs.algoMode);
           if (typeof prefs.humanTone === "boolean") setHumanTone(prefs.humanTone);
@@ -175,8 +184,8 @@ export default function DashboardPage() {
           algoMode,
           humanTone,
           contextAware,
-          tactic: "auto",
-          pitch: "off",
+          tactic: approach,
+          pitch: softPitch ? "soft" : "off",
           spin: "steady",
         }),
       });
@@ -212,14 +221,6 @@ export default function DashboardPage() {
       setVoiceSaveStatus(`Error: ${err.message}`);
     } finally {
       setTimeout(() => setVoiceSaveStatus(""), 3000);
-    }
-  };
-
-  const handleCopyToken = () => {
-    if (sessionToken) {
-      navigator.clipboard.writeText(sessionToken);
-      setCopiedToken(true);
-      setTimeout(() => setCopiedToken(false), 2500);
     }
   };
 
@@ -291,7 +292,7 @@ export default function DashboardPage() {
             <div className="craft-frame frame-card">
               <div className="craft-inner p-4 space-y-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-[9px] bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center font-bold text-white text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
+                  <div className="w-9 h-9 rounded-[9px] bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center font-bold text-white text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] shrink-0">
                     {user?.firstName?.charAt(0) || "1R"}
                   </div>
                   <div className="min-w-0">
@@ -361,7 +362,7 @@ export default function DashboardPage() {
                     <div className="flex items-start justify-between pb-3 hairline-b">
                       <div>
                         <span className="tag font-mono text-[10px] uppercase">Usage & Quota</span>
-                        <h2 className="font-display text-xl font-bold text-[var(--fg)] mt-1">
+                        <h2 className="font-display text-xl font-bold tracking-tight text-[var(--fg)] mt-1">
                           Daily Generation Allowance
                         </h2>
                         <p className="text-xs text-[var(--muted)] mt-0.5">
@@ -463,14 +464,13 @@ export default function DashboardPage() {
                             <span>Pair with Extension</span>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={handleCopyToken}
-                            className="tile interactive-btn h-9 px-3.5 rounded-[10px] text-xs font-medium flex items-center gap-1.5 cursor-pointer text-[var(--muted-strong)] hover:text-white"
-                          >
-                            {copiedToken ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                            <span>{copiedToken ? "Copied" : "Copy session token"}</span>
-                          </button>
+                          <CopyButton
+                            value={sessionToken}
+                            variant="label"
+                            labels={{ copy: "Copy Session Token", copied: "Token Copied!", failed: "Failed" }}
+                            size="sm"
+                            className="h-9 rounded-[10px]"
+                          />
                         </div>
 
                         {syncStatusText && (
@@ -495,8 +495,8 @@ export default function DashboardPage() {
                 <div className="craft-inner p-6 space-y-6">
                   <div className="flex items-start justify-between pb-3 hairline-b">
                     <div>
-                      <span className="tag font-mono text-[10px] uppercase">Voice Profile</span>
-                      <h2 className="font-display text-xl font-bold text-[var(--fg)] mt-1">
+                      <span className="tag font-mono text-[10px] uppercase">Voice Studio</span>
+                      <h2 className="font-display text-xl font-bold tracking-tight text-[var(--fg)] mt-1">
                         Authentic Stylometric Model
                       </h2>
                       <p className="text-xs text-[var(--muted)] mt-0.5">
@@ -509,18 +509,39 @@ export default function DashboardPage() {
                     </span>
                   </div>
 
+                  {/* Free Wensity Voice Aurora Visualizer */}
+                  <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--soft-bg)] flex flex-col items-center justify-center text-center space-y-4">
+                    <VoiceAuroraWave size={150} demo={true} label="Voice Cadence Visualizer" />
+                    <div className="grid grid-cols-3 gap-3 w-full max-w-sm pt-2 hairline-t text-center font-mono">
+                      <div className="p-2 rounded-lg bg-[var(--inner-bg)] border border-[var(--border)]">
+                        <div className="text-sm font-bold text-[var(--fg)]">40</div>
+                        <div className="text-[10px] text-[var(--faint)]">Original posts</div>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[var(--inner-bg)] border border-[var(--border)]">
+                        <div className="text-sm font-bold text-[var(--fg)]">50</div>
+                        <div className="text-[10px] text-[var(--faint)]">Replies</div>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[var(--inner-bg)] border border-[var(--border)]">
+                        <div className="text-sm font-bold text-emerald-400">98%</div>
+                        <div className="text-[10px] text-[var(--faint)]">Cadence Match</div>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Profile Markdown Textarea */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-medium text-[var(--muted-strong)]">
                         Synthesized Stylometric Rules
                       </label>
-                      <span className="text-[10.5px] font-mono text-[var(--faint)]">
-                        Markdown format
-                      </span>
+                      <CopyButton
+                        value={profileMarkdown || "No rules generated yet."}
+                        variant="icon"
+                        size="sm"
+                      />
                     </div>
                     <textarea
-                      rows={8}
+                      rows={7}
                       value={profileMarkdown}
                       onChange={(e) => setProfileMarkdown(e.target.value)}
                       placeholder="Your synthesized voice profile will appear here once scanned in the extension..."
@@ -568,7 +589,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between pb-3 hairline-b">
                     <div>
                       <span className="tag font-mono text-[10px] uppercase">Default Settings</span>
-                      <h2 className="font-display text-xl font-bold text-[var(--fg)] mt-1">
+                      <h2 className="font-display text-xl font-bold tracking-tight text-[var(--fg)] mt-1">
                         Default Generation Dials
                       </h2>
                       <p className="text-xs text-[var(--muted)] mt-0.5">
@@ -622,7 +643,35 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  {/* Toggles */}
+                  {/* Approach Strategy Pills */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-[var(--muted-strong)]">
+                      Default Approach Strategy
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      {[
+                        { id: "auto", label: "Match post" },
+                        { id: "value_first", label: "Agree & add" },
+                        { id: "contrarian", label: "Contrarian" },
+                        { id: "question", label: "Ask question" },
+                      ].map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setApproach(item.id as any)}
+                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                            approach === item.id
+                              ? "border-indigo-500 bg-indigo-500/10 text-indigo-300 font-semibold shadow-sm"
+                              : "border-[var(--border)] bg-[var(--soft-bg)] text-[var(--muted)] hover:text-white"
+                          }`}
+                        >
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Feature Toggles */}
                   <div className="space-y-3 pt-2">
                     <label className="flex items-center gap-3 cursor-pointer select-none">
                       <input

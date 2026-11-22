@@ -5,8 +5,8 @@ import Link from "next/link";
 
 export function Footer() {
   return (
-    <footer className="mt-20 border-t border-[var(--border)] py-12 px-6">
-      <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-[var(--muted)]">
+    <footer className="mt-20 border-t border-[var(--border)] py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-[var(--muted)]">
         {/* Brand & System Status */}
         <div className="flex items-center gap-3">
           <div className="w-5 h-5 rounded-[6px] bg-indigo-600 flex items-center justify-center font-mono font-bold text-white text-[9px]">

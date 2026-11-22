@@ -1,13 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
-import { ArrowRight, Chrome, Sparkles } from "lucide-react";
+import { ArrowRight, Chrome, Menu, X, Sparkles } from "lucide-react";
 
 export function Navbar() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
-    <header className="sticky top-4 z-50 max-w-5xl mx-auto px-4 w-full">
+    <header className="sticky top-4 z-50 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
       <div className="craft-frame frame-nav">
         <div className="craft-inner px-4 py-2.5 flex items-center justify-between gap-3">
           {/* Brand Logo & Pill */}
@@ -26,13 +28,13 @@ export function Navbar() {
             </div>
           </Link>
 
-          {/* Navigation Anchors */}
+          {/* Navigation Anchors (Desktop) */}
           <nav className="hidden md:flex items-center gap-5 text-[12.5px] font-medium text-[var(--muted)]">
             <a
               href="#demo"
               className="hover:text-[var(--fg)] transition-colors"
             >
-              Demo
+              Sidepanel Twin
             </a>
             <a
               href="#how-it-works"
@@ -61,7 +63,7 @@ export function Navbar() {
           </nav>
 
           {/* Actions & Auth */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <SignedIn>
               <Link
                 href="/dashboard"
@@ -92,14 +94,67 @@ export function Navbar() {
 
               <a
                 href="#demo"
-                className="btn-primary interactive-btn h-8 px-3 rounded-[9px] text-[11.5px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="btn-primary interactive-btn h-8 px-3 rounded-[9px] text-[11.5px] font-semibold hidden sm:flex items-center gap-1.5 cursor-pointer shadow"
               >
                 <Chrome className="w-3.5 h-3.5" />
                 <span>Add to Chrome</span>
               </a>
             </SignedOut>
+
+            {/* Mobile Hamburger Button */}
+            <button
+              type="button"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              className="tile md:hidden w-8 h-8 rounded-[8px] text-[var(--muted)] cursor-pointer"
+              aria-label="Toggle mobile menu"
+            >
+              {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Dropdown Menu */}
+        {mobileOpen && (
+          <div className="md:hidden px-4 py-3 hairline-t space-y-2 bg-[var(--sheet-bg)]/95 backdrop-blur-xl animate-in slide-in-from-top-2">
+            <nav className="flex flex-col gap-2 text-xs font-medium text-[var(--muted-strong)]">
+              <a
+                href="#demo"
+                onClick={() => setMobileOpen(false)}
+                className="px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+              >
+                Sidepanel Twin
+              </a>
+              <a
+                href="#how-it-works"
+                onClick={() => setMobileOpen(false)}
+                className="px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+              >
+                How it works
+              </a>
+              <a
+                href="#features"
+                onClick={() => setMobileOpen(false)}
+                className="px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+              >
+                Features
+              </a>
+              <a
+                href="#pricing"
+                onClick={() => setMobileOpen(false)}
+                className="px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+              >
+                Pricing
+              </a>
+              <Link
+                href="/dashboard"
+                onClick={() => setMobileOpen(false)}
+                className="px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors text-indigo-300 font-semibold"
+              >
+                Control Plane Dashboard
+              </Link>
+            </nav>
+          </div>
+        )}
       </div>
     </header>
   );
