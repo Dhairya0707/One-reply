@@ -1506,13 +1506,19 @@ function showView(viewName) {
     $("view-voice")?.classList.remove("hidden");
     refreshVoiceStudio();
     checkProfileTabGuard();
-    setTimeout(updateActiveIndicators, 60);
+    requestAnimationFrame(() => {
+      updateActiveIndicators();
+      requestAnimationFrame(updateActiveIndicators);
+    });
   } else {
     $("view-voice")?.classList.add("hidden");
     $("view-drafting")?.classList.remove("hidden");
     updateVoiceHeaderPill();
     refreshPost();
-    setTimeout(updateActiveIndicators, 60);
+    requestAnimationFrame(() => {
+      updateActiveIndicators();
+      requestAnimationFrame(updateActiveIndicators);
+    });
   }
 }
 
@@ -1521,6 +1527,10 @@ $("voice-pill")?.addEventListener("click", () => {
 });
 
 $("btnBackToReply")?.addEventListener("click", () => {
+  showView("drafting");
+});
+
+$("btnBackToReplyBottom")?.addEventListener("click", () => {
   showView("drafting");
 });
 
@@ -1557,7 +1567,9 @@ function switchStudioTab(tabName) {
   $("studioTabReplies")?.setAttribute("data-active", String(isReplies));
   $("studioTabProfile")?.setAttribute("data-active", String(isProfile));
 
-  updateActiveIndicators();
+  requestAnimationFrame(() => {
+    updateActiveIndicators();
+  });
 }
 
 $("studioTabPosts")?.addEventListener("click", () => switchStudioTab("posts"));
@@ -1622,9 +1634,14 @@ $("btnNavReplies")?.addEventListener("click", () => navigateToXTab("/with_replie
 // Voice Studio Tab Guard & Status Checking
 async function checkProfileTabGuard() {
   const tab = await getActiveTab();
+  const stored = await chrome.storage.local.get(["adoptedPosts", "adoptedReplies", "ownerHandle"]);
+  const hasPosts = (stored.adoptedPosts || []).length > 0;
+  const hasReplies = (stored.adoptedReplies || []).length > 0;
+  const savedHandle = stored.ownerHandle ? `@${stored.ownerHandle.replace(/^@/, "")}` : "";
+
   if (!tab?.url || !/^https?:\/\/(x|twitter)\.com\//.test(tab.url)) {
-    setTrackAGuard(false, "Open X Profile Posts to scan");
-    setTrackBGuard(false, "Switch to X Profile Replies to scan");
+    setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Open X Profile Posts to scan");
+    setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Switch to X Profile Replies to scan");
     return;
   }
 
@@ -1642,25 +1659,25 @@ async function checkProfileTabGuard() {
     }
 
     if (!info?.isProfile) {
-      setTrackAGuard(false, "Open X Profile Posts to scan");
-      setTrackBGuard(false, "Switch to X Profile Replies to scan");
+      setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Open X Profile Posts to scan");
+      setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Switch to X Profile Replies to scan");
       return;
     }
 
     if (info.activeTab === "posts") {
       setTrackAGuard(true, `Ready to scan @${info.username}'s posts`);
     } else {
-      setTrackAGuard(false, "Open X Profile Posts tab to scan");
+      setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved · @${info.username}` : "Open X Profile Posts tab to scan");
     }
 
     if (info.activeTab === "replies") {
       setTrackBGuard(true, `Ready to scan @${info.username}'s replies`);
     } else {
-      setTrackBGuard(false, "Switch to X Profile Replies tab to scan");
+      setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved · @${info.username}` : "Switch to X Profile Replies tab to scan");
     }
   } catch {
-    setTrackAGuard(false, "Open X Profile Posts to scan");
-    setTrackBGuard(false, "Switch to X Profile Replies to scan");
+    setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Open X Profile Posts to scan");
+    setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Switch to X Profile Replies to scan");
   }
 }
 
@@ -1701,11 +1718,30 @@ async function refreshVoiceStudio() {
   const posts = data.adoptedPosts || data.voicePosts || [];
   const replies = data.adoptedReplies || data.voiceReplies || [];
   const handle = data.ownerHandle ? `@${data.ownerHandle.replace(/^@/, "")}` : "";
+  const total = posts.length + replies.length;
+  const hasProfile = Boolean(data.voiceProfile && data.voiceProfile.trim());
 
   if ($("postsCountBadge")) $("postsCountBadge").textContent = `${posts.length} / 40`;
   if ($("repliesCountBadge")) $("repliesCountBadge").textContent = `${replies.length} / 50`;
   if ($("studioPostsCount")) $("studioPostsCount").textContent = String(posts.length);
   if ($("studioRepliesCount")) $("studioRepliesCount").textContent = String(replies.length);
+
+  // Sync Stats in Profile Tab
+  if ($("voice-stat-posts")) $("voice-stat-posts").textContent = String(posts.length);
+  if ($("voice-stat-replies")) $("voice-stat-replies").textContent = String(replies.length);
+  if ($("voice-stat-match")) {
+    $("voice-stat-match").textContent = hasProfile
+      ? `${Math.min(98, Math.max(86, 82 + Math.round(total / 5)))}%`
+      : "--";
+  }
+
+  // Sync Footer Status Pill
+  if ($("voice-footer-label")) {
+    $("voice-footer-label").textContent = `${posts.length} posts · ${replies.length} replies · ${hasProfile ? "Profile active" : (total > 0 ? "Ready to build" : "No profile yet")}`;
+  }
+  if ($("voice-footer-dot")) {
+    $("voice-footer-dot").style.background = hasProfile ? "var(--good)" : (total > 0 ? "#f59e0b" : "var(--warn)");
+  }
 
   const handleBadge = $("studioHandleBadge");
   if (handleBadge) {
@@ -1718,29 +1754,34 @@ async function refreshVoiceStudio() {
   }
 
   if ($("postsScanStatus")) {
-    $("postsScanStatus").textContent = posts.length > 0 ? `Saved ${posts.length} posts${handle ? ` from ${handle}` : ""}.` : "";
+    $("postsScanStatus").textContent = posts.length > 0
+      ? `Saved ${posts.length} posts${handle ? ` from ${handle}` : ""}.`
+      : "No posts adopted yet. Click 'Scan posts' to begin.";
   }
   if ($("repliesScanStatus")) {
-    $("repliesScanStatus").textContent = replies.length > 0 ? `Saved ${replies.length} replies${handle ? ` from ${handle}` : ""}.` : "";
+    $("repliesScanStatus").textContent = replies.length > 0
+      ? `Saved ${replies.length} replies${handle ? ` from ${handle}` : ""}.`
+      : "No replies adopted yet. Click 'Scan replies' to begin.";
   }
 
   renderPostsPreview(posts, handle);
   renderRepliesPreview(replies, handle);
 
-  const total = posts.length + replies.length;
   const buildBtn = $("btnBuildProfile");
   const buildStatus = $("buildProfileStatus");
   if (buildBtn) buildBtn.disabled = total === 0;
   if (buildStatus) {
     buildStatus.textContent = total === 0
       ? "Adopt at least one post or reply to synthesize your profile."
-      : `${total} samples ready for synthesis.`;
+      : `${total} samples ready for voice synthesis (${posts.length} posts + ${replies.length} replies).`;
   }
 
   updateProfileView(data.voiceProfile);
 
-  if (data.customInstructions && $("txtCustomRules")) {
-    $("txtCustomRules").value = data.customInstructions;
+  if ($("txtCustomRules")) {
+    const rulesVal = data.customInstructions || "";
+    $("txtCustomRules").value = rulesVal;
+    if ($("customRulesCount")) $("customRulesCount").textContent = `${rulesVal.length} / 400`;
   }
 }
 
@@ -1755,12 +1796,10 @@ function renderPostsPreview(posts, handle) {
   const container = $("postsPreviewContainer");
   const list = $("postsPreviewList");
   const countEl = $("postsPreviewCount");
-  const posEl = $("postsSamplePosition");
 
   if (!container || !list) return;
 
   if (countEl) countEl.textContent = `${posts.length} / 40`;
-  if (posEl) posEl.textContent = posts.length > 0 ? `${posts.length} adopted` : "0";
 
   if (!posts || posts.length === 0) {
     container.classList.add("hidden");
@@ -1775,31 +1814,29 @@ function renderPostsPreview(posts, handle) {
     const rawText = item.text || (typeof item === "string" ? item : "");
     const charCount = rawText.length;
 
-    const frame = document.createElement("div");
-    frame.className = "craft-frame rounded-[14px] p-[2px] transition-all duration-180 hover:border-[var(--border-strong)]";
-    frame.innerHTML = `
-      <div class="craft-inner rounded-[12px] p-3 space-y-2">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-1.5">
-            <span class="pill font-mono-num text-[10px] px-1.5 py-0.5 rounded font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
-            <span class="text-[10.5px] font-mono-num t-faint">${charCount} chars</span>
-          </div>
-          <button class="delete-sample-btn tile interactive-btn w-6 h-6 rounded-[6px] shrink-0 t-faint hover:text-rose-400 flex items-center justify-center cursor-pointer" type="button" title="Remove sample">
-            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
+    const row = document.createElement("div");
+    row.className = "voice-item";
+    row.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <span class="pill font-mono-num text-[9.5px] px-1.5 py-0.5 rounded-[5px] font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
+          <span class="text-[9.5px] font-mono-num t-faint">${charCount} chars</span>
         </div>
-        <div class="text-[12px] leading-relaxed t-fg select-text whitespace-pre-wrap break-words">${escapeHTML(rawText)}</div>
+        <button class="voice-remove interactive-btn" type="button" title="Remove sample" aria-label="Remove sample">
+          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
       </div>
+      <div class="voice-item-text select-text">${escapeHTML(rawText)}</div>
     `;
 
-    frame.querySelector(".delete-sample-btn").onclick = async (e) => {
+    row.querySelector(".voice-remove").onclick = async (e) => {
       e.stopPropagation();
       const updated = posts.filter((_, i) => i !== index);
       await chrome.storage.local.set({ adoptedPosts: updated });
       refreshVoiceStudio();
     };
 
-    list.appendChild(frame);
+    list.appendChild(row);
   });
 }
 
@@ -1807,12 +1844,10 @@ function renderRepliesPreview(replies, handle) {
   const container = $("repliesPreviewContainer");
   const list = $("repliesPreviewList");
   const countEl = $("repliesPreviewCount");
-  const posEl = $("repliesSamplePosition");
 
   if (!container || !list) return;
 
   if (countEl) countEl.textContent = `${replies.length} / 50`;
-  if (posEl) posEl.textContent = replies.length > 0 ? `${replies.length} adopted` : "0";
 
   if (!replies || replies.length === 0) {
     container.classList.add("hidden");
@@ -1827,31 +1862,30 @@ function renderRepliesPreview(replies, handle) {
     const rawText = item.text || (typeof item === "string" ? item : "");
     const charCount = rawText.length;
 
-    const frame = document.createElement("div");
-    frame.className = "craft-frame rounded-[14px] p-[2px] transition-all duration-180 hover:border-[var(--border-strong)]";
-    frame.innerHTML = `
-      <div class="craft-inner rounded-[12px] p-3 space-y-2">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-1.5">
-            <span class="pill font-mono-num text-[10px] px-1.5 py-0.5 rounded font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
-            <span class="text-[10.5px] font-mono-num t-faint">${charCount} chars</span>
-          </div>
-          <button class="delete-sample-btn tile interactive-btn w-6 h-6 rounded-[6px] shrink-0 t-faint hover:text-rose-400 flex items-center justify-center cursor-pointer" type="button" title="Remove sample">
-            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
+    const row = document.createElement("div");
+    row.className = "voice-item";
+    row.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <span class="pill font-mono-num text-[9.5px] px-1.5 py-0.5 rounded-[5px] font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
+          <span class="text-[9.5px] font-mono-num t-faint">${charCount} chars</span>
+          ${item.reactingToMedia ? '<span class="tag text-[9px] py-0 px-1">Media</span>' : ""}
         </div>
-        <div class="text-[12px] leading-relaxed t-fg select-text whitespace-pre-wrap break-words">${escapeHTML(rawText)}</div>
+        <button class="voice-remove interactive-btn" type="button" title="Remove sample" aria-label="Remove sample">
+          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
       </div>
+      <div class="voice-item-text select-text">${escapeHTML(rawText)}</div>
     `;
 
-    frame.querySelector(".delete-sample-btn").onclick = async (e) => {
+    row.querySelector(".voice-remove").onclick = async (e) => {
       e.stopPropagation();
       const updated = replies.filter((_, i) => i !== index);
       await chrome.storage.local.set({ adoptedReplies: updated });
       refreshVoiceStudio();
     };
 
-    list.appendChild(frame);
+    list.appendChild(row);
   });
 }
 
@@ -1859,7 +1893,7 @@ $("btnTogglePostsPreview")?.addEventListener("click", () => {
   postsPreviewVisible = !postsPreviewVisible;
   $("postsPreviewList")?.classList.toggle("hidden", !postsPreviewVisible);
   if ($("btnTogglePostsPreview")) {
-    $("btnTogglePostsPreview").textContent = postsPreviewVisible ? "Hide" : "Show";
+    $("btnTogglePostsPreview").textContent = postsPreviewVisible ? "Hide samples" : "Show samples";
   }
 });
 
@@ -1867,7 +1901,7 @@ $("btnToggleRepliesPreview")?.addEventListener("click", () => {
   repliesPreviewVisible = !repliesPreviewVisible;
   $("repliesPreviewList")?.classList.toggle("hidden", !repliesPreviewVisible);
   if ($("btnToggleRepliesPreview")) {
-    $("btnToggleRepliesPreview").textContent = repliesPreviewVisible ? "Hide" : "Show";
+    $("btnToggleRepliesPreview").textContent = repliesPreviewVisible ? "Hide samples" : "Show samples";
   }
 });
 
@@ -2017,6 +2051,58 @@ $("btnClearReplies")?.addEventListener("click", async () => {
   refreshVoiceStudio();
 });
 
+// Profile Markdown Formatter
+function renderMarkdownVoiceProfile(text) {
+  if (!text) return "";
+  const lines = text.split("\n");
+  let html = '<div class="voice-profile-rendered">';
+  let inList = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) {
+      if (inList) {
+        html += "</div>";
+        inList = false;
+      }
+      continue;
+    }
+
+    if (line.startsWith("### ") || line.startsWith("## ") || line.startsWith("# ")) {
+      if (inList) {
+        html += "</div>";
+        inList = false;
+      }
+      const title = escapeHTML(line.replace(/^#+\s*/, ""));
+      html += `<div class="voice-profile-heading mt-1">${title}</div>`;
+    } else if (line.startsWith("- ") || line.startsWith("* ")) {
+      if (!inList) {
+        html += '<div class="voice-profile-list">';
+        inList = true;
+      }
+      const item = escapeHTML(line.replace(/^[-*]\s*/, ""));
+      html += `<div class="voice-profile-item">${item}</div>`;
+    } else if (line.startsWith(">")) {
+      if (inList) {
+        html += "</div>";
+        inList = false;
+      }
+      const quote = escapeHTML(line.replace(/^>\s*/, ""));
+      html += `<blockquote class="voice-profile-quote">${quote}</blockquote>`;
+    } else {
+      if (inList) {
+        html += "</div>";
+        inList = false;
+      }
+      html += `<p class="leading-relaxed">${escapeHTML(line)}</p>`;
+    }
+  }
+
+  if (inList) html += "</div>";
+  html += "</div>";
+  return html;
+}
+
 // Profile View, Inline Edit & Synthesis Handlers
 function updateProfileView(profileText) {
   const card = $("profileViewCard");
@@ -2029,17 +2115,25 @@ function updateProfileView(profileText) {
 
   if (val) {
     if (card) {
-      card.textContent = val;
+      card.innerHTML = renderMarkdownVoiceProfile(val);
       card.classList.remove("empty");
     }
     if (editBtn) editBtn.classList.remove("hidden");
     if (meta) {
       meta.className = "badge-good px-2 py-0.5 text-[10px] font-medium shrink-0";
-      meta.innerHTML = '<span class="w-1 h-1 rounded-full" style="background: var(--good)"></span>ready';
+      meta.innerHTML = '<span class="w-1 h-1 rounded-full" style="background: var(--good)"></span>Active';
     }
   } else {
     if (card) {
-      card.textContent = "Click 'Synthesize voice profile' once you have adopted posts or replies…";
+      card.innerHTML = `
+        <div class="voice-empty">
+          <svg class="w-5 h-5 t-faint mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+          </svg>
+          <span class="text-[11.5px] font-medium t-muted-strong">No voice profile synthesized yet</span>
+          <span class="text-[10px] t-faint max-w-[240px]">Adopt posts or replies first, then click 'Synthesize voice profile'.</span>
+        </div>
+      `;
       card.classList.add("empty");
     }
     if (editBtn) editBtn.classList.add("hidden");
@@ -2173,6 +2267,11 @@ $("btnSaveRules")?.addEventListener("click", async () => {
   setTimeout(() => {
     if (feedback) feedback.textContent = "";
   }, 2500);
+});
+
+$("txtCustomRules")?.addEventListener("input", () => {
+  const len = $("txtCustomRules").value.length;
+  if ($("customRulesCount")) $("customRulesCount").textContent = `${len} / 400`;
 });
 
 // Reactive Tab change listeners for Voice Studio

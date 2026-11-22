@@ -740,13 +740,13 @@
         <!-- 1. VOICE STUDIO HEADER BAR -->
         <header
           style="padding-top: 22px;"
-          class="flex items-center justify-between px-4 pb-2.5 shrink-0"
+          class="flex items-center justify-between px-4 pb-2.5 shrink-0 gap-2"
         >
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 min-w-0">
             <button
               id="btnBackToReply"
               type="button"
-              title="Return to Draft"
+              title="Return to Draft (Esc)"
               class="pill interactive-btn flex items-center h-7 gap-1 px-2.5 rounded-[8px] text-[11px] font-medium t-muted-strong cursor-pointer shrink-0"
             >
               <svg
@@ -817,31 +817,31 @@
         </div>
 
         <!-- 3. SCROLLABLE PANELS CONTAINER -->
-        <div class="flex-1 flex flex-col px-4 pt-1 pb-4 gap-3 overflow-y-auto no-scrollbar">
+        <div class="flex-1 min-h-0 flex flex-col px-4 pt-1 pb-2 gap-3 overflow-y-auto no-scrollbar">
           <!-- PANEL A: ORIGINAL POSTS -->
           <div id="studioPosts" class="track-panel flex flex-col gap-3">
             <div class="craft-frame frame-card">
               <div class="craft-inner rounded-[15px] p-3.5 space-y-3">
                 <div class="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 class="text-[13px] font-semibold t-fg">Your original posts</h3>
-                    <p class="text-[11.5px] t-muted mt-0.5 leading-snug">
-                      Learns your core vocabulary, rhythm, sentence structure, and topic framing.
+                  <div class="min-w-0">
+                    <h2 class="display text-[13px] font-semibold t-fg">Your original posts</h2>
+                    <p class="text-[11px] t-muted mt-0.5 leading-snug">
+                      Vocabulary, rhythm and how you frame a topic.
                     </p>
                   </div>
-                  <span id="postsCountBadge" class="pill font-mono-num text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0">0 / 40</span>
+                  <span id="postsCountBadge" class="pill font-mono-num text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0">0 / 40</span>
                 </div>
 
                 <!-- Guard Status Banner -->
-                <div class="tile rounded-[10px] px-3 py-2 flex items-center justify-between gap-2">
+                <div class="voice-banner">
                   <div class="flex items-center gap-2 min-w-0">
-                    <span id="trackADot" class="w-2 h-2 rounded-full shrink-0" style="background: #f59e0b"></span>
-                    <span id="trackAText" class="text-[11px] t-muted truncate">Open X Profile Posts to scan</span>
+                    <span id="trackADot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background: #f59e0b"></span>
+                    <span id="trackAText" class="text-[10.5px] t-muted truncate">Open X Profile Posts to scan</span>
                   </div>
                   <button
                     id="btnNavPosts"
                     type="button"
-                    class="btn-ghost interactive-btn px-2.5 py-1 rounded-[6px] text-[11px] font-semibold cursor-pointer shrink-0"
+                    class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[10.5px] font-semibold cursor-pointer shrink-0"
                   >
                     Open posts
                   </button>
@@ -855,7 +855,9 @@
                     disabled
                     class="btn-primary interactive-btn flex-1 h-9 rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    <span class="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"></span>
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 4v5h.582m15.356 2A8 8 0 004.582 9m0 0H9m11 11v-5h-.58m0 0a8 8 0 01-15.357-2m15.357 2H15" />
+                    </svg>
                     <span>Scan posts</span>
                   </button>
                   <button
@@ -868,26 +870,32 @@
                   </button>
                 </div>
 
-                <div id="postsScanStatus" class="text-[11px] t-faint font-mono-num min-h-[16px]"></div>
+                <div id="postsScanStatus" class="font-mono-num text-[9.5px] t-faint min-h-[14px] leading-tight truncate"></div>
               </div>
             </div>
 
-            <!-- Preview Container -->
-            <div id="postsPreviewContainer" class="hidden space-y-2">
-              <div class="flex items-center justify-between px-1">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-[11.5px] font-medium t-muted-strong">Adopted posts</span>
-                  <span id="postsPreviewCount" class="pill font-mono-num text-[10px] px-1.5 py-0.2 rounded-full">0</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span id="postsSamplePosition" class="font-mono-num text-[10.5px] t-faint">0 of 0</span>
-                  <button id="btnTogglePostsPreview" type="button" class="btn-ghost interactive-btn px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer">
-                    Hide
+            <!-- Adopted Posts Section (Craft Card) -->
+            <section id="postsPreviewContainer" class="craft-frame frame-card hidden">
+              <div class="craft-inner rounded-[15px]">
+                <div class="flex items-center justify-between px-3.5 py-2.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[11.5px] font-medium t-muted-strong">Adopted posts</span>
+                    <span id="postsPreviewCount" class="tag">0</span>
+                  </div>
+                  <button
+                    id="btnTogglePostsPreview"
+                    type="button"
+                    class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[10.5px] font-medium cursor-pointer"
+                  >
+                    Hide samples
                   </button>
                 </div>
+                <div class="hairline-t"></div>
+                <div class="p-2">
+                  <div id="postsPreviewList" class="space-y-1.5 max-h-[260px] overflow-y-auto no-scrollbar"></div>
+                </div>
               </div>
-              <div id="postsPreviewList" class="space-y-2"></div>
-            </div>
+            </section>
           </div>
 
           <!-- PANEL B: REPLIES -->
@@ -895,28 +903,28 @@
             <div class="craft-frame frame-card">
               <div class="craft-inner rounded-[15px] p-3.5 space-y-3">
                 <div class="flex items-start justify-between gap-2">
-                  <div>
+                  <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
-                      <h3 class="text-[13px] font-semibold t-fg">Your replies</h3>
-                      <span class="pill px-1.5 py-0.2 rounded text-[10px] font-medium text-amber-500" style="background: rgba(245, 158, 11, 0.1);">Primary signal</span>
+                      <h2 class="display text-[13px] font-semibold t-fg">Your replies</h2>
+                      <span class="tag" style="color: #f59e0b">Primary signal</span>
                     </div>
-                    <p class="text-[11.5px] t-muted mt-0.5 leading-snug">
-                      Primary signal for reply length, tone, punctuation habits, and opener styles.
+                    <p class="text-[11px] t-muted mt-0.5 leading-snug">
+                      Reply length, openers, punctuation habits and tone.
                     </p>
                   </div>
-                  <span id="repliesCountBadge" class="pill font-mono-num text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0">0 / 50</span>
+                  <span id="repliesCountBadge" class="pill font-mono-num text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0">0 / 50</span>
                 </div>
 
                 <!-- Guard Status Banner -->
-                <div class="tile rounded-[10px] px-3 py-2 flex items-center justify-between gap-2">
+                <div class="voice-banner">
                   <div class="flex items-center gap-2 min-w-0">
-                    <span id="trackBDot" class="w-2 h-2 rounded-full shrink-0" style="background: #f59e0b"></span>
-                    <span id="trackBText" class="text-[11px] t-muted truncate">Switch to X Profile Replies to scan</span>
+                    <span id="trackBDot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background: #f59e0b"></span>
+                    <span id="trackBText" class="text-[10.5px] t-muted truncate">Switch to X Profile Replies to scan</span>
                   </div>
                   <button
                     id="btnNavReplies"
                     type="button"
-                    class="btn-ghost interactive-btn px-2.5 py-1 rounded-[6px] text-[11px] font-semibold cursor-pointer shrink-0"
+                    class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[10.5px] font-semibold cursor-pointer shrink-0"
                   >
                     Open replies
                   </button>
@@ -930,7 +938,9 @@
                     disabled
                     class="btn-primary interactive-btn flex-1 h-9 rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    <span class="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"></span>
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 4v5h.582m15.356 2A8 8 0 004.582 9m0 0H9m11 11v-5h-.58m0 0a8 8 0 01-15.357-2m15.357 2H15" />
+                    </svg>
                     <span>Scan replies</span>
                   </button>
                   <button
@@ -943,65 +953,94 @@
                   </button>
                 </div>
 
-                <div id="repliesScanStatus" class="text-[11px] t-faint font-mono-num min-h-[16px]"></div>
+                <div id="repliesScanStatus" class="font-mono-num text-[9.5px] t-faint min-h-[14px] leading-tight truncate"></div>
               </div>
             </div>
 
-            <!-- Preview Container -->
-            <div id="repliesPreviewContainer" class="hidden space-y-2">
-              <div class="flex items-center justify-between px-1">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-[11.5px] font-medium t-muted-strong">Adopted replies</span>
-                  <span id="repliesPreviewCount" class="pill font-mono-num text-[10px] px-1.5 py-0.2 rounded-full">0</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span id="repliesSamplePosition" class="font-mono-num text-[10.5px] t-faint">0 of 0</span>
-                  <button id="btnToggleRepliesPreview" type="button" class="btn-ghost interactive-btn px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer">
-                    Hide
+            <!-- Adopted Replies Section (Craft Card) -->
+            <section id="repliesPreviewContainer" class="craft-frame frame-card hidden">
+              <div class="craft-inner rounded-[15px]">
+                <div class="flex items-center justify-between px-3.5 py-2.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[11.5px] font-medium t-muted-strong">Adopted replies</span>
+                    <span id="repliesPreviewCount" class="tag">0</span>
+                  </div>
+                  <button
+                    id="btnToggleRepliesPreview"
+                    type="button"
+                    class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[10.5px] font-medium cursor-pointer"
+                  >
+                    Hide samples
                   </button>
                 </div>
+                <div class="hairline-t"></div>
+                <div class="p-2">
+                  <div id="repliesPreviewList" class="space-y-1.5 max-h-[260px] overflow-y-auto no-scrollbar"></div>
+                </div>
               </div>
-              <div id="repliesPreviewList" class="space-y-2"></div>
-            </div>
+            </section>
           </div>
 
           <!-- PANEL C: PROFILE & RULES -->
           <div id="studioProfile" class="track-panel hidden flex flex-col gap-3">
+            <div class="grid grid-cols-3 gap-1.5">
+              <div class="voice-stat">
+                <div class="voice-stat-inner">
+                  <div id="voice-stat-posts" class="voice-stat-value">0</div>
+                  <div class="voice-stat-label">Posts</div>
+                </div>
+              </div>
+              <div class="voice-stat">
+                <div class="voice-stat-inner">
+                  <div id="voice-stat-replies" class="voice-stat-value">0</div>
+                  <div class="voice-stat-label">Replies</div>
+                </div>
+              </div>
+              <div class="voice-stat">
+                <div class="voice-stat-inner">
+                  <div id="voice-stat-match" class="voice-stat-value" style="color: var(--good)">--</div>
+                  <div class="voice-stat-label">Match</div>
+                </div>
+              </div>
+            </div>
+
             <div class="craft-frame frame-card">
               <div class="craft-inner rounded-[15px] p-3.5 space-y-3">
-                <div>
-                  <h3 class="text-[13px] font-semibold t-fg">Voice synthesis</h3>
-                  <p class="text-[11.5px] t-muted mt-0.5 leading-snug">
-                    Analyzes your adopted posts and replies to extract your authentic writing voice.
-                  </p>
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <h2 class="display text-[13px] font-semibold t-fg">Voice synthesis</h2>
+                    <p class="text-[11px] t-muted mt-0.5 leading-snug">
+                      Reads replies first, then posts, to extract how you actually sound.
+                    </p>
+                  </div>
+                  <span class="tag shrink-0">replies 2×</span>
                 </div>
 
                 <button
                   id="btnBuildProfile"
                   type="button"
                   disabled
-                  class="btn-primary interactive-btn w-full h-10 rounded-[12px] text-[12.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  class="btn-primary interactive-btn w-full h-9 rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <span class="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"></span>
-                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M13 10V3L4 14h7v7l9-11h-7z" />
                   </svg>
                   <span>Synthesize voice profile</span>
                 </button>
 
-                <div id="buildProfileStatus" class="text-[11px] t-faint font-mono-num min-h-[16px]"></div>
+                <div id="buildProfileStatus" class="font-mono-num text-[9.5px] t-faint min-h-[14px] leading-tight"></div>
               </div>
             </div>
 
             <!-- Voice Profile Display / Edit Card -->
             <div class="craft-frame frame-card">
-              <div class="craft-inner rounded-[15px] p-3.5 space-y-2">
+              <div class="craft-inner rounded-[15px] p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between">
-                  <label class="text-[11.5px] font-medium t-muted-strong">Voice profile</label>
+                  <label class="text-[11.5px] font-medium t-muted-strong">Your voice profile</label>
                   <button
                     id="btnEditProfile"
                     type="button"
-                    class="hidden btn-ghost interactive-btn px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer"
+                    class="hidden btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[10.5px] font-semibold cursor-pointer"
                   >
                     Edit
                   </button>
@@ -1009,7 +1048,7 @@
 
                 <div
                   id="profileViewCard"
-                  class="tile empty rounded-[10px] p-3 text-[12px] leading-relaxed t-muted whitespace-pre-wrap select-text max-h-[220px] overflow-y-auto no-scrollbar font-sans"
+                  class="voice-item empty text-[11.5px] leading-relaxed t-muted select-text max-h-[260px] overflow-y-auto no-scrollbar font-sans"
                 >
                   Click 'Synthesize voice profile' once you have adopted posts or replies…
                 </div>
@@ -1018,14 +1057,14 @@
                   id="txtVoiceProfile"
                   rows="7"
                   placeholder="Your synthesized voice profile will appear here..."
-                  class="hidden w-full tile rounded-[10px] p-3 text-[12px] leading-relaxed t-fg resize-none focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  class="voice-field hidden"
                 ></textarea>
               </div>
             </div>
 
             <!-- Custom Instructions / Rules Card -->
             <div class="craft-frame frame-card">
-              <div class="craft-inner rounded-[15px] p-3.5 space-y-2">
+              <div class="craft-inner rounded-[15px] p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <label class="text-[11.5px] font-medium t-muted-strong">Custom instructions</label>
                   <span id="saveRulesFeedback" class="text-[10.5px] text-emerald-400 font-medium"></span>
@@ -1036,10 +1075,12 @@
                 <textarea
                   id="txtCustomRules"
                   rows="3"
+                  maxlength="400"
                   placeholder="e.g. Always sound skeptical of hype, never use rocket or fire emojis..."
-                  class="w-full tile rounded-[10px] p-3 text-[12px] leading-relaxed t-fg resize-none focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  class="voice-field"
                 ></textarea>
-                <div class="flex justify-end">
+                <div class="flex items-center justify-between">
+                  <span id="customRulesCount" class="font-mono-num text-[9.5px] t-faint">0 / 400</span>
                   <button
                     id="btnSaveRules"
                     type="button"
@@ -1052,6 +1093,26 @@
             </div>
           </div>
         </div>
+
+        <!-- 4. VOICE STUDIO GROUNDED FOOTER -->
+        <footer class="px-4 pt-1.5 pb-3 shrink-0">
+          <div class="flex items-center gap-2">
+            <div class="pill flex items-center h-8 gap-1.5 px-3 rounded-[10px] text-[10.5px] t-muted min-w-0 flex-1">
+              <span id="voice-footer-dot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--good)"></span>
+              <span id="voice-footer-label" class="truncate font-mono-num">0 posts · 0 replies</span>
+            </div>
+            <button
+              id="btnBackToReplyBottom"
+              type="button"
+              class="tile interactive-btn h-8 px-3 rounded-[10px] text-[11px] font-medium t-muted cursor-pointer shrink-0 flex items-center gap-1"
+            >
+              <span>Draft</span>
+              <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path d="M5 12h14M12 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </footer>
       </div>
 
       <!-- SLIDE-UP ADJUST SHEET -->
