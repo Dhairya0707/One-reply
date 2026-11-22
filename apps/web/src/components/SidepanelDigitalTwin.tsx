@@ -561,11 +561,11 @@ export function SidepanelDigitalTwin() {
                       </div>
 
                       {/* 7 Refinement Chips (Exact from Extension) */}
-                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 py-0.5">
                         <button
                           type="button"
                           onClick={() => handleRefine("shorter")}
-                          className="refine-chip interactive-btn shrink-0 px-2.5 py-0.5 rounded-full text-[11px]"
+                          className="refine-chip interactive-btn shrink-0 px-2.5 py-1 rounded-full text-[11px]"
                         >
                           Shorter
                         </button>
@@ -619,15 +619,15 @@ export function SidepanelDigitalTwin() {
                 {/* 4. Bottom Dock: Preset summary pill, Adjust sheet trigger, Primary Insert ⌘↵ */}
                 <div className="space-y-2.5 shrink-0 pt-1">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="pill flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] text-[var(--muted-strong)] font-mono">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-strong)]" />
-                      <span>{style} · {tone} · {length}</span>
+                    <div className="pill flex min-w-0 items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] text-[var(--muted-strong)] font-mono">
+                      <span className="w-1.5 h-1.5 shrink-0 rounded-full bg-[var(--accent-strong)]" />
+                      <span className="truncate">{style} · {tone} · {length}</span>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => setAdjustOpen(!adjustOpen)}
-                      className="btn-ghost interactive-btn flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11.5px] font-semibold cursor-pointer"
+                      className="btn-ghost interactive-btn flex shrink-0 items-center gap-1.5 px-3 py-1 rounded-xl text-[11.5px] font-semibold cursor-pointer"
                     >
                       <Sliders className="w-3 h-3 text-[var(--muted)]" />
                       <span>Adjust</span>
