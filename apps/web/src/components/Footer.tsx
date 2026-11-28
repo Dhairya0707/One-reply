@@ -1,66 +1,66 @@
 "use client";
 
-import React from "react";
+import * as React from "react";
 import Link from "next/link";
+import { OneReplyMark } from "@/components/OneReplyMark";
+import { Marker } from "@/components/wensity/marker";
+import { UnderlineAnimation } from "@/components/wensity/underline-animation";
 
 export function Footer() {
   return (
-    <footer className="mt-20 border-t border-[var(--border)] py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-[var(--muted)]">
-        {/* Brand & System Status */}
-        <div className="flex items-center gap-3">
-          <div className="w-5 h-5 rounded-[6px] bg-indigo-600 flex items-center justify-center font-mono font-bold text-white text-[9px]">
-            1R
+    <footer className="border-t border-[var(--border)] bg-[var(--bg)]">
+      <div className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-14">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-8">
+          <div className="space-y-2.5">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2.5 text-[var(--fg)]"
+            >
+              <OneReplyMark size={17} />
+              <span className="font-display text-[15px] font-bold tracking-[-0.02em]">
+                OneReply
+              </span>
+            </Link>
+            <p className="text-[13.5px] text-[var(--muted-foreground)] max-w-[36ch]">
+              A Chrome Side Panel reply partner for X that preserves your voice.
+            </p>
           </div>
-          <span className="font-display font-semibold text-[var(--fg)]">
-            OneReply
-          </span>
-          <span className="text-[var(--faint)]">·</span>
-          <div className="flex items-center gap-1.5 font-mono text-[11px]">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span className="text-emerald-400">All systems normal</span>
+
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13.5px] text-[var(--muted-foreground)]">
+            <Link href="/dashboard" className="hover:text-[var(--fg)] transition-colors">
+              <UnderlineAnimation variant="slide" thickness={1}>
+                Dashboard
+              </UnderlineAnimation>
+            </Link>
+            <Link href="/privacy" className="hover:text-[var(--fg)] transition-colors">
+              <UnderlineAnimation variant="slide" thickness={1}>
+                Privacy
+              </UnderlineAnimation>
+            </Link>
+            <Link href="/terms" className="hover:text-[var(--fg)] transition-colors">
+              <UnderlineAnimation variant="slide" thickness={1}>
+                Terms
+              </UnderlineAnimation>
+            </Link>
+            <a
+              href="mailto:support@onereply.app"
+              className="hover:text-[var(--fg)] transition-colors"
+            >
+              <UnderlineAnimation variant="slide" thickness={1}>
+                Support
+              </UnderlineAnimation>
+            </a>
           </div>
         </div>
 
-        {/* Links */}
-        <div className="flex items-center gap-6">
-          <a
-            href="#demo"
-            className="hover:text-[var(--fg)] transition-colors"
-          >
-            Demo
-          </a>
-          <a
-            href="#features"
-            className="hover:text-[var(--fg)] transition-colors"
-          >
-            Features
-          </a>
-          <a
-            href="#pricing"
-            className="hover:text-[var(--fg)] transition-colors"
-          >
-            Pricing
-          </a>
-          <Link
-            href="/dashboard"
-            className="hover:text-[var(--fg)] transition-colors"
-          >
-            Dashboard
-          </Link>
-          <a
-            href="https://x.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-[var(--fg)] transition-colors"
-          >
-            Twitter / X
-          </a>
-        </div>
-
-        {/* Copyright */}
-        <div className="font-mono text-[11px] text-[var(--faint)]">
-          © {new Date().getFullYear()} OneReply. Anti-slop craft.
+        <div className="mt-10 pt-6 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-[12.5px] text-[var(--muted-foreground)]">
+          <span>© {new Date().getFullYear()} OneReply. All rights reserved.</span>
+          <Marker
+            variant="status"
+            tone="success"
+            size="sm"
+            label="All systems operational"
+          />
         </div>
       </div>
     </footer>

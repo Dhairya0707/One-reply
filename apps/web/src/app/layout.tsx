@@ -1,18 +1,44 @@
 import type { Metadata } from "next";
+import { JetBrains_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { AuroraShaderBackground } from "@/components/AuroraShaderBackground";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "OneReply: Your thoughts. Your voice. Better replies on X.",
   description:
-    "An anti-slop reply partner for X (Twitter) that hooks into thread context, preserves your authentic voice, and purges corporate AI tropes.",
+    "Write specific, human-sounding replies on X from a Chrome Side Panel that reads thread context and matches your voice.",
   openGraph: {
-    title: "OneReply: Thoughtful X Reply Assistant",
-    description: "Write specific, human-sounding replies on X without generic praise.",
+    title: "OneReply: Your thoughts. Your voice. Better replies on X.",
+    description:
+      "Write specific, human-sounding replies on X from a Chrome Side Panel that reads thread context and matches your voice.",
     type: "website",
   },
 };
+
+const themeInitScript = `
+(function() {
+  try {
+    var saved = localStorage.getItem('onereply-theme');
+    var root = document.documentElement;
+    if (saved === 'light') {
+      root.classList.remove('dark');
+      root.classList.add('light');
+    } else {
+      root.classList.remove('light');
+      root.classList.add('dark');
+    }
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -26,27 +52,20 @@ export default function RootLayout({
         "pk_test_Y2xlcmsub25lcmVwbHkuYXBwJA=="
       }
     >
-      <html lang="en" className="dark">
+      <html lang="en" className={`dark ${jetbrainsMono.variable}`} suppressHydrationWarning>
         <head>
+          <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
           <link rel="preconnect" href="https://api.fontshare.com" />
           <link
             href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=cabinet-grotesk@600,700,800&display=swap"
             rel="stylesheet"
           />
-          <link rel="preconnect" href="https://fonts.googleapis.com" />
-          <link
-            rel="preconnect"
-            href="https://fonts.gstatic.com"
-            crossOrigin="anonymous"
-          />
-          <link
-            href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
-            rel="stylesheet"
-          />
         </head>
-        <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-300 relative overflow-x-hidden">
-          <AuroraShaderBackground />
-          {children}
+        <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-200 relative overflow-x-hidden">
+          <ThemeProvider>
+            <AuroraShaderBackground />
+            {children}
+          </ThemeProvider>
         </body>
       </html>
     </ClerkProvider>

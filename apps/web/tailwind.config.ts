@@ -15,7 +15,9 @@ const config: Config = {
         border: "var(--border)",
         "border-strong": "var(--border-strong)",
         muted: "var(--muted)",
+        "muted-foreground": "var(--muted-foreground)",
         "muted-strong": "var(--muted-strong)",
+        "surface-muted": "var(--surface-muted)",
         faint: "var(--faint)",
         accent: {
           DEFAULT: "var(--accent)",
@@ -37,9 +39,9 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["Satoshi", "Inter", "-apple-system", "sans-serif"],
-        display: ["Cabinet Grotesk", "Satoshi", "sans-serif"],
-        mono: ["JetBrains Mono", "monospace"],
+        sans: ["var(--font-sans)", "Satoshi", "Inter", "-apple-system", "sans-serif"],
+        display: ["var(--font-display)", "Cabinet Grotesk", "Satoshi", "sans-serif"],
+        mono: ["var(--font-mono)", "JetBrains Mono", "monospace"],
       },
       transitionTimingFunction: {
         craft: "cubic-bezier(0.23, 1, 0.32, 1)",

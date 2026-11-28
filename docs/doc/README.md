@@ -8,6 +8,7 @@ OneReply is a small, human-controlled writing companion for replies on X. These 
 - [Decisions and open questions](decisions.md): settled choices and items to discuss before the next implementation pass.
 - [UI & Voice Adoption Refactoring Report](ui-voice-refactor-report.md): documentation of the 2026-11-16 refactor separating daily drafting from Voice Studio.
 - [Production Reply Engine Implementation Report](production-reply-engine-report.md): implementation of single-pass reply orchestration, rich post extraction, deterministic anti-AI linter, stale draft clearing, and 1-tap refine pills.
+- [Website & Control Plane Redesign Blueprint](../working/website-redesign-blueprint.md): 2026-11-25 website UI overhaul (`apps/web/`), Wensity Free primitive integration record, and Pass 2 enhancement backlog.
 
 ### Strategy, Algorithm & Copywriting Research (New)
 
