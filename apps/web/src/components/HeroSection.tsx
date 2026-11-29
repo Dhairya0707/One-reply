@@ -8,7 +8,7 @@ import { Kbd } from "@/components/wensity/kbd";
 
 export function HeroSection() {
   return (
-    <section className="relative mx-auto max-w-[1160px] pt-20 pb-3 sm:pt-24 sm:pb-5 px-4 sm:px-6 overflow-hidden">
+    <section className="relative mx-auto max-w-[1160px] pt-[124px] pb-2.5 sm:pt-[168px] sm:pb-3.5 lg:pt-[172px] px-4 sm:px-6 overflow-hidden">
       {/* Subtle Horizon Arc */}
       <div
         aria-hidden="true"
@@ -31,7 +31,7 @@ export function HeroSection() {
           Drop a quick note on any post. Get one context-aware reply in your natural writing style. You hit send.
         </p>
 
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
           <Link href="/sign-up">
             <Button
               variant="default"
@@ -50,7 +50,7 @@ export function HeroSection() {
           </a>
         </div>
 
-        <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12.5px] text-[var(--muted-foreground)]">
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12.5px] text-[var(--muted-foreground)]">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--good-border)] bg-[var(--good-bg)] px-2.5 py-0.5 font-medium text-[var(--fg)]">
             <ShieldCheck className="size-3.5 text-[var(--good)]" />
             <span>No auto-posting</span>

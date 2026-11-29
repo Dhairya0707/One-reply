@@ -72,6 +72,16 @@
     --sheet-backdrop: rgba(0, 0, 0, 0.55);
     --sk-1: rgba(255, 255, 255, 0.045);
     --sk-2: rgba(165, 180, 252, 0.18);
+
+    --x-surface: #07080c;
+    --x-fg: #e7e9ea;
+    --x-muted: #71767b;
+    --x-divider: rgba(255, 255, 255, 0.11);
+    --x-blue: #1d9bf0;
+    --x-reply-bg: #eff3f4;
+    --x-reply-fg: #0f1419;
+    --x-reply-disabled-bg: rgba(239, 243, 244, 0.18);
+    --x-reply-disabled-fg: rgba(231, 233, 234, 0.45);
   }
 
   html.light {
@@ -137,6 +147,16 @@
     --sheet-backdrop: rgba(15, 23, 42, 0.14);
     --sk-1: rgba(15, 23, 42, 0.04);
     --sk-2: rgba(99, 102, 241, 0.12);
+
+    --x-surface: #ffffff;
+    --x-fg: #0f1419;
+    --x-muted: #536471;
+    --x-divider: #eff3f4;
+    --x-blue: #1d9bf0;
+    --x-reply-bg: #0f1419;
+    --x-reply-fg: #ffffff;
+    --x-reply-disabled-bg: rgba(15, 20, 25, 0.14);
+    --x-reply-disabled-fg: rgba(15, 20, 25, 0.48);
   }
 
   html {

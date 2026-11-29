@@ -51,7 +51,7 @@ export function FaqSection() {
   return (
     <section
       id="faq"
-      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 scroll-mt-10 sm:scroll-mt-8"
+      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 scroll-mt-24"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-4">

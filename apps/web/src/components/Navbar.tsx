@@ -124,12 +124,19 @@ export function Navbar() {
       <div className="mx-auto max-w-[1160px] pointer-events-auto">
         <div
           className={cn(
-            "craft-frame frame-nav bg-[var(--bg)] supports-[backdrop-filter]:bg-[var(--bg)]/95 backdrop-blur-xl transition-[border-color,box-shadow,background-color] duration-300",
+            "craft-frame frame-nav bg-[var(--bg)] transition-[border-color,box-shadow,background-color] duration-300",
             scrolled &&
               "border-[var(--border-strong)] shadow-[0_18px_48px_-16px_rgba(0,0,0,0.55)]",
           )}
         >
-          <div className="craft-inner !bg-[var(--surface)] supports-[backdrop-filter]:!bg-[var(--surface)]/95 backdrop-blur-xl flex lg:grid lg:grid-cols-[1fr_auto_1fr] h-[52px] items-center justify-between gap-4 px-3.5 sm:px-4">
+          <div
+            className={cn(
+              "craft-inner flex lg:grid lg:grid-cols-[1fr_auto_1fr] h-[52px] items-center justify-between gap-4 px-3.5 sm:px-4",
+              scrolled
+                ? "!bg-[var(--surface)]"
+                : "!bg-[var(--surface)] supports-[backdrop-filter]:!bg-[var(--surface)]/95 backdrop-blur-xl",
+            )}
+          >
             {/* Left: Brand */}
             <Link
               href="/"

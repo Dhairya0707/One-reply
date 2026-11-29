@@ -27,7 +27,7 @@ export function WhyOneReplySection() {
   return (
     <section
       id="why-onereply"
-      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 scroll-mt-10 sm:scroll-mt-8"
+      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 scroll-mt-24"
     >
       <div className="max-w-[600px] mb-10">
         <h2 className="text-title text-[clamp(1.7rem,3.2vw,2.35rem)] text-[var(--fg)]">

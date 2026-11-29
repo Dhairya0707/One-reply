@@ -109,3 +109,23 @@ OneReply has successfully transitioned from an unbacked Chrome Manifest V3 proto
 - `extension/content.js`: Injected auth sync bridge for `localhost:3000` / `onereply.app`.
 - `extension/sidepanel.html` & `.js`: Header account pill, sliding account drawer, and live quota polling.
 - `extension/tests/baseline-engine.test.mjs`: Unit & regression test harness.
+
+---
+
+## 5. Landing Page Hero, Sticky Nav & Interactive Demo Polish (November 28, 2026)
+
+### Summary of Changes
+- **Sticky Navbar & Scroll Offsets (`apps/web/src/components/Navbar.tsx`, section components):**
+  - Made the scrolled navbar backdrop solid (`!bg-[var(--surface)]`) with a top-edge gradient mask on `<header>` so scrolled hero badges/tabs never bleed through behind or above the floating navbar.
+  - Added `scroll-mt-24` across `#demo`, `#why-onereply`, `#how-it-works`, `#features`, `#pricing`, and `#faq` so anchored navigation never hides section headings or the scenario/toggle bar.
+- **Hero Breathing Room (`apps/web/src/components/HeroSection.tsx`):**
+  - Adjusted top spacing (`pt-[124px] sm:pt-[168px] lg:pt-[172px]`) for a ~96px desktop / ~52px mobile gap below the floating navbar while keeping the interactive product demo visible above the fold.
+- **Segmented Control Contrast Fix (`apps/web/src/app/globals.css`):**
+  - Fixed `.seg-btn` text color from `var(--muted)` (surface background token) to `var(--muted-foreground)` so unselected `Style`, `Length`, and `Tone` options inside the `Adjust` sheet are legible in both light and dark modes.
+- **Authentic X Post-Detail Mockup & Sidepanel Parity (`apps/web/src/components/ReplyStudioDemo.tsx`, `apps/web/public/demo/`):**
+  - Rebuilt the left X pane as an authentic X post-detail view (`← Post` header, `40x40` circular avatar, verified badge, `@handle`, `17px` system-font body, timestamp · views, action bar, and `"Post your reply"` composer with `Replying to @handle`, blue media/GIF/emoji/location toolbar icons, and bottom-right `Reply` pill).
+  - Replaced `"YO"` and `"D"` initials with cohesive generated portrait avatars (`avatar-user.jpg`, `avatar-maya.jpg`, `avatar-devon.jpg`, `avatar-elena.jpg`) served via `next/image` with explicit dimensions, sharing the same user avatar across the X composer and sidepanel header and matching author avatars across the X post and sidepanel context card.
+  - Added original scenario media cards (`media-engineering-chart.png` for **Engineering take** and `media-product-craft.png` for **Product craft**; **Founder launch** kept text-only with an author thread follow-up) and added the real extension's `Image` `.sp-tag` indicator in the sidepanel context strip.
+  - Added animated typing insertion when clicking **Insert into reply** (enabling the X `Reply` button) and kept `"See the difference"` as a muted neutral `"Generic AI · hollow filler"` card in the left column without altering the right-hand sidepanel.
+  - Locked both desktop columns to `lg:h-[684px]` so the Chrome sidepanel never scrolls or leaves a blank gap below it, while the middle X feed pane scrolls smoothly (`xScrollRef`) when `"See the difference"` expands.
+- **Verification:** `npx tsc --noEmit && npm run build` in `apps/web` exited `0` (8/8 static routes), and headless Chrome checks verified desktop (`1440x1080` light/dark) and mobile (`390x1200`, `scrollWidth === 390`).

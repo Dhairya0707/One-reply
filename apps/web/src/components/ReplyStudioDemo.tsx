@@ -1,15 +1,22 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import {
+  ArrowLeft,
+  Bookmark,
   Check,
-  MessageCircle,
-  Repeat2,
   Heart,
+  Image as ImageIcon,
   Lock,
+  MapPin,
+  MessageCircle,
+  MoreHorizontal,
   PanelRight,
+  Repeat2,
+  Share,
+  Smile,
 } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/wensity/avatar";
 import { Switch } from "@/components/wensity/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/wensity/tabs";
 import { useTheme } from "@/components/ThemeProvider";
@@ -21,15 +28,36 @@ type LengthKey = "Short" | "Medium" | "Full";
 type ApproachKey = "auto" | "value_first" | "contrarian" | "question";
 type RefineKey = "shorter" | "direct" | "humanize" | "humor" | "lessPromo";
 
+const USER_AVATAR_SRC = "/demo/avatar-user.jpg";
+
 interface Scenario {
   id: string;
   label: string;
   author: string;
   handle: string;
   statusUrl: string;
-  initials: string;
-  avatarBg: string;
-  time: string;
+  avatarSrc: string;
+  verified?: boolean;
+  timestampLine: string;
+  viewsCount: string;
+  counts: {
+    replies: string;
+    reposts: string;
+    likes: string;
+    bookmarks: string;
+  };
+  mediaImage?: {
+    src: string;
+    alt: string;
+    width: number;
+    height: number;
+  };
+  selfReply?: {
+    time: string;
+    text: string;
+    replies: string;
+    likes: string;
+  };
   post: string;
   snippet: string;
   genericSlop: string;
@@ -49,10 +77,23 @@ const SCENARIOS: Scenario[] = [
     author: "Maya Lin",
     handle: "@mayalin_builds",
     statusUrl: "x.com/mayalin_builds/status/18649",
-    initials: "ML",
-    avatarBg: "#6366f1",
-    time: "2h",
-    post: "Shipped our billing rewrite after 3 weeks of fighting webhook edge cases. Moving idempotency keys out of memory into Postgres made retries boring again.",
+    avatarSrc: "/demo/avatar-maya.jpg",
+    verified: true,
+    timestampLine: "2:14 PM · Nov 28, 2026",
+    viewsCount: "4,812",
+    counts: {
+      replies: "18",
+      reposts: "14",
+      likes: "196",
+      bookmarks: "27",
+    },
+    selfReply: {
+      time: "1h",
+      text: "Follow-up note: adding a unique constraint on webhook_event_id inside the same Postgres transaction caught duplicate retries right at the DB layer.",
+      replies: "4",
+      likes: "43",
+    },
+    post: "Shipped our billing rewrite after 3 weeks of fighting webhook edge cases.\n\nMoving idempotency keys out of memory into Postgres made retries boring again. Wish we had done it on day one.",
     snippet: "Shipped our billing rewrite after 3 weeks of fighting webhook edge cases...",
     genericSlop:
       "Spot on! Congrats on shipping the rewrite, huge milestone for reliability! Thanks for sharing!",
@@ -84,9 +125,22 @@ const SCENARIOS: Scenario[] = [
     author: "Devon Patel",
     handle: "@devonpatel",
     statusUrl: "x.com/devonpatel/status/18641",
-    initials: "DP",
-    avatarBg: "#059669",
-    time: "4h",
+    avatarSrc: "/demo/avatar-devon.jpg",
+    verified: true,
+    timestampLine: "11:08 AM · Nov 28, 2026",
+    viewsCount: "6,240",
+    counts: {
+      replies: "24",
+      reposts: "31",
+      likes: "284",
+      bookmarks: "52",
+    },
+    mediaImage: {
+      src: "/demo/media-engineering-chart.png",
+      alt: "Query profiler chart showing endpoint p95 latency drop from 418ms to 19ms after batching N+1 SQL queries",
+      width: 1200,
+      height: 675,
+    },
     post: "Hot take: most teams do not have a database scaling problem. They have an N+1 query inside a dashboard endpoint nobody profiled in six months.",
     snippet: "Hot take: most teams do not have a database scaling problem...",
     genericSlop:
@@ -111,12 +165,25 @@ const SCENARIOS: Scenario[] = [
   {
     id: "design",
     label: "Product craft",
-    author: "Sora Takahashi",
-    handle: "@sora_ui",
-    statusUrl: "x.com/sora_ui/status/18633",
-    initials: "ST",
-    avatarBg: "#d97706",
-    time: "1h",
+    author: "Elena Brooks",
+    handle: "@elena_craft",
+    statusUrl: "x.com/elena_craft/status/18633",
+    avatarSrc: "/demo/avatar-elena.jpg",
+    verified: true,
+    timestampLine: "9:35 AM · Nov 28, 2026",
+    viewsCount: "3,915",
+    counts: {
+      replies: "15",
+      reposts: "19",
+      likes: "218",
+      bookmarks: "41",
+    },
+    mediaImage: {
+      src: "/demo/media-product-craft.png",
+      alt: "UI comparison showing three blocking onboarding modals replaced by a calm inline checklist",
+      width: 1200,
+      height: 675,
+    },
     post: "Removed three modal dialogs from onboarding today and replaced them with a single inline checklist. Activation jumped because people stopped losing context.",
     snippet: "Removed three modal dialogs from onboarding today and replaced them...",
     genericSlop:
@@ -299,6 +366,32 @@ export function ReplyStudioDemo() {
   const debounceAngleRef = React.useRef<number | null>(null);
   const rescanTimerRef = React.useRef<number | null>(null);
   const angleTypeTimerRef = React.useRef<number | null>(null);
+  const composerTypingTimerRef = React.useRef<number | null>(null);
+  const xScrollRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    const el = xScrollRef.current;
+    if (!el) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (seeDifference) {
+      const id = window.setTimeout(() => {
+        el.scrollTo({
+          top: el.scrollHeight,
+          behavior: prefersReduced ? "auto" : "smooth",
+        });
+      }, 60);
+      return () => window.clearTimeout(id);
+    }
+    el.scrollTo({ top: 0, behavior: prefersReduced ? "auto" : "smooth" });
+  }, [seeDifference]);
+
+  React.useEffect(() => {
+    if (xScrollRef.current) {
+      xScrollRef.current.scrollTop = 0;
+    }
+  }, [scenarioId]);
 
   const clearAllTimers = React.useCallback(() => {
     timersRef.current.forEach((id) => {
@@ -314,6 +407,7 @@ export function ReplyStudioDemo() {
       if (debounceAngleRef.current) window.clearTimeout(debounceAngleRef.current);
       if (rescanTimerRef.current) window.clearTimeout(rescanTimerRef.current);
       if (angleTypeTimerRef.current) window.clearInterval(angleTypeTimerRef.current);
+      if (composerTypingTimerRef.current) window.clearInterval(composerTypingTimerRef.current);
     };
   }, [clearAllTimers]);
 
@@ -407,12 +501,18 @@ export function ReplyStudioDemo() {
       window.clearInterval(angleTypeTimerRef.current);
       angleTypeTimerRef.current = null;
     }
+    if (composerTypingTimerRef.current) {
+      window.clearInterval(composerTypingTimerRef.current);
+      composerTypingTimerRef.current = null;
+    }
     if (debounceAngleRef.current) window.clearTimeout(debounceAngleRef.current);
     const nextScenario = SCENARIOS.find((s) => s.id === nextId) ?? SCENARIOS[0];
     setScenarioId(nextId);
     setActiveView("drafting");
     setAdjustOpen(false);
     setInsertedReply(null);
+    setInsertLabel("Insert into reply");
+    setToastMsg(null);
     setAngleInput("");
     setContextExpanded(false);
 
@@ -587,11 +687,40 @@ export function ReplyStudioDemo() {
   };
 
   const handleInsert = () => {
-    setInsertedReply(draftText);
+    if (composerTypingTimerRef.current) {
+      window.clearInterval(composerTypingTimerRef.current);
+      composerTypingTimerRef.current = null;
+    }
+    const target = draftText;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     setInsertLabel("Inserted ✓");
     showPanelToast("Inserted into X reply composer");
-    const t = window.setTimeout(() => setInsertLabel("Insert into reply"), 1800);
-    timersRef.current.push(t);
+    const resetLabelTimer = window.setTimeout(() => setInsertLabel("Insert into reply"), 1800);
+    timersRef.current.push(resetLabelTimer);
+
+    if (prefersReduced || !target) {
+      setInsertedReply(target);
+      return;
+    }
+
+    const stepSize = Math.max(3, Math.ceil(target.length / 18));
+    let idx = stepSize;
+    setInsertedReply(target.slice(0, idx));
+    composerTypingTimerRef.current = window.setInterval(() => {
+      idx += stepSize;
+      if (idx >= target.length) {
+        setInsertedReply(target);
+        if (composerTypingTimerRef.current) {
+          window.clearInterval(composerTypingTimerRef.current);
+          composerTypingTimerRef.current = null;
+        }
+      } else {
+        setInsertedReply(target.slice(0, idx));
+      }
+    }, 14);
   };
 
   const handleRescan = () => {
@@ -621,7 +750,7 @@ export function ReplyStudioDemo() {
   return (
     <section
       id="demo"
-      className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-2 sm:pt-3 pb-12 sm:pb-16 scroll-mt-20"
+      className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-2 sm:pt-3 pb-12 sm:pb-16 scroll-mt-24"
     >
       {/* Top Scenario Tabs + Prominent "See the difference" Switch */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
@@ -678,137 +807,339 @@ export function ReplyStudioDemo() {
             </div>
           </div>
 
-          {/* Main Split: X Post (Left 7 cols) + Real Side Panel Replica (Right 5 cols) */}
+          {/* Main Split: Authentic X Post-Detail (Left 7 cols) + Real Side Panel Replica (Right 5 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            {/* Left Pane: Active X Post + Reply Composer */}
-            <div className="lg:col-span-7 p-5 sm:p-6 border-b lg:border-b-0 lg:border-r border-[var(--border)] flex flex-col justify-between gap-5 bg-[var(--inner-bg)]">
-              <div className="space-y-5">
-                {/* Author Post */}
-                <div className="flex items-start gap-3.5">
-                  <div className="flex flex-col items-center">
-                    <Avatar size="md">
-                      <AvatarFallback tone="blue">{scenario.initials}</AvatarFallback>
-                    </Avatar>
-                    <div className="w-[2px] h-16 mt-2 rounded-full bg-[var(--border-strong)]" />
+            {/* Left Pane: Real X Post-Detail Page + Composer */}
+            <div
+              className="lg:col-span-7 min-w-0 lg:h-[684px] border-b lg:border-b-0 lg:border-r border-[var(--border)] flex flex-col bg-[var(--x-surface)] text-[var(--x-fg)]"
+              style={{
+                fontFamily:
+                  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+              }}
+            >
+              {/* X Post-Detail Top Bar */}
+              <div className="shrink-0 flex items-center gap-5 px-5 py-2.5 border-b border-[var(--x-divider)]">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-7 items-center justify-center rounded-full text-[var(--x-fg)]"
+                >
+                  <ArrowLeft className="size-4" />
+                </span>
+                <span className="text-[16px] font-bold tracking-[-0.01em] text-[var(--x-fg)]">
+                  Post
+                </span>
+              </div>
+
+              {/* Scrollable X Post + Composer Container (scrolls only when content > panel height) */}
+              <div
+                ref={xScrollRef}
+                className="flex-1 min-h-0 lg:overflow-y-auto px-5 pt-3.5 pb-2"
+              >
+                  {/* Author Row */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Image
+                        src={scenario.avatarSrc}
+                        alt={scenario.author}
+                        width={40}
+                        height={40}
+                        className="size-10 rounded-full object-cover shrink-0 ring-1 ring-black/5"
+                      />
+                      <div className="min-w-0 leading-tight">
+                        <div className="flex items-center gap-1">
+                          <span className="font-bold text-[15px] text-[var(--x-fg)] truncate">
+                            {scenario.author}
+                          </span>
+                          {scenario.verified && (
+                            <svg
+                              aria-label="Verified account"
+                              viewBox="0 0 22 22"
+                              className="size-[17px] shrink-0"
+                              style={{ color: "var(--x-blue)" }}
+                              fill="currentColor"
+                            >
+                              <path d="M20.396 11c-.018-.646-.215-1.275-.57-1.816-.354-.54-.852-.972-1.438-1.246.223-.607.27-1.264.14-1.897-.131-.634-.437-1.218-.882-1.687-.47-.445-1.053-.75-1.687-.882-.633-.13-1.29-.083-1.897.14-.273-.587-.704-1.086-1.245-1.44S11.647 1.62 11 1.604c-.646.017-1.273.213-1.813.568s-.969.854-1.24 1.44c-.608-.223-1.267-.272-1.902-.14-.635.13-1.22.436-1.69.882-.445.47-.749 1.055-.878 1.688-.13.633-.08 1.29.144 1.896-.587.274-1.087.705-1.443 1.245-.356.54-.555 1.17-.574 1.817.02.647.218 1.276.574 1.817.356.54.856.972 1.443 1.245-.224.606-.274 1.263-.144 1.896.13.634.433 1.218.877 1.688.47.443 1.054.747 1.687.878.633.132 1.29.084 1.897-.136.274.586.705 1.084 1.246 1.439.54.354 1.17.551 1.816.569.647-.016 1.276-.213 1.817-.567s.972-.854 1.245-1.44c.604.239 1.266.296 1.903.164.636-.132 1.22-.447 1.68-.907.46-.46.776-1.044.908-1.681s.075-1.299-.165-1.903c.586-.274 1.084-.705 1.439-1.246.354-.54.551-1.17.569-1.816zM9.662 14.85l-3.429-3.428 1.293-1.302 2.072 2.072 4.4-4.794 1.347 1.246z" />
+                            </svg>
+                          )}
+                        </div>
+                        <div className="text-[14px] text-[var(--x-muted)] truncate mt-0.5">
+                          {scenario.handle}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className="size-8 inline-flex items-center justify-center rounded-full text-[var(--x-muted)] hover:bg-[#1d9bf0]/10 hover:text-[#1d9bf0] transition-colors shrink-0"
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </span>
                   </div>
 
-                  <div className="min-w-0 flex-1 pt-0.5">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="font-semibold text-[15px] text-[var(--fg)]">
-                        {scenario.author}
-                      </span>
-                      <span className="text-[13px] text-[var(--muted-foreground)]">
-                        {scenario.handle}
-                      </span>
-                      <span className="text-[13px] text-[var(--faint)]">· {scenario.time}</span>
-                    </div>
-                    <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--fg)]">
-                      {scenario.post}
-                    </p>
+                  {/* Post Body Text (~17px) */}
+                  <p className="mt-3 text-[16.5px] sm:text-[17px] leading-[1.42] tracking-[-0.004em] text-[var(--x-fg)] whitespace-pre-line">
+                    {scenario.post}
+                  </p>
 
-                    <div className="mt-3 flex items-center gap-6 text-[12px] text-[var(--muted-foreground)]">
-                      <span className="inline-flex items-center gap-1.5 text-[var(--accent)]">
-                        <MessageCircle className="size-3.5" />
-                        <span>12</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <Repeat2 className="size-3.5" />
-                        <span>9</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <Heart className="size-3.5" />
-                        <span>148</span>
-                      </span>
+                  {/* Optional Media Card (Scenario 2 & 3) */}
+                  {scenario.mediaImage && (
+                    <div className="mt-2.5 overflow-hidden rounded-[16px] border border-[var(--x-divider)] max-w-[356px] bg-[var(--soft-bg)]">
+                      <Image
+                        src={scenario.mediaImage.src}
+                        alt={scenario.mediaImage.alt}
+                        width={scenario.mediaImage.width}
+                        height={scenario.mediaImage.height}
+                        className="w-full h-auto block"
+                      />
                     </div>
+                  )}
+
+                  {/* Timestamp · Views */}
+                  <div className="mt-3 text-[13.5px] text-[var(--x-muted)] flex flex-wrap items-center gap-1.5">
+                    <span>{scenario.timestampLine}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="font-semibold text-[var(--x-fg)]">
+                        {scenario.viewsCount}
+                      </strong>{" "}
+                      Views
+                    </span>
                   </div>
-                </div>
 
-                {/* Active X Reply Composer */}
-                <div className="flex items-start gap-3.5">
-                  <Avatar size="md">
-                    <AvatarFallback tone="neutral">YO</AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--soft-bg)] p-4">
-                    <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--muted-foreground)] mb-2">
-                      <span>Replying to {scenario.handle}</span>
-                      {insertedReply ? (
-                        <span className="inline-flex items-center gap-1 text-[var(--good)] font-medium">
+                  {/* Action Row */}
+                  <div className="mt-3 py-2 border-y border-[var(--x-divider)] flex items-center justify-between text-[13px] text-[var(--x-muted)]">
+                    <button
+                      type="button"
+                      className="group inline-flex items-center gap-1.5 rounded-full py-1 px-1.5 -ml-1.5 hover:text-[#1d9bf0] transition-colors cursor-default"
+                      aria-label="Replies"
+                    >
+                      <span className="size-7 rounded-full inline-flex items-center justify-center group-hover:bg-[#1d9bf0]/10 transition-colors">
+                        <MessageCircle className="size-[17px]" />
+                      </span>
+                      <span className="tabular-nums">{scenario.counts.replies}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="group inline-flex items-center gap-1.5 rounded-full py-1 px-1.5 hover:text-[#00ba7c] transition-colors cursor-default"
+                      aria-label="Reposts"
+                    >
+                      <span className="size-7 rounded-full inline-flex items-center justify-center group-hover:bg-[#00ba7c]/10 transition-colors">
+                        <Repeat2 className="size-[17px]" />
+                      </span>
+                      <span className="tabular-nums">{scenario.counts.reposts}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="group inline-flex items-center gap-1.5 rounded-full py-1 px-1.5 hover:text-[#f91880] transition-colors cursor-default"
+                      aria-label="Likes"
+                    >
+                      <span className="size-7 rounded-full inline-flex items-center justify-center group-hover:bg-[#f91880]/10 transition-colors">
+                        <Heart className="size-[17px]" />
+                      </span>
+                      <span className="tabular-nums">{scenario.counts.likes}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="group inline-flex items-center gap-1.5 rounded-full py-1 px-1.5 hover:text-[#1d9bf0] transition-colors cursor-default"
+                      aria-label="Bookmarks"
+                    >
+                      <span className="size-7 rounded-full inline-flex items-center justify-center group-hover:bg-[#1d9bf0]/10 transition-colors">
+                        <Bookmark className="size-[17px]" />
+                      </span>
+                      <span className="tabular-nums">{scenario.counts.bookmarks}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="group inline-flex items-center rounded-full p-1 hover:text-[#1d9bf0] transition-colors cursor-default"
+                      aria-label="Share"
+                    >
+                      <span className="size-7 rounded-full inline-flex items-center justify-center group-hover:bg-[#1d9bf0]/10 transition-colors">
+                        <Share className="size-[16px]" />
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Real X Reply Composer (matching X's Replying-to + toolbar + bottom-right Reply pill) */}
+                  <div className="pt-2.5 pb-2">
+                    <div className="pl-[52px] flex items-center justify-between gap-2 text-[13px] text-[var(--x-muted)] mb-1.5">
+                      <span>
+                        Replying to{" "}
+                        <span style={{ color: "var(--x-blue)" }}>
+                          {scenario.handle}
+                        </span>
+                      </span>
+                      {insertedReply && (
+                        <span className="inline-flex items-center gap-1 text-[12px] text-[var(--good)] font-medium">
                           <Check className="size-3.5" />
                           Inserted
                         </span>
-                      ) : (
-                        <span>X reply box</span>
                       )}
                     </div>
 
-                    <p
-                      className={cn(
-                        "text-[14px] leading-relaxed min-h-[2.75rem]",
-                        insertedReply ? "text-[var(--fg)]" : "text-[var(--muted-strong)]",
-                      )}
-                    >
-                      {insertedReply ?? draftText}
-                    </p>
+                    <div className="flex items-start gap-3">
+                      <Image
+                        src={USER_AVATAR_SRC}
+                        alt="Your X profile avatar"
+                        width={40}
+                        height={40}
+                        className="size-10 rounded-full object-cover shrink-0 ring-1 ring-black/5"
+                      />
+                      <div className="min-w-0 flex-1 pt-1.5">
+                        {insertedReply ? (
+                          <p className="text-[16px] leading-[1.42] text-[var(--x-fg)]">
+                            {insertedReply}
+                          </p>
+                        ) : (
+                          <p className="text-[17px] leading-[1.4] text-[var(--x-muted)]">
+                            Post your reply
+                          </p>
+                        )}
+                      </div>
+                    </div>
 
-                    <div className="mt-3 pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2">
-                      <span className="text-[11.5px] text-[var(--muted-foreground)] tabular-nums">
-                        {(insertedReply ?? draftText).length} / 280 chars
-                      </span>
-                      <span
+                    {/* Composer Toolbar Icons Left + Reply Pill Button Right */}
+                    <div className="pl-[52px] mt-2.5 flex items-center justify-between gap-3">
+                      <div
+                        className="flex items-center gap-1 -ml-1.5"
+                        style={{ color: "var(--x-blue)" }}
+                        aria-hidden="true"
+                      >
+                        <span className="size-7 rounded-full inline-flex items-center justify-center opacity-80">
+                          <ImageIcon className="size-[16px]" />
+                        </span>
+                        <span className="size-7 rounded-full inline-flex items-center justify-center opacity-80">
+                          <svg
+                            viewBox="0 0 24 24"
+                            className="size-[16px]"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                          >
+                            <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                            <path d="M7.5 10.5v3m3.5-3v3m3-3v3m0-3h2m-2 1.5h1.5" strokeLinecap="round" />
+                          </svg>
+                        </span>
+                        <span className="size-7 rounded-full inline-flex items-center justify-center opacity-80">
+                          <Smile className="size-[16px]" />
+                        </span>
+                        <span className="size-7 rounded-full inline-flex items-center justify-center opacity-60">
+                          <MapPin className="size-[16px]" />
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!insertedReply}
+                        onClick={() => {
+                          if (!insertedReply) return;
+                          showPanelToast("Demo mode — you review and hit Reply on X");
+                        }}
                         className={cn(
-                          "inline-flex items-center px-3 py-1 rounded-full text-[12px] font-semibold transition-colors",
+                          "shrink-0 inline-flex items-center justify-center px-4 h-[34px] rounded-full text-[14px] font-bold transition-all duration-150",
                           insertedReply
-                            ? "bg-[var(--fg)] text-[var(--bg)]"
-                            : "bg-[var(--muted)] text-[var(--muted-foreground)]",
+                            ? "bg-[var(--x-reply-bg)] text-[var(--x-reply-fg)] hover:opacity-90 cursor-pointer"
+                            : "bg-[var(--x-reply-disabled-bg)] text-[var(--x-reply-disabled-fg)] cursor-default",
                         )}
                       >
                         Reply
-                      </span>
+                      </button>
                     </div>
                   </div>
-                </div>
-                {/* Generic AI Comparison Card (appears smoothly under X reply box when "See the difference" is ON) */}
-                <div
-                  aria-hidden={!seeDifference}
-                  className={cn(
-                    "grid transition-all duration-200 ease-[var(--ease)] motion-reduce:transition-none",
-                    seeDifference
-                      ? "grid-rows-[1fr] opacity-100 translate-y-0"
-                      : "grid-rows-[0fr] opacity-0 -translate-y-1 pointer-events-none",
-                  )}
-                >
-                  <div className="overflow-hidden">
-                    <div className="flex items-start gap-3.5 pt-1">
-                      <div className="size-9 shrink-0" aria-hidden="true" />
-                      <div className="min-w-0 flex-1 rounded-xl border border-[var(--border)] border-l-2 border-l-[var(--border-strong)] bg-[var(--soft-bg)] px-4 py-3 space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-mono-num text-[11px] text-[var(--muted-foreground)]">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--faint)]" />
-                            <span>Generic AI · hollow filler</span>
-                          </span>
-                          <span className="sp-tag select-none">sounds like everyone</span>
+
+                  {/* Generic AI Comparison Card (appears smoothly under composer when "See the difference" is ON) */}
+                  <div
+                    aria-hidden={!seeDifference}
+                    className={cn(
+                      "grid transition-all duration-200 ease-[var(--ease)] motion-reduce:transition-none",
+                      seeDifference
+                        ? "grid-rows-[1fr] opacity-100 translate-y-0 pb-2"
+                        : "grid-rows-[0fr] opacity-0 -translate-y-1 pointer-events-none",
+                    )}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="flex items-start gap-3 pt-1">
+                        <div className="size-10 shrink-0" aria-hidden="true" />
+                        <div className="min-w-0 flex-1 rounded-xl border border-[var(--border)] border-l-2 border-l-[var(--border-strong)] bg-[var(--soft-bg)] px-3.5 py-2.5 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-mono-num text-[11px] text-[var(--muted-foreground)]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--faint)]" />
+                              <span>Generic AI · hollow filler</span>
+                            </span>
+                            <span className="sp-tag select-none">sounds like everyone</span>
+                          </div>
+                          <p className="text-[13px] leading-relaxed text-[var(--muted-foreground)] line-through decoration-[var(--faint)]/60">
+                            {scenario.genericSlop}
+                          </p>
                         </div>
-                        <p className="text-[13px] leading-relaxed text-[var(--muted-foreground)] line-through decoration-[var(--faint)]/60">
-                          {scenario.genericSlop}
-                        </p>
                       </div>
                     </div>
                   </div>
-                </div>
+
+                  {/* Thread context reply in text-only scenario to match X post-detail density */}
+                  {scenario.selfReply && (
+                    <div className="border-t border-[var(--x-divider)] pt-3.5 pb-1 flex items-start gap-3">
+                      <Image
+                        src={scenario.avatarSrc}
+                        alt={scenario.author}
+                        width={36}
+                        height={36}
+                        className="size-9 rounded-full object-cover shrink-0 ring-1 ring-black/5"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-[14px] leading-tight">
+                          <span className="font-bold text-[var(--x-fg)] truncate">
+                            {scenario.author}
+                          </span>
+                          {scenario.verified && (
+                            <svg
+                              aria-label="Verified account"
+                              viewBox="0 0 22 22"
+                              className="size-[15px] shrink-0"
+                              style={{ color: "var(--x-blue)" }}
+                              fill="currentColor"
+                            >
+                              <path d="M20.396 11c-.018-.646-.215-1.275-.57-1.816-.354-.54-.852-.972-1.438-1.246.223-.607.27-1.264.14-1.897-.131-.634-.437-1.218-.882-1.687-.47-.445-1.053-.75-1.687-.882-.633-.13-1.29-.083-1.897.14-.273-.587-.704-1.086-1.245-1.44S11.647 1.62 11 1.604c-.646.017-1.273.213-1.813.568s-.969.854-1.24 1.44c-.608-.223-1.267-.272-1.902-.14-.635.13-1.22.436-1.69.882-.445.47-.749 1.055-.878 1.688-.13.633-.08 1.29.144 1.896-.587.274-1.087.705-1.443 1.245-.356.54-.555 1.17-.574 1.817.02.647.218 1.276.574 1.817.356.54.856.972 1.443 1.245-.224.606-.274 1.263-.144 1.896.13.634.433 1.218.877 1.688.47.443 1.054.747 1.687.878.633.132 1.29.084 1.897-.136.274.586.705 1.084 1.246 1.439.54.354 1.17.551 1.816.569.647-.016 1.276-.213 1.817-.567s.972-.854 1.245-1.44c.604.239 1.266.296 1.903.164.636-.132 1.22-.447 1.68-.907.46-.46.776-1.044.908-1.681s.075-1.299-.165-1.903c.586-.274 1.084-.705 1.439-1.246.354-.54.551-1.17.569-1.816zM9.662 14.85l-3.429-3.428 1.293-1.302 2.072 2.072 4.4-4.794 1.347 1.246z" />
+                            </svg>
+                          )}
+                          <span className="text-[var(--x-muted)] truncate">
+                            {scenario.handle} · {scenario.selfReply.time}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[14.5px] leading-[1.4] text-[var(--x-fg)]">
+                          {scenario.selfReply.text}
+                        </p>
+                        <div className="mt-2 flex items-center gap-5 text-[12px] text-[var(--x-muted)]">
+                          <span className="inline-flex items-center gap-1">
+                            <MessageCircle className="size-3.5" />
+                            <span>{scenario.selfReply.replies}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Heart className="size-3.5" />
+                            <span>{scenario.selfReply.likes}</span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
               </div>
 
               {/* Interactive Angle Hint Bar */}
-              <div className="select-none rounded-xl border border-[var(--border)] bg-[var(--soft-bg)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-[12px]">
-                <span className="text-[var(--muted-strong)] font-medium">
-                  Try adding an angle:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleSampleAngleClick(scenario.sampleAngle)}
-                  className="pill interactive-btn px-3 py-1 rounded-lg text-[12px] font-medium text-[var(--fg)] cursor-pointer select-none"
-                >
-                  &quot;{scenario.sampleAngle}&quot; →
-                </button>
+              <div className="shrink-0 px-5 pb-3.5 pt-2 border-t border-[var(--x-divider)]">
+                <div className="select-none rounded-xl border border-[var(--border)] bg-[var(--soft-bg)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 text-[12px]">
+                  <span className="text-[var(--muted-strong)] font-medium">
+                    Try adding an angle:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSampleAngleClick(scenario.sampleAngle)}
+                    className="pill interactive-btn px-3 py-1 rounded-lg text-[12px] font-medium text-[var(--fg)] cursor-pointer select-none"
+                  >
+                    &quot;{scenario.sampleAngle}&quot; →
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -817,7 +1148,7 @@ export function ReplyStudioDemo() {
                ================================================================= */}
             <aside
               aria-label="OneReply Chrome Side Panel Preview"
-              className="lg:col-span-5 relative flex flex-col bg-[var(--bg)] overflow-hidden min-h-[590px] shadow-[-12px_0_32px_-20px_rgba(0,0,0,0.4)]"
+              className="lg:col-span-5 min-w-0 relative flex flex-col bg-[var(--bg)] overflow-hidden min-h-[636px] lg:h-[684px] shadow-[-12px_0_32px_-20px_rgba(0,0,0,0.4)]"
             >
               {/* Subtle Grain Overlay matching sidepanel */}
               <div className="grain opacity-30" aria-hidden="true" />
@@ -846,9 +1177,14 @@ export function ReplyStudioDemo() {
                         aria-label="Account menu"
                         onClick={() => showPanelToast("Signed in · Free plan active")}
                         className="sp-avatar sp-avatar-square interactive-btn relative w-7 h-7 text-[11px] shrink-0 cursor-pointer"
-                        style={{ background: "#4f46e5" }}
                       >
-                        <span>D</span>
+                        <Image
+                          src={USER_AVATAR_SRC}
+                          alt="Your OneReply profile"
+                          width={28}
+                          height={28}
+                          className="w-full h-full object-cover rounded-[8px]"
+                        />
                         <span className="status-dot absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full" />
                       </button>
 
@@ -936,11 +1272,14 @@ export function ReplyStudioDemo() {
                             onClick={() => setContextExpanded((v) => !v)}
                             className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                           >
-                            <div
-                              className="sp-author-avatar shrink-0"
-                              style={{ background: scenario.avatarBg }}
-                            >
-                              {scenario.initials}
+                            <div className="sp-author-avatar shrink-0 overflow-hidden">
+                              <Image
+                                src={scenario.avatarSrc}
+                                alt={scenario.author}
+                                width={32}
+                                height={32}
+                                className="w-full h-full object-cover rounded-full"
+                              />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
@@ -961,6 +1300,14 @@ export function ReplyStudioDemo() {
                           </button>
 
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {scenario.mediaImage && (
+                              <span
+                                className="sp-tag"
+                                title="Post image detected in context"
+                              >
+                                Image
+                              </span>
+                            )}
                             <span className="badge-good px-2 py-0.5 text-[10px] font-medium">
                               <span
                                 className="w-1 h-1 rounded-full"
@@ -995,6 +1342,11 @@ export function ReplyStudioDemo() {
                             <p className="text-xs leading-relaxed t-muted">
                               {scenario.post}
                             </p>
+                            {scenario.mediaImage && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="sp-tag">Image</span>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
