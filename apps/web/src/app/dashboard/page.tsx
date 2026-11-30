@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   useUser,
   useAuth,
+  useClerk,
   UserButton,
   SignInButton,
   SignedIn,
@@ -50,6 +51,7 @@ type DashboardTab = "overview" | "voice" | "dials" | "billing";
 export default function DashboardPage() {
   const { user } = useUser();
   const { getToken, isSignedIn } = useAuth();
+  const { signOut } = useClerk();
   const toast = useToastManager();
 
   const [activeTab, setActiveTab] = React.useState<DashboardTab>("overview");
@@ -75,7 +77,7 @@ export default function DashboardPage() {
 
   // Usage info from backend
   const [usageCount, setUsageCount] = React.useState<number>(0);
-  const [dailyLimit, setDailyLimit] = React.useState<number>(25);
+  const [dailyLimit, setDailyLimit] = React.useState<number>(20);
   const [userPlan, setUserPlan] = React.useState<string>("free");
   const [isLoadingUsage, setIsLoadingUsage] = React.useState<boolean>(true);
   const [apiWarning, setApiWarning] = React.useState<string>("");
@@ -172,7 +174,7 @@ export default function DashboardPage() {
         if (usageRes.ok) {
           const usageData = await usageRes.json();
           setUsageCount(usageData.generationCount || 0);
-          setDailyLimit(usageData.limit || 25);
+          setDailyLimit(usageData.limit || 20);
           setUserPlan(usageData.plan || "free");
         }
 
@@ -307,10 +309,37 @@ export default function DashboardPage() {
     });
   };
 
+  const handleExportData = async () => {
+    try {
+      const token = await getToken();
+      const response = await fetch(`${API_BASE}/api/me/export`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!response.ok) throw new Error("Could not export saved OneReply data.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = "onereply-data.json"; anchor.click(); URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.add({ title: "Export failed", description: error instanceof Error ? error.message : "Try again later.", data: { variant: "error" } });
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!window.confirm("Delete your OneReply account and saved cloud data? This cannot be undone. Local extension data is also cleared if the extension is connected.")) return;
+    try {
+      const token = await getToken();
+      const response = await fetch(`${API_BASE}/api/me`, { method: "DELETE", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!response.ok) throw new Error("Account deletion could not be completed. Contact support.");
+      window.postMessage({ type: "ONEREPLY_CLEAR_LOCAL_DATA" }, window.location.origin);
+      await signOut({ redirectUrl: "/" });
+    } catch (error) {
+      toast.add({ title: "Deletion failed", description: error instanceof Error ? error.message : "Try again later.", data: { variant: "error" } });
+    }
+  };
+
   const remaining = Math.max(0, dailyLimit - usageCount);
   const percentage = Math.min(
     100,
-    Math.round((usageCount / (dailyLimit || 25)) * 100),
+    Math.round((usageCount / (dailyLimit || 20)) * 100),
   );
 
   return (
@@ -402,7 +431,7 @@ export default function DashboardPage() {
               </TabsTrigger>
               <TabsTrigger value="billing">
                 <CreditCard className="size-3.5" />
-                Plan &amp; Billing
+                Account data
               </TabsTrigger>
             </TabsList>
           </div>
@@ -423,7 +452,7 @@ export default function DashboardPage() {
                       </Badge>
                     </div>
                     <CardDescription className="text-[13.5px] text-[var(--muted-foreground)]">
-                      Replies drafted this billing cycle across your Chrome Side Panel.
+                      Generations used today in UTC across your Chrome Side Panel.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
@@ -720,7 +749,7 @@ export default function DashboardPage() {
                       <span className="capitalize font-medium text-[var(--fg)]">
                         {userPlan}
                       </span>{" "}
-                      monthly plan with {dailyLimit} replies per month.
+                      account with a configured limit of {dailyLimit} generations per UTC day.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-2.5 text-[13.5px] text-[var(--muted-strong)]">
@@ -739,32 +768,17 @@ export default function DashboardPage() {
               <div className="craft-frame frame-master">
                 <Card className="craft-inner h-full border-0 bg-transparent shadow-none">
                   <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-[18px]">Creator</CardTitle>
-                      <Badge variant="brand" size="sm">
-                        $4.99 / month
-                      </Badge>
-                    </div>
+                    <CardTitle className="text-[18px]">Your saved data</CardTitle>
                     <CardDescription className="text-[14px] text-[var(--muted-foreground)] pt-1">
-                      500 replies per month, custom Voice Studio Markdown rules, saved history, and priority support.
+                      Export your saved OneReply data or delete your account and cloud data.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent>
-                    <Button
-                      type="button"
-                      variant="default"
-                      size="md"
-                      onClick={() =>
-                        toast.add({
-                          title: "Checkout opening soon",
-                          description:
-                            "Dodo Payments Creator checkout is being connected to your workspace.",
-                          data: { variant: "info" },
-                        })
-                      }
-                    >
-                      Upgrade to Creator ($4.99/mo)
-                    </Button>
+                  <CardContent className="space-y-4">
+                    <div className="flex flex-wrap gap-3">
+                      <Button type="button" variant="secondary" size="md" onClick={handleExportData}>Export saved data</Button>
+                      <Button type="button" variant="ghost" size="md" onClick={handleDeleteAccount}>Delete account</Button>
+                    </div>
+                    <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">The export includes OneReply cloud records, not browser-local extension samples or preferences. If the extension is not connected during deletion, clear its local data from Chrome separately. Payment and cancellation are not currently available in this dashboard.</p>
                   </CardContent>
                 </Card>
               </div>

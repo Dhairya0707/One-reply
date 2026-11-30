@@ -1,6 +1,8 @@
 export interface Bindings {
   DB: D1Database;
   ENVIRONMENT: string;
+  WEB_APP_ORIGIN?: string;
+  EXTENSION_ORIGIN?: string;
   ALLOW_GUEST_ACCESS?: string; // "true" to allow 20 free drafts without login; "false" to require login
   CLERK_PUBLISHABLE_KEY?: string;
   CLERK_SECRET_KEY?: string;

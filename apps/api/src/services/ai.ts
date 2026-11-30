@@ -58,7 +58,7 @@ export async function executeGeneration(
       reasoning = groqRes.reasoning;
       providerUsed = "groq";
     } catch (groqErr) {
-      console.warn("Groq pool failed, evaluating NVIDIA fallback:", groqErr);
+      console.warn("Groq provider failed; evaluating fallback.");
       if (env.NVIDIA_API_KEY) {
         const nvidiaRes = await callNvidia(
           env.NVIDIA_API_KEY,

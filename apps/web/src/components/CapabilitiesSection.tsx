@@ -104,10 +104,10 @@ export function CapabilitiesSection() {
                 </Badge>
               </div>
               <CardTitle className="text-[19px]">
-                Reads the full thread
+                Reads nearby thread context
               </CardTitle>
               <CardDescription className="text-[14.5px] text-[var(--muted-foreground)] leading-relaxed pt-1">
-                Pulls the parent post, quoted tweet, and shared link so replies stay specific.
+                Uses the post, quoted content, shared link, and up to five nearby replies when available.
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-0">

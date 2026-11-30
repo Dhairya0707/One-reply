@@ -1,0 +1,10 @@
+import { InfoPage } from "@/components/InfoPage";
+import { siteMetadata } from "@/lib/site-metadata";
+export const metadata = siteMetadata("/help", "Help | OneReply", "Install and troubleshoot the OneReply Chrome extension.");
+export default function HelpPage() { return <InfoPage title="OneReply help" intro="Install the Chrome extension, set up Voice Studio, and get back to drafting." >
+  <section><h2 className="text-heading text-lg text-[var(--fg)]">Install OneReply</h2><ol className="mt-2 list-decimal space-y-2 pl-5"><li>Install OneReply from the Chrome Web Store. <strong>TODO: add verified listing URL.</strong></li><li>Open an X post on x.com and open the OneReply side panel from the Chrome toolbar.</li><li>Sign in to sync your account and preferences.</li><li>Review the draft, then choose whether to insert it into the reply composer.</li></ol></section>
+  <section><h2 className="text-heading text-lg text-[var(--fg)]">Set up Voice Studio</h2><p>Open the dashboard’s Voice Studio. Add writing samples or write custom guidance, generate a profile, and save it. The extension can use that saved profile when drafting.</p><p><strong>TODO:</strong> confirm exact supported sample-selection steps and local sample deletion instructions.</p></section>
+  <section><h2 className="text-heading text-lg text-[var(--fg)]">Shortcuts</h2><p>Use <kbd>⌘ Enter</kbd> on Mac or <kbd>Ctrl Enter</kbd> on Windows/Linux inside the side panel to draft. <strong>TODO: verify platform and focus behavior against current extension build.</strong></p></section>
+  <section><h2 className="text-heading text-lg text-[var(--fg)]">Troubleshooting</h2><ul className="list-disc space-y-2 pl-5"><li>If a post is not detected, reload the X tab and open a single post page.</li><li>If drafting fails, check your connection and sign-in state, then try again.</li><li>If the side panel is stale, close and reopen it.</li><li>If account sync fails, open the dashboard and sign in again.</li></ul></section>
+  <p>Report a bug or send feedback from the <a className="text-[var(--accent)] underline" href="/contact">contact page</a>.</p>
+</InfoPage>; }

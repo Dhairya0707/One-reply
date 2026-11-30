@@ -28,8 +28,7 @@ export default function GlobalError({
             variant="error"
             title="Something went wrong"
             description={
-              error.message ||
-              "An unexpected error occurred while rendering this page."
+              "An unexpected error stopped this page from loading. Try again, or return home."
             }
           />
           <div className="flex flex-wrap items-center gap-2.5">

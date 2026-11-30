@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   Check,
   Cpu,
-  Headphones,
   Layers,
   PanelRight,
   ShieldCheck,
@@ -60,40 +59,40 @@ const PLANS: PlanTier[] = [
     href: "/sign-up",
   },
   {
-    id: "creator",
-    name: "Creator",
-    price: "$4.99",
-    period: "/month",
-    description: "Built for builders and creators replying consistently every day.",
-    includesLabel: "Creator includes",
+    id: "pro",
+    name: "Pro",
+    price: "Billing not available",
+    period: "",
+    description: "The API supports a pro account tier, but self-serve billing is not connected.",
+    includesLabel: "Configured Pro tier",
     features: [
       { label: "500 reply drafts per day", Icon: Zap },
       { label: "Custom Voice Studio profile", Icon: Sparkles },
       { label: "1-tap draft refinements", Icon: Wand2 },
-      { label: "Priority support", Icon: Headphones },
     ],
-    ctaLabel: "Start Creator",
-    href: "/sign-up?plan=creator",
-    recommended: true,
-    badge: "Most popular",
+    ctaLabel: "Contact about Pro",
+    href: "/contact",
+    recommended: false,
+    badge: "Not for sale yet",
     inheritedLabel: "Everything in Free",
   },
   {
     id: "legend",
-    name: "Legend",
-    price: "Coming Soon",
+    name: "Refinements",
+    price: "Fair use",
     period: "",
-    description: "High-volume reply workflows and custom model routing.",
-    includesLabel: "Planned for Legend",
+    description: "Separate refinement quotas are enforced by the API.",
+    includesLabel: "Current configuration",
     features: [
-      { label: "Higher generation limits", Icon: Zap },
-      { label: "Multiple personal voice profiles", Icon: Layers },
-      { label: "Advanced personalization", Icon: SlidersHorizontal },
-      { label: "Premium model access", Icon: Cpu },
+      { label: "Free: up to 100 refinements per UTC day", Icon: Zap },
+      { label: "Pro: up to 2,500 refinements per UTC day", Icon: Layers },
+      { label: "Limits are enforced separately from generation", Icon: SlidersHorizontal },
+      { label: "Current API configuration; confirm before publication", Icon: Cpu },
     ],
-    ctaLabel: "Coming soon",
-    disabled: true,
-    badge: "Waitlist",
+    ctaLabel: "Read the help page",
+    href: "/help",
+    disabled: false,
+    badge: "Configured limits",
   },
 ];
 
@@ -143,14 +142,14 @@ export function PricingSection() {
           className="text-title text-[clamp(1.7rem,3.2vw,2.35rem)] text-[var(--fg)] tracking-tight"
           style={{ textWrap: "balance" }}
         >
-          Simple monthly pricing
+          Current plan limits
         </h2>
         <p
           className="text-body mt-3 text-[var(--muted-foreground)]"
           style={{ textWrap: "balance" }}
         >
-          Start free with 20 replies a day. Upgrade to Creator whenever you want
-          higher daily limits and custom Voice Studio rules.
+          Free accounts are configured for 20 generations a day. Pro accounts
+          are configured for 500. Billing is not connected in the app yet.
         </p>
       </div>
 

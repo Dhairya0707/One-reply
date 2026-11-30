@@ -15,11 +15,7 @@
     "https://twitter.com/*",
     "https://*.twimg.com/*",
     "http://localhost:8787/*",
-    "http://127.0.0.1:8787/*",
-    "http://localhost:3000/*",
-    "http://127.0.0.1:3000/*",
-    "https://*.onereply.app/*",
-    "https://*.workers.dev/*"
+    "http://localhost:3000/*"
   ],
   "background": {
     "service_worker": "dist/service-worker.js",
@@ -30,9 +26,7 @@
       "matches": [
         "https://x.com/*",
         "https://twitter.com/*",
-        "http://localhost:3000/*",
-        "http://127.0.0.1:3000/*",
-        "https://*.onereply.app/*"
+        "http://localhost:3000/*"
       ],
       "js": [
         "dist/content.js"

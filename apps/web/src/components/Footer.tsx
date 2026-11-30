@@ -9,16 +9,24 @@ const PRODUCT_LINKS = [
   { label: "Features", href: "/#features" },
   { label: "Pricing", href: "/#pricing" },
   { label: "FAQ", href: "/#faq" },
+  { label: "Help", href: "/help" },
+  { label: "About", href: "/about" },
+  { label: "Blog", href: "/blog" },
 ] as const;
 
 const COMPARE_LINKS = [
   { label: "Why not ChatGPT?", href: "/#why-onereply" },
+  { label: "OneReply vs ChatGPT", href: "/vs/chatgpt" },
   { label: "See the demo", href: "/#demo" },
 ] as const;
 
 const LEGAL_LINKS = [
   { label: "Privacy", href: "/privacy" },
   { label: "Terms", href: "/terms" },
+  { label: "Refunds", href: "/refund" },
+  { label: "Security", href: "/security" },
+  { label: "Contact", href: "/contact" },
+  { label: "Changelog", href: "/changelog" },
 ] as const;
 
 const LINK_CLASS =
@@ -71,30 +79,11 @@ export function Footer() {
             </p>
 
             <div className="flex items-center gap-3 pt-1">
-              <a
-                href="mailto:support@onereply.app"
-                className={LINK_CLASS}
-              >
-                support@onereply.app
-              </a>
+              <Link href="/contact" className={LINK_CLASS}>Contact</Link>
               <span aria-hidden="true" className="text-[var(--border)]">
                 ·
               </span>
-              <a
-                href="https://x.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="OneReply on X"
-                className="inline-flex items-center justify-center size-7 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)] hover:text-[var(--fg)] hover:border-[var(--accent)]/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  className="size-3.5 fill-current"
-                >
-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                </svg>
-              </a>
+              <Link href="/about" className={LINK_CLASS}>About</Link>
             </div>
           </div>
 

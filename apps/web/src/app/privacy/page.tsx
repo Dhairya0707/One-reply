@@ -1,70 +1,20 @@
-import * as React from "react";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
+import { siteMetadata } from "@/lib/site-metadata";
+import { LegalLayout, Todo } from "@/components/LegalLayout";
 
-export const metadata = {
-  title: "Privacy Policy | OneReply",
-  description: "How OneReply handles your X thread context, Voice Studio profile, and account data.",
-};
+export const metadata = siteMetadata("/privacy", "Privacy | OneReply", "Draft privacy notice describing data handled by OneReply.");
 
 export default function PrivacyPage() {
-  return (
-    <div className="relative z-10 min-h-screen flex flex-col">
-      <Navbar />
-      <main className="flex-1 mx-auto w-full max-w-[760px] px-4 sm:px-6 pt-32 pb-20">
-        <h1 className="text-title text-[clamp(1.85rem,3.6vw,2.6rem)] text-[var(--fg)]">
-          Privacy Policy
-        </h1>
-        <p className="mt-3 text-[14px] text-[var(--muted-foreground)]">
-          Last updated: November 2026
-        </p>
-
-        <div className="mt-10 space-y-8 text-[15px] leading-relaxed text-[var(--muted-strong)]">
-          <section className="space-y-2.5">
-            <h2 className="text-heading text-[18px] text-[var(--fg)]">
-              1. What data OneReply processes
-            </h2>
-            <p>
-              When you open the OneReply Chrome Side Panel and ask for a draft, the extension sends only the active post text, quoted post context, and optional rough thought to our API to generate a reply.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h2 className="text-heading text-[18px] text-[var(--fg)]">
-              2. Account and Voice Studio settings
-            </h2>
-            <p>
-              Your authentication session is managed by Clerk. Your Voice Studio Markdown rules, dial preferences, and usage counters are stored securely so they remain synchronized between the web dashboard and Chrome extension.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h2 className="text-heading text-[18px] text-[var(--fg)]">
-              3. No background scraping or data selling
-            </h2>
-            <p>
-              OneReply never scrapes your X feed in the background, never posts automatically on your behalf, and never sells or shares your data with third-party data brokers.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h2 className="text-heading text-[18px] text-[var(--fg)]">
-              4. Contact and deletion requests
-            </h2>
-            <p>
-              You can request account or Voice Studio data deletion anytime by emailing{" "}
-              <a
-                href="mailto:support@onereply.app"
-                className="text-[var(--accent)] underline underline-offset-4"
-              >
-                support@onereply.app
-              </a>
-              .
-            </p>
-          </section>
-        </div>
-      </main>
-      <Footer />
-    </div>
-  );
+  const sections = [
+    { id: "collected", title: "Data collected", body: <><p>When you use the extension on an open X or Twitter page, it can read the active post’s text, author and handle, URL, link or card details, image alt text and image URL, quoted or parent context, and up to five thread replies. If you start a Voice Studio scan on your profile, it can read your own posts and replies for samples (the interface caps these at 40 posts and 50 replies). You may also enter a rough thought, draft, previous drafts, writing samples, and custom instructions.</p><p>Account data includes your Clerk user identifier and email, preferences such as tone and length, a saved voice profile and custom guidance, and daily generation and refinement counts. The extension stores its session token, settings, and Voice Studio samples in Chrome local storage.</p></> },
+    { id: "use", title: "How we use data", body: <p>Post context and your input are used to generate or refine a reply. Writing samples can be analyzed to create a voice profile. Preferences and profile information support syncing between the dashboard and extension. Usage counts enforce configured daily limits. The extension does not submit replies to X; you review and post them yourself.</p> },
+    { id: "processors", title: "Third-party processors", body: <><p>Clerk handles authentication. Cloudflare Workers runs the API and Cloudflare D1 stores account records, preferences, voice profiles, and usage counters. Request text and an optional image URL are sent from the API to Groq; NVIDIA may receive request content as an AI fallback. Fontshare delivers the website fonts and receives ordinary browser request metadata. X/Twitter and its media host provide the page and public media displayed in your browser.</p><p>The application has no internal user-content review interface. This does not establish whether a service administrator or AI-provider operator could access content through provider infrastructure. <Todo>Confirm access controls, retention, and model-training settings for each service.</Todo> No payment processor or analytics service is present in the inspected application code.</p></> },
+    { id: "retention", title: "Retention", body: <p>API routes do not store generated prompts, post text, or drafts in D1. Saved voice profiles, guidance, preferences, account identifiers, and usage counts remain in D1 until deletion. Chrome local storage can retain extension settings and voice samples on your device until you clear them or remove the extension. <Todo>Cloudflare, Clerk, Groq, NVIDIA, and Fontshare service log retention periods are not established by this repository.</Todo></p> },
+    { id: "delete-export", title: "Deletion and export", body: <><p>The dashboard can export OneReply database records, preferences, saved voice profile, and usage history as JSON. It does not export browser-local extension data or all Clerk-held account data. Account deletion removes OneReply database records and requests deletion of the associated Clerk identity. If a connected extension receives the dashboard's clear request, it clears local storage; otherwise clear OneReply data from Chrome separately.</p><p>If Clerk deletion fails, OneReply database records have already been deleted and the dashboard reports an error. Provider and infrastructure logs are outside this deletion route. <Todo>Confirm deletion/retention behavior for Cloudflare, Clerk, Groq, and NVIDIA operational logs.</Todo></p></> },
+    { id: "security", title: "Security", body: <p>Account and drafting API routes require authentication and validate request shapes; the health endpoint is public. The repository does not establish a complete security program, incident process, backup schedule, or independent audit. <Todo>Confirm operational security controls and contact route.</Todo></p> },
+    { id: "children", title: "Children", body: <p><Todo>Set and verify the minimum age and children’s privacy approach before publication.</Todo></p> },
+    { id: "changes", title: "Changes", body: <p>We may update this notice as the product changes. The date at the top indicates when this draft was last updated. <Todo>Confirm how users will be notified about material changes.</Todo></p> },
+    { id: "contact", title: "Contact", body: <p>Privacy questions: use the <a className="text-[var(--accent)] underline" href="/contact">contact page</a>. <Todo>Confirm the support email, business email, and responsible legal contact after the domain is chosen.</Todo></p> },
+    { id: "limited-use", title: "Chrome Web Store Limited Use", body: <><p>“The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.”</p><p>OneReply does not sell user data or use it for advertising. We transfer user data to service providers only as needed to provide the reply-drafting purpose described above. <Todo>Verify that operational practices and all provider settings meet this statement before publication.</Todo></p></> },
+  ];
+  return <LegalLayout title="Privacy notice" description="This is a draft based on the current repository implementation. It needs operational fact checks and legal review before publication." sections={sections} />;
 }

@@ -3,51 +3,13 @@
 import * as React from "react";
 import { ArrowUpRight, Mail } from "lucide-react";
 import { OneReplyMark } from "@/components/OneReplyMark";
+import { FAQS } from "@/lib/faq-data";
 import {
   Accordion,
   AccordionItem,
   AccordionTrigger,
   AccordionContent,
 } from "@/components/wensity/accordion";
-
-const FAQS = [
-  {
-    id: "voice",
-    question: "1. How does OneReply match my voice?",
-    answer:
-      "Paste a few of your real X posts or write simple rules in Voice Studio. Every reply drafted in the side panel follows those rules.",
-  },
-  {
-    id: "autopost",
-    question: "2. Does OneReply auto-post on my account?",
-    answer:
-      "No. It only drafts inside the Chrome side panel and inserts text when you click Insert. You always review and post yourself.",
-  },
-  {
-    id: "privacy",
-    question: "3. What happens to the posts I reply to?",
-    answer:
-      "Only the open post you ask to reply to is used to draft your response. Your data is never sold.",
-  },
-  {
-    id: "pricing",
-    question: "4. What is included in the Free plan?",
-    answer:
-      "20 reply drafts every day (resetting at midnight UTC) with tone and length presets, no credit card required.",
-  },
-  {
-    id: "shortcut",
-    question: "5. Are there keyboard shortcuts?",
-    answer:
-      "Yes. Press Command+Enter (or Ctrl+Enter on Windows and Linux) inside the side panel to draft.",
-  },
-  {
-    id: "cancel",
-    question: "6. Can I cancel Creator anytime?",
-    answer:
-      "Yes. Creator is $4.99/month with no lock-in and can be canceled anytime from your dashboard.",
-  },
-] as const;
 
 export function FaqSection() {
   return (
@@ -88,27 +50,27 @@ export function FaqSection() {
                       OneReply Support
                     </div>
                     <div className="text-[11.5px] text-[var(--muted-foreground)]">
-                      Built for X · Human replies
+                      Help and feedback
                     </div>
                   </div>
                 </div>
 
                 <div>
                   <h3 className="text-[15px] font-semibold text-[var(--fg)]">
-                    Still have a question?
+                    Have a question?
                   </h3>
                   <p className="mt-1 text-[13px] leading-snug text-[var(--muted-foreground)]">
-                    Ask about Voice Studio, privacy, or plans and hear back from
-                    us directly.
+                    Send a support question, bug report, or feedback note. We do
+                    not promise a response time.
                   </p>
                 </div>
 
                 <a
-                  href="mailto:support@onereply.app"
+                  href="/contact"
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--inner-bg)] hover:border-[var(--accent)]/40 hover:bg-[var(--accent)]/10 px-3.5 py-2.5 text-[13px] font-medium text-[var(--fg)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 >
                   <Mail className="size-3.5 text-[var(--accent)] shrink-0" />
-                  <span>Email support@onereply.app</span>
+                  <span>Contact OneReply</span>
                   <ArrowUpRight className="size-3.5 text-[var(--muted-foreground)] shrink-0" />
                 </a>
               </div>

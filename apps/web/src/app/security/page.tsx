@@ -1,0 +1,4 @@
+import { InfoPage } from "@/components/InfoPage";
+import { siteMetadata } from "@/lib/site-metadata";
+export const metadata = siteMetadata("/security", "Security | OneReply", "How to report a security issue to OneReply.");
+export default function SecurityPage() { return <InfoPage title="Security" intro="Account and drafting API routes require authentication and validate request payloads. The health endpoint is public. This page describes only controls visible in the code; it is not a certification." ><p>To report a suspected vulnerability, use the <a className="text-[var(--accent)] underline" href="/contact">contact page</a> with details and steps to reproduce. Please avoid including real user content or secrets.</p><p><strong>TODO:</strong> confirm the monitored security contact, incident response process, backup and recovery approach, security headers, rate limiting, and monitoring coverage.</p></InfoPage>; }

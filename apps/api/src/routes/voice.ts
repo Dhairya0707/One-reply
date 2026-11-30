@@ -9,13 +9,13 @@ import { callNvidia } from "../providers/nvidia";
 export const voiceRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 const updateVoiceSchema = z.object({
-  profileMarkdown: z.string().optional().default(""),
-  customGuidance: z.string().optional().default(""),
+  profileMarkdown: z.string().max(20_000).optional().default(""),
+  customGuidance: z.string().max(5_000).optional().default(""),
 });
 
 const analyzeVoiceSchema = z.object({
-  posts: z.array(z.string()).optional().default([]),
-  replies: z.array(z.string()).optional().default([]),
+  posts: z.array(z.string().max(5_000)).max(40).optional().default([]),
+  replies: z.array(z.string().max(5_000)).max(50).optional().default([]),
 });
 
 voiceRoute.get("/api/voice", clerkAuth, async (c) => {

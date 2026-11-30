@@ -25,6 +25,9 @@ export async function signExtensionToken(
   secret: string,
   expiresInSeconds = 90 * 24 * 60 * 60 // 90 days default
 ): Promise<string> {
+  if (!secret || secret.includes("dummy")) {
+    throw new Error("CLERK_SECRET_KEY must be configured to issue extension tokens");
+  }
   const now = Math.floor(Date.now() / 1000);
   const tokenPayload = {
     sub: payload.sub,
@@ -40,7 +43,7 @@ export async function signExtensionToken(
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    enc.encode(secret || "onereply_ext_default_secret_fallback"),
+    enc.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -60,6 +63,7 @@ export async function verifyExtensionToken(
   token: string,
   secret: string
 ): Promise<{ sub: string; email: string | null; plan: string; exp: number } | null> {
+  if (!secret || secret.includes("dummy")) return null;
   if (!token.startsWith("onereply_ext_")) return null;
 
   const raw = token.slice("onereply_ext_".length);
@@ -71,7 +75,7 @@ export async function verifyExtensionToken(
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    enc.encode(secret || "onereply_ext_default_secret_fallback"),
+    enc.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["verify"]
@@ -142,7 +146,10 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
     // Long-Lived Chrome Extension Session Token (90-day TTL)
     // -------------------------------------------------------------
     try {
-      const secret = c.env.CLERK_SECRET_KEY || "onereply_ext_default_secret_fallback";
+      const secret = c.env.CLERK_SECRET_KEY;
+      if (!secret || secret.includes("dummy")) {
+        return c.json({ error: "Authentication is not configured" }, 503);
+      }
       const extPayload = await verifyExtensionToken(token, secret);
       if (!extPayload || !extPayload.sub) {
         return c.json({ error: "Unauthorized: Invalid extension session token signature" }, 401);
@@ -178,6 +185,9 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
           }
         }
       } else {
+        if (c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+          return c.json({ error: "Authentication is not configured" }, 503);
+        }
         const parts = token.split(".");
         if (parts.length !== 3) {
           return c.json({ error: "Unauthorized: Invalid JWT structure" }, 401);
@@ -233,7 +243,7 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
       c.set("userPlan", "free");
     }
   } catch (dbErr) {
-    console.warn("D1 user sync warning:", dbErr);
+    console.warn("D1 user sync warning.");
     c.set("userPlan", "free");
   }
 

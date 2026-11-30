@@ -372,6 +372,7 @@ let historyIndex = -1;
 let manualEditTimer = null;
 let isGuest = true;
 let creditsLeft = 20;
+const WEB_APP_URL = document.querySelector('meta[name="onereply-web-app-url"]')?.content || "http://localhost:3000";
 let userPlan = "free";
 let userEmail = "";
 let isDrafting = false;
@@ -872,6 +873,8 @@ function renderPost(post) {
       noticeOverlay.classList.remove("hidden");
       $("notice-title").textContent = "Sign in required to draft";
       $("notice-sub").textContent = "Unlock 20 daily credits and authentic AI voice tuning.";
+      $("notice-cta").textContent = "Sign in to OneReply";
+      $("notice-cta").dataset.target = `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
       $("notice-cta")?.classList.remove("hidden");
     }
     if (draftTextarea) draftTextarea.classList.add("opacity-0");
@@ -1019,6 +1022,17 @@ async function generateReply(customAngle = null) {
     if (res?.error) {
       if (timingEl) timingEl.textContent = "Failed";
       showToast(res.error);
+      if (res.error.includes("Daily generation allowance reached")) {
+        const overlay = $("notice-overlay");
+        if (overlay) overlay.classList.remove("hidden");
+        if ($("notice-title")) $("notice-title").textContent = "Today's drafting limit is used";
+        if ($("notice-sub")) $("notice-sub").textContent = "Pro has a larger configured daily limit. Billing is not available in the app yet.";
+        if ($("notice-cta")) {
+          $("notice-cta").classList.remove("hidden");
+          $("notice-cta").textContent = "Contact about Pro";
+          $("notice-cta").dataset.target = `${WEB_APP_URL.replace(/\/$/, "")}/contact`;
+        }
+      }
       if (draftTextarea) draftTextarea.classList.remove("opacity-0");
       return;
     }
@@ -1473,21 +1487,21 @@ $("credits-pill")?.addEventListener("click", () => toggleAccountSheet());
 $("btn-close-account-sheet")?.addEventListener("click", () => toggleAccountSheet(false));
 
 $("signin-pill")?.addEventListener("click", () => {
-  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+  chrome.tabs.create({ url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
 });
 $("notice-cta")?.addEventListener("click", () => {
-  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+  chrome.tabs.create({ url: $("notice-cta").dataset.target || `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
 });
 $("btn-open-web-dashboard")?.addEventListener("click", () => {
-  chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+  chrome.tabs.create({ url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
 });
 
 $("btn-sync-session")?.addEventListener("click", async () => {
   showToast("Syncing session with open tabs...");
   try {
-    const tabs = await chrome.tabs.query({ url: ["http://localhost:3000/*", "https://*.onereply.app/*"] });
+    const tabs = await chrome.tabs.query({ url: [`${WEB_APP_URL.replace(/\/$/, "")}/*`] });
     if (!tabs || tabs.length === 0) {
-      chrome.tabs.create({ url: "http://localhost:3000/dashboard" });
+      chrome.tabs.create({ url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
       return;
     }
     for (const t of tabs) {
@@ -1648,19 +1662,14 @@ $("studioTabProfile")?.addEventListener("click", () => switchStudioTab("profile"
 
 // Auto-Detect & Persist User Handle
 async function resolveUserHandle(activeTabInfo = null) {
-  const stored = await chrome.storage.local.get(["ownerHandle"]);
-  if (stored.ownerHandle) {
-    return stored.ownerHandle.replace(/^@/, "");
-  }
   if (activeTabInfo?.loggedInHandle) {
     const handle = activeTabInfo.loggedInHandle.replace(/^@/, "");
     await chrome.storage.local.set({ ownerHandle: handle });
     return handle;
   }
-  if (activeTabInfo?.isProfile && activeTabInfo?.username) {
-    const handle = activeTabInfo.username.replace(/^@/, "");
-    await chrome.storage.local.set({ ownerHandle: handle });
-    return handle;
+  const stored = await chrome.storage.local.get(["ownerHandle"]);
+  if (stored.ownerHandle) {
+    return stored.ownerHandle.replace(/^@/, "");
   }
   return "";
 }
@@ -1718,8 +1727,8 @@ async function checkProfileTabGuard() {
   try {
     const info = await sendTabMessage(tab.id, { type: "CHECK_PROFILE_TAB" });
 
-    if (info?.loggedInHandle || (info?.isProfile && info?.username)) {
-      const handle = info.loggedInHandle || info.username;
+    if (info?.loggedInHandle) {
+      const handle = info.loggedInHandle;
       await chrome.storage.local.set({ ownerHandle: handle });
       const badge = $("studioHandleBadge");
       if (badge) {
@@ -1731,6 +1740,14 @@ async function checkProfileTabGuard() {
     if (!info?.isProfile) {
       setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Open X Profile Posts to scan");
       setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Switch to X Profile Replies to scan");
+      return;
+    }
+
+    const profileHandle = String(info.username || "").replace(/^@/, "").toLowerCase();
+    const signedInHandle = String(info.loggedInHandle || "").replace(/^@/, "").toLowerCase();
+    if (!signedInHandle || profileHandle !== signedInHandle) {
+      setTrackAGuard(false, "Open your own X Profile → Posts to scan");
+      setTrackBGuard(false, "Open your own X Profile → Replies to scan");
       return;
     }
 
@@ -1775,6 +1792,7 @@ function setTrackBGuard(ready, message) {
 
 // Refresh Studio Views & Data
 async function refreshVoiceStudio() {
+  await syncVoiceFromCloud();
   const data = await chrome.storage.local.get([
     "adoptedPosts",
     "adoptedReplies",
@@ -1853,6 +1871,32 @@ async function refreshVoiceStudio() {
     $("txtCustomRules").value = rulesVal;
     if ($("customRulesCount")) $("customRulesCount").textContent = `${rulesVal.length} / 400`;
   }
+}
+
+async function syncVoiceFromCloud() {
+  try {
+    const result = await new Promise((resolve) => chrome.runtime.sendMessage({ type: "SYNC_VOICE", action: "load" }, resolve));
+    const cloud = result?.data;
+    if (!result?.success || !cloud) return;
+    if (cloud.profileMarkdown || cloud.customGuidance) {
+      await chrome.storage.local.set({
+        ...(cloud.profileMarkdown ? { voiceProfile: cloud.profileMarkdown } : {}),
+        ...(cloud.customGuidance ? { customInstructions: cloud.customGuidance } : {}),
+      });
+    }
+  } catch { /* Offline: keep the extension-local voice settings. */ }
+}
+
+async function syncVoiceToCloud() {
+  try {
+    const local = await chrome.storage.local.get(["voiceProfile", "customInstructions"]);
+    const result = await new Promise((resolve) => chrome.runtime.sendMessage({
+      type: "SYNC_VOICE", action: "save",
+      profileMarkdown: local.voiceProfile || "",
+      customGuidance: local.customInstructions || "",
+    }, resolve));
+    if (result?.error) showToast("Voice profile saved on this device. Sign in to sync it.");
+  } catch { showToast("Voice profile saved on this device. Cloud sync is unavailable."); }
 }
 
 // Sample Preview Renderers & Management
@@ -2242,6 +2286,7 @@ $("btnEditProfile")?.addEventListener("click", async () => {
       voiceProfile: val,
       voiceProfileUpdatedAt: Date.now(),
     });
+    await syncVoiceToCloud();
     updateProfileView(val);
     if (meta) {
       meta.textContent = "edited";
@@ -2254,6 +2299,7 @@ $("btnEditProfile")?.addEventListener("click", async () => {
 $("txtVoiceProfile")?.addEventListener("change", async () => {
   const val = $("txtVoiceProfile").value;
   await chrome.storage.local.set({ voiceProfile: val });
+  await syncVoiceToCloud();
   const meta = $("profileMeta");
   if (meta) {
     meta.textContent = "edited";
@@ -2312,6 +2358,7 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
       voiceProfile: profile,
       voiceProfileUpdatedAt: Date.now(),
     });
+    await syncVoiceToCloud();
 
     isEditingProfile = false;
     updateProfileView(profile);
@@ -2331,6 +2378,7 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
 $("btnSaveRules")?.addEventListener("click", async () => {
   const rules = $("txtCustomRules") ? $("txtCustomRules").value : "";
   await chrome.storage.local.set({ customInstructions: rules });
+  await syncVoiceToCloud();
   const feedback = $("saveRulesFeedback");
   if (feedback) feedback.textContent = "Rules saved ✓";
   showToast("Custom instructions saved ✓");

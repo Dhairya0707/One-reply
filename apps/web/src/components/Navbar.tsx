@@ -31,6 +31,8 @@ const NAV_LINKS = [
   { id: "features", href: "/#features", label: "Features" },
   { id: "pricing", href: "/#pricing", label: "Pricing" },
   { id: "faq", href: "/#faq", label: "FAQ" },
+  { id: "help", href: "/help", label: "Help" },
+  { id: "about", href: "/about", label: "About" },
 ] as const;
 
 export function Navbar() {

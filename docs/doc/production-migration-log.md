@@ -1,13 +1,30 @@
 # OneReply Production Transition & Execution Log
 
-**Date:** November 20–21, 2026  
-**Status:** Phase 0 to Production Transition Complete (0 → 10 Achieved)  
-**Primary Live Deployment:** `https://onereply-api.dhairyadarji7867.workers.dev`  
-**Web Application:** `http://localhost:3000` (Next.js 15.5)  
+**Date:** November 20–21, 2026 (historical entry)
+**Current status:** This document's original “production complete” claim is historical and was not reverified. Use the November 30 phase logs below for current status.
+**Previously documented API URL (not reverified in this work):** `https://onereply-api.dhairyadarji7867.workers.dev`
+**Local web application:** `http://localhost:3000` (Next.js 15.5)
+
+> **Status correction — November 30, 2026:** The historical entries below describe prior implementation work and include production-readiness claims that were not re-verified in this audit. Treat the phase logs linked below as the current verified status. The production domain is still undecided; use localhost configuration until it is selected. Billing, monitoring, backups, deployment redirects, and provider account settings are not confirmed complete.
+
+## Production Layer Phase Log Index (November 30, 2026)
+
+| Phase | Current status | Log |
+| --- | --- | --- |
+| 0 — Data-flow audit | Repository audit complete; provider and infrastructure retention/access settings remain unknown | [phase-0-audit.md](../production-migration/phase-0-audit.md) |
+| 1 — Product and policy pages | Draft pages implemented; TODOs and legal review remain | [phase-1-pages.md](../production-migration/phase-1-pages.md) |
+| 2 — Error and edge states | Repository-backed pages and controls implemented; connected extension and deployed account flows need operational verification | [phase-2-error-states.md](../production-migration/phase-2-error-states.md) |
+| 3 — SEO, AEO, and GEO | Local code/configuration implemented; final domain and Cloudflare bot settings remain | [phase-3-seo.md](../production-migration/phase-3-seo.md) |
+| 4 — Technical hardening | Checklist reviewed and partial controls implemented; production readiness remains incomplete | [phase-4-hardening.md](../production-migration/phase-4-hardening.md) |
+
+Use these current logs for changes, verification evidence, and outstanding TODOs. No production deployment was performed as part of this work.
+See the consolidated [TODO.md](../production-migration/TODO.md) for every currently known open item.
 
 ---
 
 ## 1. Executive Summary
+
+> **Historical snapshot — November 20–21, 2026:** Sections 1–4 below preserve the original migration report and its claims. They are not current verification and must not be used as evidence of production readiness. The November 30 phase logs above supersede them where they differ.
 
 OneReply has successfully transitioned from an unbacked Chrome Manifest V3 prototype into a secure, production-grade cloud architecture. All client-side AI keys have been migrated to backend secrets. The system now runs on a centralized Cloudflare Worker with Cloudflare D1 relational persistence, Clerk authentication, sub-200ms Groq LPU inference, NVIDIA Nemotron NIM fallback, and an interactive Pip the Finch mascot across web and extension.
 
@@ -185,3 +202,67 @@ OneReply has successfully transitioned from an unbacked Chrome Manifest V3 proto
      - Display headline text visibility confirmed (`h1Visible: 1`).
      - Interactive tone chip toggles verified with `aria-pressed="true"` on click and zero page scroll displacement.
      - Reduced motion (`prefers-reduced-motion`) and tab visibility (`document.hidden`) animation guards fully active.
+
+---
+
+## 7. Landing Page Sections Polish: Comparison, Pricing, FAQ, CTA & Footer (November 30, 2026)
+
+### Summary of Changes
+
+1. **Comparison & Workflow Visualization (`apps/web/src/components/WhyOneReplySection.tsx`):**
+   - Redesigned the "Why not ChatGPT?" section to be visual and scannable: centered header (`"Your replies should sound like you. Not like AI."`), slim shared input strip (`@devon_builds` post + `"Rough note"` chip), and a short SVG fork connector.
+   - Built equal-height X-style comparison cards (`Generic AI` with `Bot` icon, dotted rose underlines, and secondary `empty praise · generic claim` legend vs. `OneReply` with `/demo/avatar-user.jpg`, prominent `"In your voice"` pill, purple highlight on `"saved me twice last month"`, and `"from your note"` indicator), plus the interactive `"Which one would you reply back to?"` prompt below.
+   - Replaced the text-heavy workflow with a `5 steps → 2 steps` horizontal race visualization (`Generic AI`: `Copy post`, `Open ChatGPT`, `Explain context`, `Write prompt`, `Copy and edit` vs. `OneReply`: `Add your thought`, `Generate and insert` + `"Done. You hit send."`), triggered by a dedicated `raceRef` `IntersectionObserver` (`threshold: 0.55`) when scrolled to and respecting `prefers-reduced-motion`.
+   - Removed the duplicate `"Add to Chrome"` button from this section and updated `"See it in the demo"` to use `<ArrowUp />` pointing toward `#demo`.
+
+2. **Pricing Section (`apps/web/src/components/PricingSection.tsx`):**
+   - Centered the section heading and restructured the three tiers (`Free`, `Creator`, `Legend`) into two-zone cards (`Name / Description / Price / CTA` above a hairline `border-b`, followed by icon-paired feature lists and `"Everything in Free"` on `Creator`).
+   - Styled the featured `Creator` (`Most popular`) card with a subtle flat accent tint (`bg-[var(--accent)]/[0.04]` light / `dark:bg-[var(--accent)]/[0.08]`) and high-contrast `#6d4aff` pill and CTA button (`text-white`) for AA legibility in both light and dark modes.
+
+3. **FAQ Section & Accordion Smoothness (`apps/web/src/components/FaqSection.tsx`, `apps/web/src/components/wensity/accordion.tsx`):**
+   - Rebuilt the FAQ into a two-column layout: sticky left column with heading + `"Still have a question?"` support card (`support@onereply.app`) and numbered separated card rows on the right.
+   - Switched `Accordion` to `variant="faq"` (`hover:bg-transparent` on trigger, card-level border/surface hover and open states) to eliminate the two-tone trigger hover band.
+   - Fixed the open/close height jump by moving `px-4 sm:px-5 pb-4` into an inner wrapper inside `<AccordionContent className="[&>div]:p-0">` and tightening `panelMotionClass` to `duration-200` (`duration-150` exit).
+
+4. **Final CTA Banner (`apps/web/src/components/CtaBanner.tsx`):**
+   - Compacted card proportions (`min-h-[330px] sm:min-h-[350px]`) with a top-edge gradient hairline, subtle 9-second `conic-gradient` border shimmer (`motion-reduce:hidden`), and a low-opacity miniature hero note → reply composition on desktop (stacked below buttons on mobile).
+   - Updated copy to `"Write replies that sound like you."`, `"Free to start. 20 replies a day. You always hit send."`, larger `"Add to Chrome"` CTA, quiet `"Already installed? Open dashboard"` link, and `"No auto-posting · Works on x.com"` microcopy.
+
+5. **Bespoke Footer (`apps/web/src/components/Footer.tsx`):**
+   - Built a custom two-part footer (`max-w-[1160px]`) with brand info (`OneReplyMark`, tagline, `support@onereply.app`, X link), 3 link columns (`Product`, `Compare`, `Legal`) pointing only to existing routes/anchors, and maker/legal notes (`"Built by an indie maker in India - 2026"`, `"OneReply is not affiliated with X Corp."`).
+   - Added a decorative (`aria-hidden="true"`), bottom-cropped `onereply.` wordmark at `5%` foreground opacity (`color-mix`) with a `55%` accent period and cursor-brightening radial spotlight on non-touch desktop (`prefers-reduced-motion` respected).
+
+6. **Verification:**
+   - `npx tsc --noEmit` in `apps/web` passed with `0` errors after all edits.
+   - Headless Chrome CDP checks verified dark/light themes and zero horizontal overflow (`scrollWidth <= innerWidth`) across `1280×800`, `1440×900`, `1920×1080`, and `390×844` mobile viewports.
+
+---
+
+## 8. Production-Layer Routes, SEO, Hardening & Phase 0–4 Audit (November 30, 2026)
+
+### Summary of Changes
+
+1. **New Info, Legal, Support & Comparison Routes (`apps/web/src/app/`):**
+   - Added `/about`, `/blog` (MDX posts under `apps/web/content/`), `/changelog`, `/contact`, `/help`, `/refund`, `/security`, and `/vs/` comparison pages.
+   - Added shared layouts/components: `InfoPage.tsx`, `LegalLayout.tsx`, `StatusPage.tsx`, `src/lib/faq-data.ts`, and `src/lib/site-metadata.ts`.
+   - Updated `privacy/page.tsx` and `terms/page.tsx`.
+
+2. **Error & Status Pages (`apps/web/src/app/`):**
+   - Added `/401`, `/403`, `/expired-link`, `/maintenance`, and `global-error.tsx`; updated `error.tsx` and `not-found.tsx`.
+
+3. **SEO & Metadata (`apps/web/src/app/`):**
+   - Added `opengraph-image.tsx`, `robots.ts`, `sitemap.ts`, `/llms.txt`, and `public/favicon.svg`.
+
+4. **Backend, Web & Extension Hardening (`apps/api`, `apps/web`, `extension`):**
+   - **Fail-Closed Auth & Logging (`apps/api/src/middleware/auth.ts`, `apps/api/wrangler.json`):** Removed weak fallback HMAC secret and fake publishable-key fallback; reduced API error logging to sanitized status/name info and disabled Cloudflare invocation logs.
+   - **Validation & CORS (`apps/api/src/routes/`, `apps/api/src/index.ts`):** Added payload size caps across routes and restricted wildcard Chrome-extension / local web origins to non-production.
+   - **Web Headers (`apps/web/next.config.mjs`):** Added `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and disabled `X-Powered-By`.
+   - **Extension Build (`extension/build.mjs`):** Injected configured web origin into the storage-clear message check instead of hardcoding a production domain.
+
+5. **Migration Documentation & Open TODOs (`docs/production-migration/`, `docs/working/`):**
+   - Added `docs/production-migration/phase-0-audit.md` through `phase-4-hardening.md`, `docs/production-migration/TODO.md`, and `docs/working/data-flow-inventory.md`.
+   - Open pre-launch items tracked in `docs/production-migration/TODO.md`: production domain/origins, legal review of drafts, billing processor setup, per-IP rate limiting, CSP/HSTS, monitoring/backups, provider retention verification, and 3 install-time dependency vulnerabilities.
+
+6. **Verification:**
+   - `npx tsc --noEmit` in `apps/web` exited `0`.
+   - `npm run typecheck` in `apps/api` exited `0`.

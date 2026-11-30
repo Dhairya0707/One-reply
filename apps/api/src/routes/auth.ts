@@ -25,7 +25,10 @@ async function handleExtensionTokenIssue(c: any) {
     );
   }
 
-  const secret = c.env.CLERK_SECRET_KEY || "onereply_ext_default_secret_fallback";
+  const secret = c.env.CLERK_SECRET_KEY;
+  if (!secret || secret.includes("dummy")) {
+    return c.json({ error: "Extension authentication is not configured" }, 503);
+  }
   // 90 days in seconds = 90 * 24 * 60 * 60 = 7,776,000s
   const expiresInSeconds = 90 * 24 * 60 * 60;
 

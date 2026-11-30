@@ -8,6 +8,10 @@ const DEFAULT_API_BASE_URL =
   typeof __API_BASE_URL__ !== "undefined" && __API_BASE_URL__
     ? __API_BASE_URL__
     : "http://localhost:8787";
+const DEFAULT_WEB_APP_ORIGIN =
+  typeof __WEB_APP_ORIGIN__ !== "undefined" && __WEB_APP_ORIGIN__
+    ? __WEB_APP_ORIGIN__
+    : "http://localhost:3000";
 
 async function getApiConfig() {
   const data = await chrome.storage.local.get([
@@ -29,7 +33,21 @@ async function getApiConfig() {
   };
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "CLEAR_ONEREPLY_LOCAL_DATA") {
+    const pageUrl = sender.url || "";
+    let senderOrigin = "";
+    try { senderOrigin = new URL(pageUrl).origin; } catch {}
+    const allowedOrigins = new Set([DEFAULT_WEB_APP_ORIGIN, "http://localhost:3000", "http://127.0.0.1:3000"]);
+    if (!allowedOrigins.has(senderOrigin)) {
+      sendResponse({ success: false });
+      return;
+    }
+    latestPost = null;
+    chrome.storage.local.clear(() => sendResponse({ success: !chrome.runtime.lastError }));
+    return true;
+  }
+
   if (message?.type === "SYNC_CLERK_TOKEN" && message.token) {
     chrome.storage.local.set(
       {

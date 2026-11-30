@@ -1,70 +1,18 @@
-import * as React from "react";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
+import { siteMetadata } from "@/lib/site-metadata";
+import { LegalLayout, Todo } from "@/components/LegalLayout";
 
-export const metadata = {
-  title: "Terms of Service | OneReply",
-  description: "Terms of service for using OneReply web dashboard and Chrome extension.",
-};
+export const metadata = siteMetadata("/terms", "Terms | OneReply", "Draft terms for the OneReply web app and browser extension.");
 
 export default function TermsPage() {
-  return (
-    <div className="relative z-10 min-h-screen flex flex-col">
-      <Navbar />
-      <main className="flex-1 mx-auto w-full max-w-[760px] px-4 sm:px-6 pt-32 pb-20">
-        <h1 className="text-title text-[clamp(1.85rem,3.6vw,2.6rem)] text-[var(--fg)]">
-          Terms of Service
-        </h1>
-        <p className="mt-3 text-[14px] text-[var(--muted-foreground)]">
-          Last updated: November 2026
-        </p>
-
-        <div className="mt-10 space-y-8 text-[15px] leading-relaxed text-[var(--muted-strong)]">
-          <section className="space-y-2.5">
-            <h2 className="text-heading text-[18px] text-[var(--fg)]">
-              1. Acceptable use
-            </h2>
-            <p>
-              OneReply is a drafting assistant for human authors. You are responsible for reviewing every reply before publishing on X and complying with X platform rules against spam, harassment, and automated abuse.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h2 className="text-heading text-[18px] text-[var(--fg)]">
-              2. Plans and monthly billing
-            </h2>
-            <p>
-              The Free plan includes 25 replies per month. The Creator plan is billed monthly at $4.99/month and includes 500 replies per month plus Voice Studio syncing. You may cancel anytime.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h2 className="text-heading text-[18px] text-[var(--fg)]">
-              3. Service availability
-            </h2>
-            <p>
-              We work to keep generation fast and reliable, including automatic provider fallback routing, though uninterrupted availability cannot be guaranteed during third-party outages.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h2 className="text-heading text-[18px] text-[var(--fg)]">
-              4. Contact
-            </h2>
-            <p>
-              Questions about these terms can be sent to{" "}
-              <a
-                href="mailto:support@onereply.app"
-                className="text-[var(--accent)] underline underline-offset-4"
-              >
-                support@onereply.app
-              </a>
-              .
-            </p>
-          </section>
-        </div>
-      </main>
-      <Footer />
-    </div>
-  );
+  const sections = [
+    { id: "use", title: "Acceptable use", body: <p>Use OneReply lawfully and in line with the rules that apply to your X account. Do not use it for spam, mass replying, harassment, or automated posting. OneReply drafts and inserts text; you are responsible for reviewing and deciding whether to publish it.</p> },
+    { id: "plans", title: "Plans and limits", body: <p>The API configuration currently sets 20 generations per UTC day for free accounts and 500 per UTC day for pro accounts. Refinements have a separate allowance set to five times the generation allowance: 100/day for free and 2,500/day for pro. <Todo>Confirm public plan names and entitlements before publication.</Todo></p> },
+    { id: "output", title: "AI output", body: <p>Generated text may be inaccurate, incomplete, inappropriate, or similar to other output. Review it and verify any claims before use. You remain responsible for content you post.</p> },
+    { id: "billing", title: "Billing and cancellation", body: <p>No payment processor, checkout, or cancellation flow was found in the current application code. <Todo>Do not publish billing terms until the billing provider, prices, renewal terms, cancellation steps, and effective dates are confirmed.</Todo></p> },
+    { id: "termination", title: "Suspension and termination", body: <p><Todo>Confirm when OneReply may suspend or terminate access and how users can close their account.</Todo></p> },
+    { id: "liability", title: "Liability", body: <p><Todo>Have counsel draft the applicable warranty, liability, and consumer-rights language.</Todo></p> },
+    { id: "law", title: "Governing law", body: <p><Todo>Add governing law, venue, and business identity after legal review.</Todo></p> },
+    { id: "contact", title: "Contact", body: <p>Questions: use the <a className="text-[var(--accent)] underline" href="/contact">contact page</a>. <Todo>Confirm support and business email details.</Todo></p> },
+  ];
+  return <LegalLayout title="Terms of service" description="This draft reflects the repository where verifiable. Terms requiring business and legal decisions are marked TODO and need legal review." sections={sections} />;
 }

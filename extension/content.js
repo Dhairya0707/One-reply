@@ -16,13 +16,10 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   window.__ONE_REPLY_CONTENT_INITIALIZED__ = true;
 
   // Web-to-Extension Authentication Synchronization Bridge
-  const host = window.location.host;
-  if (
-    host.includes("localhost:3000") ||
-    host.includes("127.0.0.1:3000") ||
-    host.includes("onereply.app")
-  ) {
+  const isXPage = /^(x|twitter)\.com$/i.test(window.location.hostname);
+  if (!isXPage) {
     window.addEventListener("message", (event) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
       if (event.data?.type === "ONEREPLY_AUTH_SYNC" && event.data?.token) {
         chrome.runtime.sendMessage(
           { type: "SYNC_CLERK_TOKEN", token: event.data.token },
@@ -33,6 +30,11 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
             );
           }
         );
+      }
+      if (event.data?.type === "ONEREPLY_CLEAR_LOCAL_DATA") {
+        chrome.runtime.sendMessage({ type: "CLEAR_ONEREPLY_LOCAL_DATA" }, (res) => {
+          window.postMessage({ type: "ONEREPLY_CLEAR_LOCAL_DATA_ACK", success: Boolean(res?.success) }, window.location.origin);
+        });
       }
     });
 
@@ -934,6 +936,13 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
     if (!info.isProfile || !handle) {
       sendResponse({ error: "Please open an X profile page first." });
+      return;
+    }
+
+    const targetHandle = handle.replace(/^@/, "").toLowerCase();
+    const signedInHandle = (info.loggedInHandle || "").replace(/^@/, "").toLowerCase();
+    if (!signedInHandle || signedInHandle !== targetHandle) {
+      sendResponse({ error: "Voice Studio can scan only your own X profile." });
       return;
     }
 

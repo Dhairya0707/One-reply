@@ -16,19 +16,13 @@ const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 app.use(
   "*",
   cors({
-    origin: (origin) => {
-      // Allow Chrome Extension origins (chrome-extension://<id>)
-      if (origin.startsWith("chrome-extension://")) return origin;
-      // Allow localhost and staging / production domains
-      if (
-        origin.includes("localhost") ||
-        origin.includes("127.0.0.1") ||
-        origin.endsWith("onereply.app") ||
-        origin.endsWith("workers.dev")
-      ) {
-        return origin;
-      }
-      return "*";
+    origin: (origin, c) => {
+      const localWebOrigins = new Set(["http://localhost:3000", "http://127.0.0.1:3000"]);
+      if (c.env.ENVIRONMENT !== "production" && localWebOrigins.has(origin)) return origin;
+      if (c.env.WEB_APP_ORIGIN && origin === c.env.WEB_APP_ORIGIN) return origin;
+      if (c.env.EXTENSION_ORIGIN && origin === c.env.EXTENSION_ORIGIN) return origin;
+      if (c.env.ENVIRONMENT !== "production" && origin.startsWith("chrome-extension://")) return origin;
+      return undefined;
     },
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "Authorization", "Accept"],
@@ -38,11 +32,11 @@ app.use(
 
 // 2. Centralized Error Handler
 app.onError((err, c) => {
-  console.error("API Error:", err);
-  const status = (err as any).status || 500;
+  const status = Number.isInteger((err as any).status) ? (err as any).status : 500;
+  console.error("API request failed", { status, name: err.name || "Error" });
   return c.json(
     {
-      error: err.message || "Internal server error",
+      error: status >= 500 ? "Internal server error" : (err.message || "Request failed"),
       timestamp: new Date().toISOString(),
     },
     status

@@ -20,7 +20,7 @@ export default function NotFound() {
           <EmptyState
             icon={<Compass className="size-6" />}
             title="Page not found"
-            description="The page you requested does not exist or may have been moved."
+            description="This page wandered off to draft a reply. Pip can help you find your way back."
             action={
               <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <Link href="/">
@@ -28,11 +28,12 @@ export default function NotFound() {
                     Back to home
                   </Button>
                 </Link>
-                <Link href="/dashboard">
+                <Link href="/#demo">
                   <Button variant="secondary" size="md">
-                    Open dashboard
+                    Try the demo
                   </Button>
                 </Link>
+                <Link href="/help" className="text-sm text-[var(--muted-foreground)] hover:text-[var(--fg)]">Get help</Link>
               </div>
             }
           />

@@ -7,13 +7,13 @@ import { clerkAuth } from "../middleware/auth";
 export const preferencesRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 const preferencesSchema = z.object({
-  tone: z.string().optional().default("Friendly"),
-  style: z.string().optional().default("Plain"),
-  length: z.string().optional().default("Short"),
+  tone: z.string().max(100).optional().default("Friendly"),
+  style: z.string().max(100).optional().default("Plain"),
+  length: z.string().max(100).optional().default("Short"),
   allowEmoji: z.boolean().optional().default(true),
-  tactic: z.string().optional().default("auto"),
-  pitch: z.string().optional().default("off"),
-  spin: z.string().optional().default("steady"),
+  tactic: z.string().max(100).optional().default("auto"),
+  pitch: z.string().max(100).optional().default("off"),
+  spin: z.string().max(100).optional().default("steady"),
   algoMode: z.boolean().optional().default(false),
   humanTone: z.boolean().optional().default(false),
   contextAware: z.boolean().optional().default(true),

@@ -12,7 +12,7 @@ import {
 export const refineRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 const refineSchema = z.object({
-  draft: z.string().min(1, "Draft is required"),
+  draft: z.string().min(1, "Draft is required").max(4_000),
   action: z.enum([
     "shorter",
     "punchier",
@@ -23,22 +23,22 @@ const refineSchema = z.object({
     "softer_pitch",
     "question",
   ]),
-  post: z.string().optional().default(""),
-  postAuthor: z.string().optional(),
-  authorHandle: z.string().optional(),
-  cardContext: z.string().nullable().optional(),
-  quoteContext: z.string().nullable().optional(),
-  parentContext: z.string().nullable().optional(),
-  linkUrl: z.string().nullable().optional(),
+  post: z.string().max(20_000).optional().default(""),
+  postAuthor: z.string().max(500).optional(),
+  authorHandle: z.string().max(100).optional(),
+  cardContext: z.string().max(5_000).nullable().optional(),
+  quoteContext: z.string().max(20_000).nullable().optional(),
+  parentContext: z.string().max(20_000).nullable().optional(),
+  linkUrl: z.string().max(4_000).nullable().optional(),
   linkDomain: z.string().nullable().optional(),
   cardTitle: z.string().nullable().optional(),
   hasLink: z.boolean().optional(),
   hasImage: z.boolean().optional(),
   hasVideo: z.boolean().optional(),
   isGif: z.boolean().optional(),
-  imageAlt: z.string().nullable().optional(),
-  imageUrl: z.string().nullable().optional(),
-  take: z.string().optional(),
+  imageAlt: z.string().max(2_000).nullable().optional(),
+  imageUrl: z.string().max(4_000).nullable().optional(),
+  take: z.string().max(2_000).optional(),
   length: z.string().optional().default("Short"),
   allowEmoji: z.boolean().optional().default(true),
   useMyVoice: z.boolean().optional().default(true),
@@ -55,7 +55,7 @@ const refineSchema = z.object({
     )
     .optional()
     .default([]),
-  previousDrafts: z.array(z.string()).optional().default([]),
+  previousDrafts: z.array(z.string().max(4_000)).max(10).optional().default([]),
 });
 
 refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), async (c) => {
