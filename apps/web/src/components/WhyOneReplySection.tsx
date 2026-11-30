@@ -136,7 +136,7 @@ export function WhyOneReplySection() {
     <section
       ref={sectionRef}
       id="why-onereply"
-      className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-6 sm:pt-8 pb-12 sm:pb-16 scroll-mt-24"
+      className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-12 sm:pt-16 lg:pt-24 pb-12 sm:pb-16 lg:pb-24 scroll-mt-24"
     >
       {/* Subtle chapter transition hairline from Product Demo */}
       <div

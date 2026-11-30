@@ -7,7 +7,7 @@ import { Button } from "@/components/wensity/button";
 
 export function CtaBanner() {
   return (
-    <section className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-6 sm:pt-8 lg:pt-12 pb-8 sm:pb-10">
+    <section className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-12 sm:pt-16 lg:pt-24 pb-12 sm:pb-16 lg:pb-24">
       <div className="craft-frame frame-master relative overflow-hidden p-[1px]">
         {/* Subtle animated conic border shimmer */}
         <div

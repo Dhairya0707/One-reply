@@ -52,7 +52,7 @@ export function Footer() {
   return (
     <footer className="border-t border-[var(--border)] bg-[var(--bg)] relative overflow-hidden">
       {/* Calm Info Area */}
-      <div className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-10 sm:pt-12 pb-6 sm:pb-8">
+      <div className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-12 sm:pt-16 lg:pt-24 pb-10 sm:pb-12 lg:pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           {/* 1. Brand Column */}
           <div className="lg:col-span-4 space-y-3">

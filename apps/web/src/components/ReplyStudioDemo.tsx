@@ -750,7 +750,7 @@ export function ReplyStudioDemo() {
   return (
     <section
       id="demo"
-      className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-2 sm:pt-3 pb-12 sm:pb-16 scroll-mt-24"
+      className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-12 sm:pt-16 lg:pt-24 pb-12 sm:pb-16 lg:pb-24 scroll-mt-24"
     >
       {/* Top Scenario Tabs + Prominent "See the difference" Switch */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
