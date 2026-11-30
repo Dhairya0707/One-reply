@@ -1,18 +1,30 @@
 "use client";
 
 import * as React from "react";
+import { animate, motion, useInView, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import Link from "next/link";
-import { Check } from "lucide-react";
 import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
-} from "@/components/wensity/card";
+  ArrowUpRight,
+  Check,
+  Cpu,
+  Headphones,
+  Layers,
+  PanelRight,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Wand2,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { Badge } from "@/components/wensity/badge";
 import { Button } from "@/components/wensity/button";
+import { cn } from "@/lib/utils";
+
+interface PlanFeature {
+  label: string;
+  Icon: LucideIcon;
+}
 
 interface PlanTier {
   id: string;
@@ -20,12 +32,14 @@ interface PlanTier {
   price: string;
   period: string;
   description: string;
-  features: string[];
+  includesLabel: string;
+  features: PlanFeature[];
   ctaLabel: string;
   href?: string;
   recommended?: boolean;
   disabled?: boolean;
   badge?: string;
+  inheritedLabel?: string;
 }
 
 const PLANS: PlanTier[] = [
@@ -35,11 +49,12 @@ const PLANS: PlanTier[] = [
     price: "$0",
     period: "/month",
     description: "Try OneReply in your daily X workflow with no card required.",
+    includesLabel: "Free includes",
     features: [
-      "20 reply drafts per day (resets midnight UTC)",
-      "Chrome side panel with thread context",
-      "Deterministic anti-AI linter",
-      "Basic tone and length presets",
+      { label: "20 reply drafts per day (resets UTC)", Icon: Zap },
+      { label: "Chrome side panel with thread context", Icon: PanelRight },
+      { label: "Deterministic anti-AI linter", Icon: ShieldCheck },
+      { label: "Basic tone and length presets", Icon: SlidersHorizontal },
     ],
     ctaLabel: "Get started free",
     href: "/sign-up",
@@ -50,16 +65,18 @@ const PLANS: PlanTier[] = [
     price: "$4.99",
     period: "/month",
     description: "Built for builders and creators replying consistently every day.",
+    includesLabel: "Creator includes",
     features: [
-      "500 reply drafts per day",
-      "Custom Voice Studio profile",
-      "1-tap draft refinements",
-      "Priority support",
+      { label: "500 reply drafts per day", Icon: Zap },
+      { label: "Custom Voice Studio profile", Icon: Sparkles },
+      { label: "1-tap draft refinements", Icon: Wand2 },
+      { label: "Priority support", Icon: Headphones },
     ],
     ctaLabel: "Start Creator",
     href: "/sign-up?plan=creator",
     recommended: true,
     badge: "Most popular",
+    inheritedLabel: "Everything in Free",
   },
   {
     id: "legend",
@@ -67,11 +84,12 @@ const PLANS: PlanTier[] = [
     price: "Coming Soon",
     period: "",
     description: "High-volume reply workflows and custom model routing.",
+    includesLabel: "Planned for Legend",
     features: [
-      "Higher generation limits",
-      "Multiple personal voice profiles",
-      "Advanced personalization",
-      "Premium model access",
+      { label: "Higher generation limits", Icon: Zap },
+      { label: "Multiple personal voice profiles", Icon: Layers },
+      { label: "Advanced personalization", Icon: SlidersHorizontal },
+      { label: "Premium model access", Icon: Cpu },
     ],
     ctaLabel: "Coming soon",
     disabled: true,
@@ -79,18 +97,60 @@ const PLANS: PlanTier[] = [
   },
 ];
 
+
+function AnimatedPrice({ value, label }: { value: number; label: string }) {
+  const ref = React.useRef<HTMLSpanElement>(null);
+  const isInView = useInView(ref, { once: true, amount: 0.7 });
+  const reduceMotion = useReducedMotion();
+  const count = useMotionValue(0);
+  const decimals = label.split(".")[1]?.length ?? 0;
+  const display = useTransform(count, (current) => `$${current.toFixed(decimals)}`);
+
+  React.useEffect(() => {
+    if (!isInView) return;
+    if (reduceMotion) {
+      count.set(value);
+      return;
+    }
+
+    const animation = animate(count, value, {
+      duration: 1.15,
+      ease: [0.22, 1, 0.36, 1],
+    });
+    return () => animation.stop();
+  }, [count, isInView, reduceMotion, value]);
+
+  return (
+    <span
+      ref={ref}
+      aria-label={label}
+      className="text-title text-[2rem] leading-none tabular-nums"
+    >
+      <motion.span aria-hidden="true">{display}</motion.span>
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
 export function PricingSection() {
   return (
     <section
       id="pricing"
-      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 scroll-mt-24"
+      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 lg:py-24 scroll-mt-24"
     >
-      <div className="max-w-[540px] mb-12">
-        <h2 className="text-title text-[clamp(1.7rem,3.2vw,2.35rem)] text-[var(--fg)]">
+      <div className="mx-auto max-w-[580px] text-center mb-12">
+        <h2
+          className="text-title text-[clamp(1.7rem,3.2vw,2.35rem)] text-[var(--fg)] tracking-tight"
+          style={{ textWrap: "balance" }}
+        >
           Simple monthly pricing
         </h2>
-        <p className="text-body mt-3 text-[var(--muted-foreground)]">
-          Start free with 20 replies a day. Upgrade to Creator whenever you want higher daily limits and custom Voice Studio rules.
+        <p
+          className="text-body mt-3 text-[var(--muted-foreground)]"
+          style={{ textWrap: "balance" }}
+        >
+          Start free with 20 replies a day. Upgrade to Creator whenever you want
+          higher daily limits and custom Voice Studio rules.
         </p>
       </div>
 
@@ -98,80 +158,133 @@ export function PricingSection() {
         {PLANS.map((plan) => (
           <div
             key={plan.id}
-            className={`craft-frame ${
+            className={cn(
+              "relative craft-frame",
               plan.recommended ? "frame-master" : "frame-card"
-            }`}
+            )}
           >
-            <Card className="craft-inner h-full flex flex-col justify-between border-0 bg-transparent shadow-none">
-              <div>
-                <CardHeader className="pb-4">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <CardTitle className="text-[18px]">{plan.name}</CardTitle>
-                    {plan.badge ? (
-                      <Badge
-                        variant={plan.recommended ? "brand" : "neutral"}
-                        size="sm"
-                      >
-                        {plan.badge}
-                      </Badge>
-                    ) : null}
-                  </div>
+            {/* Floating "Most popular" pill on top edge */}
+            {plan.recommended && plan.badge ? (
+              <div className="absolute -top-3 inset-x-0 z-20 flex justify-center">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#6d4aff] px-3 py-0.5 text-[11px] font-semibold text-white shadow-sm select-none">
+                  <Sparkles className="size-3" aria-hidden="true" />
+                  {plan.badge}
+                </span>
+              </div>
+            ) : null}
 
-                  <div className="flex items-baseline gap-1 pt-1">
-                    <span className="font-display text-[34px] font-bold tracking-[-0.03em] text-[var(--fg)] tabular-nums">
+            <div className="craft-inner h-full flex flex-col overflow-hidden bg-[var(--surface)]">
+              {/* Top Zone: Clean unified header separated by hairline */}
+              <div
+                className={cn(
+                  "p-5 sm:p-6 border-b border-[var(--border)]",
+                  plan.recommended &&
+                    "bg-[var(--accent)]/[0.04] dark:bg-[var(--accent)]/[0.08]"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[18px] font-semibold text-[var(--fg)]">
+                    {plan.name}
+                  </h3>
+                  {!plan.recommended && plan.badge ? (
+                    <Badge variant="neutral" size="sm">
+                      {plan.badge}
+                    </Badge>
+                  ) : null}
+                </div>
+
+                <p className="mt-1.5 text-[13.5px] leading-snug text-[var(--muted-foreground)] min-h-[38px]">
+                  {plan.description}
+                </p>
+
+                <div className="mt-4 flex items-baseline gap-1">
+                  {plan.price.startsWith("$") ? (
+                    <AnimatedPrice
+                      value={Number(plan.price.slice(1))}
+                      label={plan.price}
+                    />
+                  ) : (
+                    <span className="text-title text-[2rem] leading-none text-[var(--fg)]">
                       {plan.price}
                     </span>
-                    {plan.period ? (
-                      <span className="text-[13.5px] text-[var(--muted-foreground)]">
-                        {plan.period}
-                      </span>
-                    ) : null}
-                  </div>
+                  )}
+                  {plan.period ? (
+                    <span className="text-[13px] text-[var(--muted-foreground)]">
+                      {plan.period}
+                    </span>
+                  ) : null}
+                </div>
 
-                  <CardDescription className="text-[14px] text-[var(--muted-foreground)] pt-2">
-                    {plan.description}
-                  </CardDescription>
-                </CardHeader>
-
-                <CardContent className="pt-2">
-                  <ul className="space-y-2.5 border-t border-[var(--border)] pt-4">
-                    {plan.features.map((feature) => (
-                      <li
-                        key={feature}
-                        className="flex items-start gap-2.5 text-[14px] text-[var(--muted-strong)]"
-                      >
-                        <Check className="size-4 shrink-0 text-[var(--good)] mt-0.5" />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </div>
-
-              <CardFooter className="pt-6">
-                {plan.disabled ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    disabled
-                    className="w-full"
-                  >
-                    {plan.ctaLabel}
-                  </Button>
-                ) : (
-                  <Link href={plan.href || "/sign-up"} className="w-full">
+                <div className="mt-4">
+                  {plan.disabled || !plan.href ? (
                     <Button
-                      variant={plan.recommended ? "default" : "secondary"}
+                      variant="secondary"
                       size="md"
                       className="w-full"
+                      disabled
                     >
                       {plan.ctaLabel}
                     </Button>
-                  </Link>
-                )}
-              </CardFooter>
-            </Card>
+                  ) : (
+                    <Button
+                      variant={plan.recommended ? "default" : "secondary"}
+                      size="md"
+                      className={cn(
+                        "w-full",
+                        plan.recommended &&
+                          "bg-[#6d4aff] text-white hover:bg-[#5e3cf0] border-0"
+                      )}
+                      asChild
+                    >
+                      <Link
+                        href={plan.href}
+                        className="inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span>{plan.ctaLabel}</span>
+                        {plan.recommended ? (
+                          <ArrowUpRight className="size-4" aria-hidden="true" />
+                        ) : null}
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Bottom Zone: Scannable Icon Feature List */}
+              <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4 bg-[var(--surface)]">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-3 select-none">
+                    {plan.includesLabel}
+                  </div>
+                  <ul className="space-y-2.5 text-[13.5px] text-[var(--muted-strong)]">
+                    {plan.features.map(({ label, Icon }) => (
+                      <li key={label} className="flex items-start gap-2.5">
+                        <Icon
+                          className={cn(
+                            "size-4 shrink-0 mt-0.5",
+                            plan.recommended
+                              ? "text-[var(--accent)]"
+                              : "text-[var(--muted-foreground)]"
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span>{label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {plan.inheritedLabel ? (
+                  <div className="pt-3 border-t border-[var(--border)] flex items-center gap-2 text-[12.5px] font-medium text-[var(--fg)]">
+                    <Check
+                      className="size-4 shrink-0 text-[var(--accent)]"
+                      aria-hidden="true"
+                    />
+                    <span>{plan.inheritedLabel}</span>
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </div>
         ))}
       </div>

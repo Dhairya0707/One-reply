@@ -99,9 +99,9 @@ const triggerHoverClasses: Record<AccordionVariant, string> = {
 
 const panelMotionClass = cn(
   "h-[var(--accordion-panel-height)] overflow-hidden",
-  "transition-[height,opacity] duration-[var(--primitive-motion-moderate)] ease-[var(--primitive-ease,cubic-bezier(0.23,1,0.32,1))]",
+  "transition-[height,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] will-change-[height,opacity]",
   "data-[starting-style]:h-0 data-[starting-style]:opacity-0",
-  "data-[ending-style]:h-0 data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--primitive-motion-moderate-exit)]",
+  "data-[ending-style]:h-0 data-[ending-style]:opacity-0 data-[ending-style]:duration-150",
   "motion-reduce:transition-none motion-reduce:data-[starting-style]:opacity-100 motion-reduce:data-[ending-style]:opacity-100",
 );
 
