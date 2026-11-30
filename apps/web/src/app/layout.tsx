@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono } from "next/font/google";
+import { Caveat, JetBrains_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { AuroraShaderBackground } from "@/components/AuroraShaderBackground";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -9,6 +9,13 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-mono",
+  display: "swap",
+});
+
+const caveat = Caveat({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-handwriting",
   display: "swap",
 });
 
@@ -52,7 +59,11 @@ export default function RootLayout({
         "pk_test_Y2xlcmsub25lcmVwbHkuYXBwJA=="
       }
     >
-      <html lang="en" className={`dark ${jetbrainsMono.variable}`} suppressHydrationWarning>
+      <html
+        lang="en"
+        className={`dark ${jetbrainsMono.variable} ${caveat.variable}`}
+        suppressHydrationWarning
+      >
         <head>
           <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
           <link rel="preconnect" href="https://api.fontshare.com" />

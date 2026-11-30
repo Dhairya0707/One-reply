@@ -129,3 +129,59 @@ OneReply has successfully transitioned from an unbacked Chrome Manifest V3 proto
   - Added animated typing insertion when clicking **Insert into reply** (enabling the X `Reply` button) and kept `"See the difference"` as a muted neutral `"Generic AI · hollow filler"` card in the left column without altering the right-hand sidepanel.
   - Locked both desktop columns to `lg:h-[684px]` so the Chrome sidepanel never scrolls or leaves a blank gap below it, while the middle X feed pane scrolls smoothly (`xScrollRef`) when `"See the difference"` expands.
 - **Verification:** `npx tsc --noEmit && npm run build` in `apps/web` exited `0` (8/8 static routes), and headless Chrome checks verified desktop (`1440x1080` light/dark) and mobile (`390x1200`, `scrollWidth === 390`).
+
+---
+
+## 6. Hero Visual Composition, Dynamic SVG Connectors & Wensity Typography Polish (November 30, 2026)
+
+### Summary of Changes
+
+1. **Desktop & Mobile Hero Spacing Hierarchy (`apps/web/src/components/HeroSection.tsx`):**
+   - Calibrated vertical rhythm for desktop viewports (1280px–1920px) and scaled to ~60% on mobile:
+     - Navbar to eyebrow pill: `56px–72px`
+     - Eyebrow pill to headline: `24px–28px`
+     - Headline to subhead: `24px–32px`
+     - Subhead to CTA buttons: `36px–44px`
+     - CTA buttons to trust row: `28px–36px`
+     - Trust row to product demo: `72px–96px`
+   - Preserved fold position on standard laptop viewports (`1440x900`), keeping the interactive reply studio scenario tabs clearly visible.
+
+2. **Side-Gutter Floating Story Composition:**
+   - Moved the "Rough Note → Central Hub → Polished Reply" visual narrative out from underneath the trust row into wide desktop gutters:
+     - **Left gutter:** Rough sticky note card with tilted angle (`-2°`), tactile paper shadow, and authentic Caveat handwriting font: *"same here, idempotency in pg saved me twice last month"*.
+     - **Center hub:** Elevated OneReply logo tile positioned lower than text content at `top-[586px]`, acting as the transformation engine.
+     - **Right gutter:** Polished X reply card with boosted dark mode contrast (`bg-[#121622]`, `border-white/[0.2]`, `#f8fafc` text), verified author identity, and `"In your voice"` pill tag.
+     - **Satellite elements:** Toned chips (`Direct`, `Witty`, `Warm`), quota indicator (`Free · 20 left`), keyboard shortcut keycap (`⌘↵`), and author avatar bubble attached around the cards.
+
+3. **DOM-Measured SVG Connector Overlay & Rotated Geometry Math:**
+   - Replaced fixed/hardcoded coordinates with a single reactive `<svg className="absolute inset-0 pointer-events-none">` overlay.
+   - Bounding rects are measured dynamically from live DOM nodes (`measureConnectors`) with automatic resize, orientation, and font-load observers.
+   - Implemented exact trigonometry (`getEdgeMidpoint`) taking into account CSS rotation matrices (`-2°` on note card, `+1°` on reply card) so connector paths attach cleanly to visual perimeter midpoints rather than unrotated AABB midpoints.
+   - Built smooth cubic Bezier curves (`M start C cp1 cp2 end`) for the main note-to-hub and hub-to-reply paths, with distinct branch connectors for all satellites.
+   - Added circular SVG node dots (`r=2.25`) at all 12 attach endpoints with theme-aware fills (`#94a3b8` light / `#64748b` dark).
+   - Constrained Bezier arc path (`safeArcY`) below `trustBottom + 36px` to maintain strict clearance (`minClearancePx >= 43px`, exceeding the 24px requirement) from the headline, subhead, CTAs, and trust row.
+   - Integrated a floating pulse traveling along the dashed connector path (`dasharray: 4 6`).
+
+4. **Background Ambient Decoration Layer:**
+   - Implemented an ambient, pointer-events-none decorative background layer with 10 subtle items on desktop (scaled down on mobile):
+     - Near elements (sharper, soft shadows, ~40% opacity) and far elements (blurred, ~20–30% opacity).
+     - Illustrative elements include mini reply snippets, engagement counters, verified badges, notification dots, thread connectors, and quote glyphs.
+     - Guarded with `motion-reduce:hidden` and radial mask fading to prevent clutter around central text.
+
+5. **Interactive Tactile Floating Controls:**
+   - Converted static tone chips (`Direct`, `Witty`, `Warm`) into interactive buttons with tactile hover feedback and localized toggle state (`activeToneChip`), providing responsive feedback without interfering with the bottom demo.
+   - Made the `Free · 20 left` pill and `⌘↵` keycap clickable with soft press transitions and distinct cursor feedback.
+
+6. **Wensity Text Animations Integration:**
+   - Integrated free Wensity component primitives:
+     - **`TextShimmer`** (`apps/web/src/components/wensity/text-shimmer.tsx`): Applied to the eyebrow badge (`"THE WRITING COMPANION FOR X"`) with low-intensity silver/purple shimmer.
+     - **`TextBlurReveal`** (`apps/web/src/components/wensity/text-blur-reveal.tsx`): Installed via Wensity package manager and integrated into the primary `<h1>` display headline, preserving display font tokens (`Cabinet Grotesk`), line heights, and the purple gradient accent on the second line.
+
+7. **Verification & Guardrails Maintained:**
+   - **Extension files untouched:** `extension/sidepanel.html` and `extension/sidepanel.css` maintained zero diff.
+   - **Type check & build:** `npx tsc --noEmit && npm run build` passed with zero errors (8/8 routes).
+   - **Automated headless CDP verification:**
+     - Connector clearance checked across 1280px, 1440px, and 1920px viewports (`minClearancePx: 43px–44px`).
+     - Display headline text visibility confirmed (`h1Visible: 1`).
+     - Interactive tone chip toggles verified with `aria-pressed="true"` on click and zero page scroll displacement.
+     - Reduced motion (`prefers-reduced-motion`) and tab visibility (`document.hidden`) animation guards fully active.
