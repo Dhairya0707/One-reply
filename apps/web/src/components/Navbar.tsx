@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import { Chrome } from "lucide-react";
 import { OneReplyMark } from "@/components/OneReplyMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -197,12 +197,12 @@ export function Navbar() {
                     aria-hidden="true"
                     className="h-4 w-px bg-[var(--border)] mx-0.5"
                   />
-                  <Link href="/sign-in">
+                  <SignInButton mode="modal">
                     <Button variant="ghost" size="sm">
                       Sign in
                     </Button>
-                  </Link>
-                  <Link href="/sign-up">
+                  </SignInButton>
+                  <SignUpButton mode="modal">
                     <Button
                       variant="default"
                       size="sm"
@@ -210,7 +210,7 @@ export function Navbar() {
                     >
                       Add to Chrome
                     </Button>
-                  </Link>
+                  </SignUpButton>
                 </SignedOut>
                 <SignedIn>
                   <span
@@ -288,29 +288,27 @@ export function Navbar() {
           </SheetBody>
           <SheetFooter className="sm:flex-col sm:justify-start gap-2.5 border-t border-[var(--border)]">
             <SignedOut>
-              <Link
-                href="/sign-in"
-                onClick={() => setMobileOpen(false)}
-                className="w-full"
-              >
-                <Button variant="secondary" size="md" className="w-full">
+              <SignInButton mode="modal">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  className="w-full"
+                  onClick={() => setMobileOpen(false)}
+                >
                   Sign in
                 </Button>
-              </Link>
-              <Link
-                href="/sign-up"
-                onClick={() => setMobileOpen(false)}
-                className="w-full"
-              >
+              </SignInButton>
+              <SignUpButton mode="modal">
                 <Button
                   variant="default"
                   size="md"
                   leftIcon={<Chrome className="size-4" />}
                   className="w-full"
+                  onClick={() => setMobileOpen(false)}
                 >
                   Add to Chrome
                 </Button>
-              </Link>
+              </SignUpButton>
             </SignedOut>
             <SignedIn>
               <Link

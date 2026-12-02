@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { SignedIn, SignedOut, SignUpButton } from "@clerk/nextjs";
 import { Chrome, Sparkles } from "lucide-react";
 import { Button } from "@/components/wensity/button";
 
@@ -110,16 +111,28 @@ export function CtaBanner() {
             </p>
 
             <div className="mt-5 flex flex-col items-center gap-2.5">
-              <Link href="/sign-up">
+              <SignedOut>
+                <SignUpButton mode="modal">
+                  <Button
+                    variant="default"
+                    size="lg"
+                    leftIcon={<Chrome className="size-4.5" />}
+                    className="h-11 px-7 text-[14.5px] font-semibold shadow-md"
+                  >
+                    Add to Chrome
+                  </Button>
+                </SignUpButton>
+              </SignedOut>
+              <SignedIn>
                 <Button
+                  asChild
                   variant="default"
                   size="lg"
-                  leftIcon={<Chrome className="size-4.5" />}
                   className="h-11 px-7 text-[14.5px] font-semibold shadow-md"
                 >
-                  Add to Chrome
+                  <Link href="/dashboard">Open Dashboard</Link>
                 </Button>
-              </Link>
+              </SignedIn>
 
               <Link
                 href="/dashboard"

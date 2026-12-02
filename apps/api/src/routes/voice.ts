@@ -16,6 +16,7 @@ const updateVoiceSchema = z.object({
 const analyzeVoiceSchema = z.object({
   posts: z.array(z.string().max(5_000)).max(40).optional().default([]),
   replies: z.array(z.string().max(5_000)).max(50).optional().default([]),
+  notes: z.string().max(5_000).optional().default(""),
 });
 
 voiceRoute.get("/api/voice", clerkAuth, async (c) => {
@@ -67,11 +68,15 @@ voiceRoute.post("/api/voice/analyze", clerkAuth, zValidator("json", analyzeVoice
   const body = c.req.valid("json");
 
   const prompt = `You are an expert stylometric voice profiler for X (Twitter).
-Analyze these real writing samples and extract an ultra-crisp, actionable Markdown profile for rapid style mimicry.
+Analyze these real writing samples and user-provided notes to create a compact, actionable profile that models both writing voice and thinking habits.
 
 CORE MANDATE:
 - Prioritize RAW VOICE ANCHORS (cadence, sentence brevity, humor, openers) over lengthy abstract prose.
 - Limit abstract tendencies to 5-6 high-impact behavioral bullets total.
+- Distinguish direct evidence from tentative inference. Describe thinking as flexible tendencies, never fixed personality claims.
+- Infer decision habits from examples: what they notice first, how they assess claims/evidence, what makes them agree or disagree, how they choose an angle, and when they use questions, humor, or personal experience.
+- Treat user notes as explicit first-person context. Use pasted posts/replies as behavioral evidence. If they conflict, prioritize explicit notes and flag the profile as editable.
+- Do not copy sample topics, assert unsupported biographical facts, or turn tendencies into rigid rules.
 - Output strictly clean Markdown without enclosing in code fences or quotes. Keep it high-density.
 
 You MUST use these EXACT section headers:
@@ -93,7 +98,10 @@ REPLIES (PRIMARY CONVERSATIONAL SIGNAL):
 ${body.replies.length ? body.replies.map((r, i) => `${i + 1}. ${r}`).join("\n") : "(None provided)"}
 
 ORIGINAL POSTS (SECONDARY VOCABULARY & FRAMING SIGNAL):
-${body.posts.length ? body.posts.map((p, i) => `${i + 1}. ${p}`).join("\n") : "(None provided)"}`;
+${body.posts.length ? body.posts.map((p, i) => `${i + 1}. ${p}`).join("\n") : "(None provided)"}
+
+USER-PROVIDED THINKING / WRITING NOTES (EXPLICIT CONTEXT; MAY INCLUDE PASTED EXAMPLES):
+${body.notes.trim() || "(None provided)"}`;
 
   groqPool.initialize(c.env.GROQ_API_KEYS, c.env.GROQ_API_KEY);
   let profile = "";

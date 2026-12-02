@@ -184,7 +184,7 @@ Retention: until the user clears the data, clears extension storage, signs out (
 | **Clerk** | Email, identity, session | Authentication | Clerk terms; **TODO — verify** |
 | **Fontshare** | IP/headers when loading webfonts on the marketing site | Typography | Fontshare/CDN logs; **TODO — verify** |
 | **X / twimg.com** | Avatar and media URLs are loaded by the browser; the API passes an image URL to the AI provider, which fetches it | Display and image-aware drafting | Public X media; X terms apply |
-| **Dodo Payments** | None — mentioned only in dashboard copy as "being connected"; no SDK, key, route, or checkout | — | Not a processor today |
+| **Dodo Payments** | None — no SDK, key, route, or checkout in the current code | — | Not a processor today; any earlier dashboard mention has been removed |
 | **Analytics / ads / error monitoring** | None found | — | — |
 
 ### 3.5 Human access to user content
@@ -192,7 +192,7 @@ Retention: until the user clears the data, clears extension storage, signs out (
 - **No admin dashboard, support console, or database browser exists in the repo.** No code path lets a OneReply employee read drafts.
 - A person with Cloudflare/D1 credentials (currently the founder/operator) can read `users.email`, plan, preferences, `voice_profiles.profile_markdown`, `custom_guidance`, and usage counts.
 - Generated drafts are **not** in D1, but they transit Cloudflare Workers and are sent to Groq/NVIDIA; provider personnel access depends on provider terms (**TODO**).
-- Support email (`support@onereply.app`) is read by the operator if the user emails it.
+- The support mailbox is not configured in the current environment (`NEXT_PUBLIC_SUPPORT_EMAIL` is empty); the domain and mailbox are still owner decisions.
 - Clerk personnel can access Clerk-held account data under Clerk's terms.
 - Chrome Web Store Limited Use requires disclosure of human-read exceptions; the current implementation has no explicit consent flow for support access, so the policy must be precise and the product may need a support-access consent/control before claiming otherwise.
 
@@ -211,22 +211,22 @@ Retention: until the user clears the data, clears extension storage, signs out (
 | `tabs` | `chrome.tabs.query`, `create`, `update`, `sendMessage` | Grants access to tab URL/title metadata, broader than strictly needed |
 | `https://x.com/*`, `https://twitter.com/*` | Read the post/thread the user is viewing; insert drafts | Core purpose |
 | `https://*.twimg.com/*` | Render X avatars/media | Read-only image host |
-| `http://localhost:8787/*`, `127.0.0.1:8787/*` | Local API dev | Must be removed or gated in production builds |
-| `http://localhost:3000/*`, `127.0.0.1:3000/*` | Web auth bridge dev | Must be removed or gated in production builds |
-| `https://*.onereply.app/*` | Web auth bridge + API | Bridge accepts `ONEREPLY_AUTH_SYNC` postMessage and stores the token |
-| `https://*.workers.dev/*` | Backend API host | Broad wildcard; should be narrowed to the actual API host if possible |
+| `http://localhost:8787/*` | Local API dev | In the tracked manifest; `build.mjs` replaces it with the exact configured `API_BASE_URL` origin |
+| `http://localhost:3000/*` | Web auth bridge dev | In the tracked manifest; `build.mjs` replaces it with the exact configured `WEB_APP_URL` origin |
+
+Current status (Phase 5): the tracked manifest contains the localhost entries above; the build replaces them with the exact configured API and web origins. The earlier `*.onereply.app` / `*.workers.dev` wildcard entries are not in the tracked manifest.
 
 Not requested: `cookies`, `history`, `bookmarks`, `downloads`, `identity`, `webRequest`, `management`, `debugger`, `clipboardWrite` (copy uses the side-panel clipboard API), `nativeMessaging`.
 
-Security observations from the initial snapshot (current implementation may have changed; see the addendum):
+Security observations from the initial snapshot, updated to the current tree:
 
-- The auth bridge accepts a token via `window.postMessage` on OneReply/localhost origins and persists it in `chrome.storage.local`. Any script able to post that message on those origins could set a token.
-- The extension token is a 90-day HMAC bearer token; the fallback secret `onereply_ext_default_secret_fallback` exists in `apps/api/src/middleware/auth.ts` and `routes/auth.ts` if `CLERK_SECRET_KEY` is unset. **Must be removed before claiming strong security.**
-- CORS falls back to `"*"` for unmatched origins in `apps/api/src/index.ts`.
-- No API rate limiting beyond per-user daily quotas; no security headers; no WAF/Turnstile.
-- Dashboard + extension hardcode `http://localhost:3000/dashboard` in several places; production users would be sent to localhost.
-- `apps/web` uses a hardcoded Clerk publishable-key fallback in `layout.tsx`.
-- No delete-account UI, no data-export UI/endpoint.
+- The auth bridge accepts a token via `window.postMessage` on the configured web origin and persists it in `chrome.storage.local`. Any script able to post that message on that origin could set a token. The extension build injects the configured web origin into the message check.
+- The extension token is a 90-day HMAC bearer token. The fallback secret has been removed; token issuance and verification fail when `CLERK_SECRET_KEY` is absent or a dummy value.
+- CORS no longer falls back to `"*"`. It accepts the configured `WEB_APP_ORIGIN` / `EXTENSION_ORIGIN`; localhost and arbitrary `chrome-extension://` origins are accepted only outside `ENVIRONMENT=production`.
+- There is still no per-request/IP rate limiting beyond daily quotas. Next.js sends `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`. CSP, HSTS, WAF, Turnstile, and monitoring remain absent.
+- The extension build injects the configured web origin; there is no hardcoded production dashboard domain in the built path. Local development still targets `http://localhost:3000`.
+- The web app no longer uses a hardcoded Clerk publishable-key fallback; `ClerkProvider` reads the environment value.
+- The dashboard now has export and delete-account controls, backed by `GET /api/me/export` and `DELETE /api/me`.
 
 ---
 
@@ -242,7 +242,7 @@ Security observations from the initial snapshot (current implementation may have
 | `GET/PUT /api/preferences` | Clerk / extension token | Preferences | `user_preferences` | Extension sends PUT from `saveParams()` |
 | `GET /api/usage` | Clerk / extension token | Usage row | — | Daily counters |
 | `GET /api/me` | Clerk / extension token | User row | — | Account info |
-| `DELETE /api/me` | Clerk / extension token | User id | Deletes `users` row | Relies on FK cascade; no UI caller found |
+| `DELETE /api/me` | Clerk / extension token | User id | Deletes preferences, voice profile, usage, and `users` row, then deletes the Clerk user | Dashboard calls it; extension-local clear is best-effort |
 | `POST/GET /api/auth/extension-token` | Clerk / extension token | User id/email/plan | — | Issues 90-day HMAC token |
 
 Auth: bearer token is either a Clerk session JWT or an `onereply_ext_` HMAC token. User id is derived server-side from the token; client-supplied user ids are ignored. Guest mode exists but production `wrangler.json` sets `ALLOW_GUEST_ACCESS: "false"`. If enabled, guests are keyed by a sanitized `cf-connecting-ip` and receive usage rows with no email.
@@ -255,17 +255,18 @@ Input validation: Zod schemas on generate/refine/preferences/voice. `refine` rej
 
 ### What exists
 
-- `DELETE /api/me` deletes the `users` row and is intended to cascade to `user_preferences`, `voice_profiles`, and `daily_usage` via foreign keys.
+- `DELETE /api/me` explicitly deletes `user_preferences`, `voice_profiles`, `daily_usage`, and the `users` row, then deletes the Clerk user. If Clerk deletion fails, the D1 rows have already been removed and the dashboard reports an error.
+- The dashboard has export (`GET /api/me/export`) and delete-account controls.
 - Sign-out in the side panel removes `clerk_token`, `authToken`, `token` from `chrome.storage.local`.
-- Voice Studio has Clear buttons for scanned posts/replies.
+- Voice Studio has per-sample remove controls and Clear buttons for scanned posts/replies.
 - Extension can be uninstalled to remove all local data.
 
-### What is missing / uncertain
+### What is still missing / uncertain
 
-- **No delete-account UI** in `apps/web` dashboard.
-- **No data-export endpoint or UI.**
-- `DELETE /api/me` does **not** delete the Clerk user, notify Groq/NVIDIA, or clear extension `chrome.storage.local`.
-- D1 foreign-key cascade behavior is assumed from the schema; **TODO — verify D1 `PRAGMA foreign_keys` enforcement in production**.
+- The export is OneReply D1 data only; it does not include all Clerk data, browser-local extension data, or provider/infrastructure logs.
+- Extension-local clearing is best-effort and only reaches a connected extension through an open web page.
+- `DELETE /api/me` does not notify Groq/NVIDIA or reach provider/infrastructure logs.
+- D1 foreign-key enforcement is documented by Cloudflare as enabled for every transaction (equivalent to `PRAGMA foreign_keys = on`). Account deletion also uses explicit deletes, so it does not depend solely on cascade behavior. Backup retention/region still need operational confirmation.
 - No automated purge/TTL for `daily_usage`, inactive users, or logs.
 - Cloudflare log retention and provider retention are unverified.
 - The privacy policy cannot honestly promise full deletion "everywhere" until these are addressed or precisely scoped.
@@ -312,18 +313,18 @@ Input validation: Zod schemas on generate/refine/preferences/voice. `refine` rej
 
 These are implementation gaps, not policy text. They affect what the policies can truthfully say.
 
-1. **Refine action mismatch:** side panel sends `direct`, `humor`, `lessPromo`, `assertive`; API accepts `shorter`, `punchier`, `more_human`, `humanize`, `bolder`, `witty`, `softer_pitch`, `question`. Four chips will 400. Either fix the enum or stop claiming those refinements.
-2. **Voice profile not synced from side panel:** `SYNC_VOICE` exists in the service worker but is never called by `sidepanel.js`; extension-built profiles stay local, while generation reads the D1 profile. Dashboard PUT is the only sync path. This affects "Voice Studio syncs across surfaces" claims.
-3. **Stale legal/dashboard copy:** current `/privacy`, `/terms`, and dashboard say 25/month, "billing cycle", "replies per month", and "saved history" in places. Must be corrected to 20/day and 500/day before launch.
-4. **Delete account + export data:** backend delete exists but no web UI; no export endpoint.
-5. **Localhost hardcoding:** dashboard links in the side panel and API base fallback are development values.
-6. **Secrets/config:** remove HMAC fallback secret, narrow CORS, remove Clerk publishable-key fallback, separate dev/prod config.
-7. **Logging:** decide what Cloudflare logs may contain; scrub provider error bodies; document retention.
-8. **No analytics/error/uptime monitoring:** Phase 4 gap; do not claim monitoring exists.
-9. **No contact form / Turnstile:** Phase 1/4 gap.
-10. **No favicon/OG/sitemap/robots/llms.txt:** Phase 3 gap.
-11. **No payment processor:** terms/refund must not imply live checkout until Dodo (or another processor) is connected.
-12. **Chrome Web Store listing:** privacy-policy URL, single-purpose description, and data-use disclosures must match this inventory.
+1. **Refine action mismatch — resolved.** `sidepanel.html` now uses `shorter`, `punchier`, `humanize`, `witty`, `softer_pitch`, `bolder`, and `question`, matching the API enum.
+2. **Voice profile sync — resolved.** `sidepanel.js` calls `SYNC_VOICE` on profile edit/synthesis; the dashboard also uses `PUT /api/voice`. Extension-built profiles can now sync to D1 when signed in.
+3. **Stale legal/dashboard copy — resolved.** `/privacy`, `/terms`, and the dashboard use 20/day (free) and 500/day (pro) and speak in generations; the 25/month and "billing cycle" copy is gone.
+4. **Delete account + export — resolved in the repository.** The dashboard has both controls; the API has `GET /api/me/export` and `DELETE /api/me`. Deployed behavior still needs an authenticated production-like test.
+5. **Localhost hardcoding — intentional until the domain is chosen.** The dashboard and extension read environment values; the extension build injects the configured web origin.
+6. **Secrets/config — resolved in the repository.** HMAC fallback and fake Clerk key fallback removed; CORS requires configured origins; dev/prod behavior is separated. Production values remain TODO.
+7. **Logging — partially resolved.** Wrangler invocation logs are disabled and the API error handler logs only status/name. Provider log retention and whether error bodies can contain prompt text remain TODO.
+8. **No analytics/error/uptime monitoring — still open.** No analytics SDK, error monitor, or uptime monitor is installed.
+9. **No server-side contact form / Turnstile — still open.** The form opens the visitor's email app.
+10. **Favicon/OG/sitemap/robots/llms.txt — resolved.** Added in Phase 3 using the existing brand mark.
+11. **No payment processor — still open.** Terms/refund must not imply live checkout. The working tree's pricing section currently shows a Creator price and a sign-up CTA; confirm or disable before launch.
+12. **Chrome Web Store listing — still open.** Privacy-policy URL, single-purpose description, and data-use disclosures must match this inventory and the final policy.
 
 ---
 

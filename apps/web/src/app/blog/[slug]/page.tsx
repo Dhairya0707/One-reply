@@ -13,7 +13,7 @@ async function loadArticle(slug: string) {
     const file = await fs.readFile(path.join(contentDir, `${slug}.mdx`), "utf8");
     const parsed = matter(file);
     const compiled = await compileMDX({ source: parsed.content });
-    return { frontmatter: parsed.data as { title?: string; description?: string; author?: string; date?: string }, content: compiled.content };
+    return { frontmatter: parsed.data as { title?: string; description?: string; author?: string; date?: string; draft?: boolean }, content: compiled.content };
   } catch { return null; }
 }
 export async function generateStaticParams() {
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params; const post = await loadArticle(slug); if (!post) return {};
   const title = `${post.frontmatter.title || "Article"} | OneReply`;
   const image = `/blog/${slug}/opengraph-image`;
-  return { title, description: post.frontmatter.description, alternates: { canonical: `/blog/${slug}` }, openGraph: { title, description: post.frontmatter.description, type: "article", url: `/blog/${slug}`, images: [image] }, twitter: { card: "summary_large_image", title, description: post.frontmatter.description, images: [image] } };
+  return { title, description: post.frontmatter.description, alternates: { canonical: `/blog/${slug}` }, robots: post.frontmatter.draft ? { index: false, follow: false } : undefined, openGraph: { title, description: post.frontmatter.description, type: "article", url: `/blog/${slug}`, images: [image] }, twitter: { card: "summary_large_image", title, description: post.frontmatter.description, images: [image] } };
 }
 export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params; const post = await loadArticle(slug); if (!post) notFound();

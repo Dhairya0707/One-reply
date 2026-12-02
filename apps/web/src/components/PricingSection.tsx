@@ -3,10 +3,12 @@
 import * as React from "react";
 import { animate, motion, useInView, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import Link from "next/link";
+import { SignedIn, SignedOut, SignUpButton } from "@clerk/nextjs";
 import {
   ArrowUpRight,
   Check,
   Cpu,
+  Headphones,
   Layers,
   PanelRight,
   ShieldCheck,
@@ -59,40 +61,40 @@ const PLANS: PlanTier[] = [
     href: "/sign-up",
   },
   {
-    id: "pro",
-    name: "Pro",
-    price: "Billing not available",
-    period: "",
-    description: "The API supports a pro account tier, but self-serve billing is not connected.",
-    includesLabel: "Configured Pro tier",
+    id: "creator",
+    name: "Creator",
+    price: "$4.99",
+    period: "/month",
+    description: "Built for builders and creators replying consistently every day.",
+    includesLabel: "Creator includes",
     features: [
       { label: "500 reply drafts per day", Icon: Zap },
       { label: "Custom Voice Studio profile", Icon: Sparkles },
       { label: "1-tap draft refinements", Icon: Wand2 },
+      { label: "Priority support", Icon: Headphones },
     ],
-    ctaLabel: "Contact about Pro",
-    href: "/contact",
-    recommended: false,
-    badge: "Not for sale yet",
+    ctaLabel: "Start Creator",
+    href: "/sign-up?plan=creator",
+    recommended: true,
+    badge: "Most popular",
     inheritedLabel: "Everything in Free",
   },
   {
     id: "legend",
-    name: "Refinements",
-    price: "Fair use",
+    name: "Legend",
+    price: "Coming Soon",
     period: "",
-    description: "Separate refinement quotas are enforced by the API.",
-    includesLabel: "Current configuration",
+    description: "High-volume reply workflows and custom model routing.",
+    includesLabel: "Planned for Legend",
     features: [
-      { label: "Free: up to 100 refinements per UTC day", Icon: Zap },
-      { label: "Pro: up to 2,500 refinements per UTC day", Icon: Layers },
-      { label: "Limits are enforced separately from generation", Icon: SlidersHorizontal },
-      { label: "Current API configuration; confirm before publication", Icon: Cpu },
+      { label: "Higher generation limits", Icon: Zap },
+      { label: "Multiple personal voice profiles", Icon: Layers },
+      { label: "Advanced personalization", Icon: SlidersHorizontal },
+      { label: "Premium model access", Icon: Cpu },
     ],
-    ctaLabel: "Read the help page",
-    href: "/help",
-    disabled: false,
-    badge: "Configured limits",
+    ctaLabel: "Coming soon",
+    disabled: true,
+    badge: "Waitlist",
   },
 ];
 
@@ -224,6 +226,47 @@ export function PricingSection() {
                     >
                       {plan.ctaLabel}
                     </Button>
+                  ) : plan.href.startsWith("/sign-up") ? (
+                    <>
+                      <SignedOut>
+                        <SignUpButton mode="modal">
+                          <Button
+                            variant={plan.recommended ? "default" : "secondary"}
+                            size="md"
+                            className={cn(
+                              "w-full inline-flex items-center justify-center gap-1.5",
+                              plan.recommended &&
+                                "bg-[#6d4aff] text-white hover:bg-[#5e3cf0] border-0"
+                            )}
+                          >
+                            <span>{plan.ctaLabel}</span>
+                            {plan.recommended ? (
+                              <ArrowUpRight className="size-4" aria-hidden="true" />
+                            ) : null}
+                          </Button>
+                        </SignUpButton>
+                      </SignedOut>
+                      <SignedIn>
+                        <Button
+                          variant={plan.recommended ? "default" : "secondary"}
+                          size="md"
+                          className={cn(
+                            "w-full",
+                            plan.recommended &&
+                              "bg-[#6d4aff] text-white hover:bg-[#5e3cf0] border-0"
+                          )}
+                          asChild
+                        >
+                          <Link
+                            href="/dashboard"
+                            className="inline-flex items-center justify-center gap-1.5"
+                          >
+                            <span>Open Dashboard</span>
+                            <ArrowUpRight className="size-4" aria-hidden="true" />
+                          </Link>
+                        </Button>
+                      </SignedIn>
+                    </>
                   ) : (
                     <Button
                       variant={plan.recommended ? "default" : "secondary"}

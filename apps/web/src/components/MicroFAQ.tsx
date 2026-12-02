@@ -15,7 +15,7 @@ const FAQS: FAQItem[] = [
   },
   {
     q: "How does the dual-track voice profiling engine work?",
-    a: "OneReply analyzes up to 40 of your original tweets and 50 genuine replies directly in Chrome. It extracts sentence brevity, vocabulary density, opener patterns, and punctuation habits without training third-party public models.",
+    a: "OneReply can scan up to 40 of your original posts and 50 genuine replies from your own X profile. The samples stay in Chrome local storage until you choose Synthesize voice profile; that action sends the selected samples to OneReply's API and its AI providers to generate the profile.",
   },
   {
     q: "Why does OneReply ban em dashes and generic praise?",
@@ -23,11 +23,11 @@ const FAQS: FAQItem[] = [
   },
   {
     q: "How does the Chrome side panel connect to my web account?",
-    a: "The extension issues a secure session token through Clerk. When you log in on the website, a cross-tab postMessage handshake pairs your extension in under 0.2 seconds.",
+    a: "When you sign in on the website with the extension installed, the dashboard creates an extension session token through Clerk and sends it to the extension with a page message. The extension stores the token in Chrome local storage.",
   },
   {
     q: "What happens if I exceed my daily generation quota?",
-    a: "Free accounts receive 20 complimentary draft generations every day, replenished automatically at midnight UTC. Pro accounts enjoy unlimited high-priority generations with sub-350ms inference.",
+    a: "Free accounts are configured for 20 generations per UTC day, reset at midnight UTC. Creator accounts are configured for 500 per UTC day. Billing is not connected yet, so a Creator subscription cannot currently be purchased in the app.",
   },
   {
     q: "Can I customize specific vocabulary or banned words?",

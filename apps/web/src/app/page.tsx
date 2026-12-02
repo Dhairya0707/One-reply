@@ -30,7 +30,6 @@ export default function Home() {
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(orgSchema)} />
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(faqSchema)} />
         <HeroSection />
-        <section className="mx-auto max-w-[1160px] px-4 sm:px-6 pb-10"><div className="max-w-[780px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8"><h2 className="text-heading text-xl text-[var(--fg)]">What is OneReply?</h2><p className="mt-3 text-[15px] leading-relaxed text-[var(--muted-foreground)]">OneReply is a Chrome extension that reads context from an X post you open and helps draft a reply in a side panel. You review the draft and decide whether to post it.</p></div></section>
         <ReplyStudioDemo />
         <WhyOneReplySection />
         <HowItWorks />

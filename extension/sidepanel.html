@@ -53,6 +53,11 @@
                 class="avatar interactive-btn relative w-7 h-7 rounded-[8px] text-[11px] shrink-0 cursor-pointer"
                 style="background: #4f46e5"
               >
+                <img
+                  id="account-avatar-img"
+                  class="hidden w-full h-full object-cover rounded-[8px]"
+                  alt=""
+                />
                 <span id="account-avatar-letter">D</span>
                 <span
                   id="account-status-ring"
@@ -71,9 +76,12 @@
 
             <!-- Guest Account Pill -->
             <div id="account-guest" class="hidden flex items-center gap-2">
-              <div
+              <button
                 id="guest-avatar"
-                class="tile w-7 h-7 rounded-[8px] t-muted shrink-0"
+                type="button"
+                title="Account & token settings"
+                aria-label="Account & token settings"
+                class="tile interactive-btn w-7 h-7 rounded-[8px] t-muted shrink-0 cursor-pointer"
               >
                 <svg
                   class="w-3.5 h-3.5"
@@ -88,7 +96,7 @@
                     d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
                   />
                 </svg>
-              </div>
+              </button>
               <button
                 id="signin-pill"
                 type="button"
@@ -407,13 +415,22 @@
                   >
                     Unlock daily credits and your personal X voice profile.
                   </p>
-                  <button
-                    id="notice-cta"
-                    type="button"
-                    class="btn-primary interactive-btn mt-1 px-3.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
-                  >
-                    Sign in to OneReply
-                  </button>
+                  <div class="mt-1 flex flex-wrap items-center justify-center gap-2 shrink-0">
+                    <button
+                      id="notice-cta"
+                      type="button"
+                      class="btn-primary interactive-btn shrink-0 h-7 px-3.5 rounded-full text-[11px] font-semibold leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
+                    >
+                      Sign in to OneReply
+                    </button>
+                    <button
+                      id="btn-guest-paste-token"
+                      type="button"
+                      class="btn-ghost interactive-btn shrink-0 h-7 px-3 rounded-full text-[11px] font-medium leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
+                    >
+                      Paste token
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1067,27 +1084,27 @@
             <div class="craft-frame frame-card">
               <div class="craft-inner rounded-[15px] p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between">
-                  <label class="text-[11.5px] font-medium t-muted-strong">Custom instructions</label>
+                  <label for="txtVoiceNotes" class="text-[11.5px] font-medium t-muted-strong">How you think and write</label>
                   <span id="saveRulesFeedback" class="text-[10.5px] text-emerald-400 font-medium"></span>
                 </div>
                 <p class="text-[11px] t-faint leading-snug">
-                  Rules to always apply (e.g. "Never use emojis", "Keep sentences punchy", "Never mention competitors").
+                  Add your principles, decision habits, examples, drafts, or notes from anywhere. These are used when you rebuild your profile.
                 </p>
                 <textarea
-                  id="txtCustomRules"
-                  rows="3"
-                  maxlength="400"
-                  placeholder="e.g. Always sound skeptical of hype, never use rocket or fire emojis..."
+                  id="txtVoiceNotes"
+                  rows="7"
+                  maxlength="5000"
+                  placeholder="What do you notice first? What makes you agree or disagree? What evidence do you trust? Paste examples or rough notes here…"
                   class="voice-field"
                 ></textarea>
                 <div class="flex items-center justify-between">
-                  <span id="customRulesCount" class="font-mono-num text-[9.5px] t-faint">0 / 400</span>
+                  <span id="customRulesCount" class="font-mono-num text-[9.5px] t-faint">0 / 5000</span>
                   <button
                     id="btnSaveRules"
                     type="button"
                     class="btn-primary interactive-btn h-8 px-3 rounded-[8px] text-[11.5px] font-semibold cursor-pointer flex items-center justify-center"
                   >
-                    Save rules
+                    Save notes
                   </button>
                 </div>
               </div>
@@ -1519,6 +1536,31 @@
               >
                 Sync Session with Web Tab
               </button>
+              <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
+                <label
+                  for="input-manual-token"
+                  class="block text-[11px] font-medium t-muted"
+                >
+                  Paste session token from Dashboard
+                </label>
+                <div class="flex items-center gap-1.5">
+                  <input
+                    id="input-manual-token"
+                    type="password"
+                    placeholder="onereply_ext_... or eyJ..."
+                    autocomplete="off"
+                    spellcheck="false"
+                    class="flex-1 min-w-0 h-8 px-2.5 rounded-lg text-[11px] bg-[var(--soft-bg)] border border-[var(--border)] t-fg focus:outline-none"
+                  />
+                  <button
+                    id="btn-save-manual-token"
+                    type="button"
+                    class="btn-primary interactive-btn h-8 px-3 rounded-lg text-[11px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    Connect
+                  </button>
+                </div>
+              </div>
               <button
                 id="btn-sign-out"
                 type="button"

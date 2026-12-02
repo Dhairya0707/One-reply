@@ -22,7 +22,13 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       if (event.source !== window || event.origin !== window.location.origin) return;
       if (event.data?.type === "ONEREPLY_AUTH_SYNC" && event.data?.token) {
         chrome.runtime.sendMessage(
-          { type: "SYNC_CLERK_TOKEN", token: event.data.token },
+          {
+            type: "SYNC_CLERK_TOKEN",
+            token: event.data.token,
+            userEmail: event.data.userEmail || "",
+            userName: event.data.userName || "",
+            userImageUrl: event.data.userImageUrl || "",
+          },
           (res) => {
             window.postMessage(
               { type: "ONEREPLY_AUTH_SYNC_ACK", success: Boolean(res?.success) },

@@ -876,6 +876,7 @@ function renderPost(post) {
       $("notice-cta").textContent = "Sign in to OneReply";
       $("notice-cta").dataset.target = `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
       $("notice-cta")?.classList.remove("hidden");
+      $("btn-guest-paste-token")?.classList.remove("hidden");
     }
     if (draftTextarea) draftTextarea.classList.add("opacity-0");
   } else if (!post || !post.text) {
@@ -884,10 +885,12 @@ function renderPost(post) {
       $("notice-title").textContent = "Open an X post to detect context";
       $("notice-sub").textContent = "Navigate to any tweet or thread and OneReply drafts automatically.";
       $("notice-cta")?.classList.add("hidden");
+      $("btn-guest-paste-token")?.classList.add("hidden");
     }
     if (draftTextarea) draftTextarea.classList.add("opacity-0");
   } else {
     if (noticeOverlay) noticeOverlay.classList.add("hidden");
+    $("btn-guest-paste-token")?.classList.add("hidden");
     if (draftTextarea) draftTextarea.classList.remove("opacity-0");
 
     // Auto-generate draft if this is a newly opened post
@@ -912,7 +915,8 @@ $("btn-rescan-post")?.addEventListener("click", async () => {
 async function refreshPost() {
   try {
     const tab = await getActiveTab();
-    if (tab && tab.id) {
+    const isXTab = Boolean(tab?.url && /^https:\/\/(x|twitter)\.com\//i.test(tab.url));
+    if (tab?.id && isXTab) {
       const response = await sendTabMessage(tab.id, { type: "GET_POST" });
       const post = response?.post || (response?.text ? response : null);
       if (post && (post.text || post.id)) {
@@ -921,7 +925,11 @@ async function refreshPost() {
       }
     }
   } catch (err) {
-    console.warn("refreshPost error:", err);
+    renderPost(null);
+    if (!isGuest && $("notice-sub")) {
+      $("notice-sub").textContent = "Refresh the X tab to reconnect OneReply.";
+    }
+    return;
   }
   renderPost(null);
 }
@@ -1023,15 +1031,18 @@ async function generateReply(customAngle = null) {
       if (timingEl) timingEl.textContent = "Failed";
       showToast(res.error);
       if (res.error.includes("Daily generation allowance reached")) {
+        creditsLeft = 0;
+        updateCreditsUI();
         const overlay = $("notice-overlay");
         if (overlay) overlay.classList.remove("hidden");
         if ($("notice-title")) $("notice-title").textContent = "Today's drafting limit is used";
-        if ($("notice-sub")) $("notice-sub").textContent = "Pro has a larger configured daily limit. Billing is not available in the app yet.";
+        if ($("notice-sub")) $("notice-sub").textContent = "Daily allowance resets at midnight UTC. Upgrade to Creator for 500/day.";
         if ($("notice-cta")) {
           $("notice-cta").classList.remove("hidden");
-          $("notice-cta").textContent = "Contact about Pro";
-          $("notice-cta").dataset.target = `${WEB_APP_URL.replace(/\/$/, "")}/contact`;
+          $("notice-cta").textContent = "Open Dashboard";
+          $("notice-cta").dataset.target = `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
         }
+        $("btn-guest-paste-token")?.classList.add("hidden");
       }
       if (draftTextarea) draftTextarea.classList.remove("opacity-0");
       return;
@@ -1083,7 +1094,14 @@ async function generateReply(customAngle = null) {
 
     commitDraftToHistory(replyText);
     syncAnglePlaceholder();
-    if (creditsLeft > 0) {
+    if (res?.usage && typeof res.usage.remaining === "number") {
+      creditsLeft = res.usage.remaining;
+      updateCreditsUI();
+      const menuQuota = $("account-menu-quota");
+      if (menuQuota) {
+        menuQuota.textContent = `${res.usage.generationCount} / ${res.usage.limit} drafts used today · Resets at midnight UTC`;
+      }
+    } else if (creditsLeft > 0) {
       creditsLeft--;
       updateCreditsUI();
     }
@@ -1483,8 +1501,16 @@ function toggleAccountSheet(forceState) {
 }
 
 $("account-avatar-btn")?.addEventListener("click", () => toggleAccountSheet());
+$("guest-avatar")?.addEventListener("click", () => {
+  toggleAccountSheet(true);
+  setTimeout(() => $("input-manual-token")?.focus(), 180);
+});
 $("credits-pill")?.addEventListener("click", () => toggleAccountSheet());
 $("btn-close-account-sheet")?.addEventListener("click", () => toggleAccountSheet(false));
+$("btn-guest-paste-token")?.addEventListener("click", () => {
+  toggleAccountSheet(true);
+  setTimeout(() => $("input-manual-token")?.focus(), 180);
+});
 
 $("signin-pill")?.addEventListener("click", () => {
   chrome.tabs.create({ url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
@@ -1513,11 +1539,63 @@ $("btn-sync-session")?.addEventListener("click", async () => {
   }
 });
 
+async function submitManualToken() {
+  const input = $("input-manual-token");
+  const btn = $("btn-save-manual-token");
+  const token = input?.value.trim() || "";
+  if (!token) {
+    showToast("Paste your token from Dashboard first");
+    input?.focus();
+    return;
+  }
+  if (btn) btn.disabled = true;
+  chrome.runtime.sendMessage({ type: "SAVE_MANUAL_TOKEN", token }, async (res) => {
+    if (btn) btn.disabled = false;
+    if (!res?.success) {
+      showToast(res?.error || "Could not verify token");
+      return;
+    }
+    if (input) input.value = "";
+    toggleAccountSheet(false);
+    await updateUsageBadge();
+    showToast(res.offline ? "Token saved (API offline)" : "Extension connected");
+  });
+}
+
+$("btn-save-manual-token")?.addEventListener("click", submitManualToken);
+$("input-manual-token")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    submitManualToken();
+  }
+});
+
 $("btn-sign-out")?.addEventListener("click", async () => {
-  await chrome.storage.local.remove(["clerk_token", "authToken", "token"]);
+  await chrome.storage.local.remove([
+    "clerk_token",
+    "authToken",
+    "token",
+    "user_email",
+    "user_name",
+    "user_image_url",
+  ]);
   toggleAccountSheet(false);
   await updateUsageBadge();
   showToast("Signed out");
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local") return;
+  if (
+    changes.clerk_token ||
+    changes.authToken ||
+    changes.token ||
+    changes.user_email ||
+    changes.user_name ||
+    changes.user_image_url
+  ) {
+    updateUsageBadge();
+  }
 });
 
 function updateCreditsUI() {
@@ -1531,6 +1609,7 @@ async function updateUsageBadge() {
     const guestEl = $("account-guest");
     const planBadge = $("plan-badge");
     const creditsText = $("credits-text");
+    const avatarImg = $("account-avatar-img");
     const avatarLetter = $("account-avatar-letter");
     const menuEmail = $("account-menu-email");
     const menuPlan = $("account-menu-plan");
@@ -1541,6 +1620,8 @@ async function updateUsageBadge() {
       isGuest = Boolean(u.isGuest);
       userPlan = u.plan || "free";
       userEmail = u.userEmail || "";
+      const userName = u.userName || "";
+      const userImageUrl = u.userImageUrl || "";
       const limit = u.limit || 20;
       const used = u.generationCount || 0;
       creditsLeft = typeof u.remaining === "number" ? u.remaining : Math.max(0, limit - used);
@@ -1548,18 +1629,29 @@ async function updateUsageBadge() {
       if (isGuest) {
         signedInEl?.classList.add("hidden");
         guestEl?.classList.remove("hidden");
+        $("btn-sign-out")?.classList.add("hidden");
       } else {
         signedInEl?.classList.remove("hidden");
         guestEl?.classList.add("hidden");
+        $("btn-sign-out")?.classList.remove("hidden");
       }
 
       if (planBadge) planBadge.textContent = userPlan === "pro" ? "Pro" : "Free";
       if (creditsText) creditsText.textContent = `${creditsLeft} left`;
-      if (avatarLetter) {
-        avatarLetter.textContent = (userEmail ? userEmail[0] : (u.userId && !u.userId.startsWith("guest") ? u.userId.replace(/^user_/, "")[0] : "D")).toUpperCase();
+      if (avatarImg && userImageUrl) {
+        avatarImg.src = userImageUrl;
+        avatarImg.classList.remove("hidden");
+        avatarLetter?.classList.add("hidden");
+      } else {
+        avatarImg?.classList.add("hidden");
+        avatarLetter?.classList.remove("hidden");
+        if (avatarLetter) {
+          const initialSource = userName || userEmail || (u.userId && !u.userId.startsWith("guest") ? u.userId.replace(/^user_/, "") : "D");
+          avatarLetter.textContent = (initialSource[0] || "D").toUpperCase();
+        }
       }
       if (menuEmail) {
-        menuEmail.textContent = userEmail || (u.userId && !u.userId.startsWith("guest") ? `Account (${u.userId.slice(0, 12)}...)` : "OneReply Account");
+        menuEmail.textContent = userEmail || userName || (u.userId && !u.userId.startsWith("guest") ? `Account (${u.userId.slice(0, 12)}...)` : "OneReply Account");
       }
       if (menuPlan) menuPlan.textContent = (userPlan || "free").toUpperCase();
       if (menuQuota) menuQuota.textContent = `${used} / ${limit} drafts used today · Resets at midnight UTC`;
@@ -1567,7 +1659,11 @@ async function updateUsageBadge() {
       isGuest = true;
       signedInEl?.classList.add("hidden");
       guestEl?.classList.remove("hidden");
+      $("btn-sign-out")?.classList.add("hidden");
       if (creditsText) creditsText.textContent = "Sign in";
+      if (menuEmail) menuEmail.textContent = "Guest session";
+      if (menuPlan) menuPlan.textContent = "GUEST";
+      if (menuQuota) menuQuota.textContent = "Sign in or paste your Dashboard token to unlock 20 daily credits.";
     }
 
     // Refresh post notice overlay
@@ -1800,6 +1896,7 @@ async function refreshVoiceStudio() {
     "voiceReplies",
     "voiceProfile",
     "customInstructions",
+    "voiceNotes",
     "ownerHandle",
   ]);
 
@@ -1866,10 +1963,10 @@ async function refreshVoiceStudio() {
 
   updateProfileView(data.voiceProfile);
 
-  if ($("txtCustomRules")) {
-    const rulesVal = data.customInstructions || "";
-    $("txtCustomRules").value = rulesVal;
-    if ($("customRulesCount")) $("customRulesCount").textContent = `${rulesVal.length} / 400`;
+  if ($("txtVoiceNotes")) {
+    const notes = data.voiceNotes ?? data.customInstructions ?? "";
+    $("txtVoiceNotes").value = notes;
+    if ($("customRulesCount")) $("customRulesCount").textContent = `${notes.length} / 5000`;
   }
 }
 
@@ -1933,7 +2030,7 @@ function renderPostsPreview(posts, handle) {
     row.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
-          <span class="pill font-mono-num text-[9.5px] px-1.5 py-0.5 rounded-[5px] font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
+          <span class="pill font-mono-num text-[9.5px] px-2 py-0.5 rounded-full font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
           <span class="text-[9.5px] font-mono-num t-faint">${charCount} chars</span>
         </div>
         <button class="voice-remove interactive-btn" type="button" title="Remove sample" aria-label="Remove sample">
@@ -1981,7 +2078,7 @@ function renderRepliesPreview(replies, handle) {
     row.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
-          <span class="pill font-mono-num text-[9.5px] px-1.5 py-0.5 rounded-[5px] font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
+          <span class="pill font-mono-num text-[9.5px] px-2 py-0.5 rounded-full font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
           <span class="text-[9.5px] font-mono-num t-faint">${charCount} chars</span>
           ${item.reactingToMedia ? '<span class="tag text-[9px] py-0 px-1">Media</span>' : ""}
         </div>
@@ -2324,6 +2421,8 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
       "adoptedReplies",
       "voicePosts",
       "voiceReplies",
+      "voiceNotes",
+      "customInstructions",
     ]);
 
     const posts = data.adoptedPosts || data.voicePosts || [];
@@ -2339,6 +2438,7 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
           type: "ANALYZE_VOICE",
           posts,
           replies,
+          notes: data.voiceNotes ?? data.customInstructions ?? "",
         },
         (res) => {
           if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
@@ -2376,20 +2476,20 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
 });
 
 $("btnSaveRules")?.addEventListener("click", async () => {
-  const rules = $("txtCustomRules") ? $("txtCustomRules").value : "";
-  await chrome.storage.local.set({ customInstructions: rules });
+  const notes = $("txtVoiceNotes") ? $("txtVoiceNotes").value : "";
+  await chrome.storage.local.set({ voiceNotes: notes, customInstructions: notes });
   await syncVoiceToCloud();
   const feedback = $("saveRulesFeedback");
   if (feedback) feedback.textContent = "Rules saved ✓";
-  showToast("Custom instructions saved ✓");
+  showToast("Voice notes saved ✓");
   setTimeout(() => {
     if (feedback) feedback.textContent = "";
   }, 2500);
 });
 
-$("txtCustomRules")?.addEventListener("input", () => {
-  const len = $("txtCustomRules").value.length;
-  if ($("customRulesCount")) $("customRulesCount").textContent = `${len} / 400`;
+$("txtVoiceNotes")?.addEventListener("input", () => {
+  const len = $("txtVoiceNotes").value.length;
+  if ($("customRulesCount")) $("customRulesCount").textContent = `${len} / 5000`;
 });
 
 // Reactive Tab change listeners for Voice Studio

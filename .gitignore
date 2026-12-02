@@ -42,3 +42,8 @@ yarn-error.log*
 # Demo builds / vendored demo assets
 DEMO/
 demo/
+
+# Phase 5 verification artifacts
+apps/web/.next-phase5-check/
+docs/production-migration/phase-5-verification.md
+docs/working/screenshots/

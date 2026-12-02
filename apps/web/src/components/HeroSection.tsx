@@ -3,6 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { SignedIn, SignedOut, SignUpButton } from "@clerk/nextjs";
 import {
   BadgeCheck,
   Bell,
@@ -728,17 +729,30 @@ export function HeroSection() {
 
         {/* CTA Buttons -> subToCta: 24px mobile, 38px desktop */}
         <div className="mt-6 sm:mt-[38px] inline-flex flex-wrap items-center justify-center gap-3">
-          <Button
-            asChild
-            variant="default"
-            size="lg"
-            className="h-11 sm:h-12 px-6 text-[15.5px] font-semibold [&_svg]:size-[17px]"
-          >
-            <Link href="/sign-up">
-              <Chrome aria-hidden="true" />
-              <span>Add to Chrome</span>
-            </Link>
-          </Button>
+          <SignedOut>
+            <SignUpButton mode="modal">
+              <Button
+                variant="default"
+                size="lg"
+                className="h-11 sm:h-12 px-6 text-[15.5px] font-semibold [&_svg]:size-[17px]"
+              >
+                <Chrome aria-hidden="true" />
+                <span>Add to Chrome</span>
+              </Button>
+            </SignUpButton>
+          </SignedOut>
+          <SignedIn>
+            <Button
+              asChild
+              variant="default"
+              size="lg"
+              className="h-11 sm:h-12 px-6 text-[15.5px] font-semibold"
+            >
+              <Link href="/dashboard">
+                <span>Open Dashboard</span>
+              </Link>
+            </Button>
+          </SignedIn>
 
           <Button
             asChild

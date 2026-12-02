@@ -53,6 +53,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       {
         clerk_token: message.token,
         authToken: message.token,
+        ...(message.userEmail ? { user_email: message.userEmail } : {}),
+        ...(message.userName ? { user_name: message.userName } : {}),
+        ...(message.userImageUrl ? { user_image_url: message.userImageUrl } : {}),
       },
       () => {
         sendResponse({ success: true });
@@ -66,12 +69,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return;
   }
 
+function parseTokenPayload(token) {
+  try {
+    let b64 = "";
+    if (token.startsWith("onereply_ext_")) {
+      const parts = token.slice("onereply_ext_".length).split(".");
+      if (parts.length !== 2) return null;
+      b64 = parts[0];
+    } else {
+      const parts = token.split(".");
+      if (parts.length !== 3) return null;
+      b64 = parts[1];
+    }
+    const json = atob(b64.replace(/-/g, "+").replace(/_/g, "/"));
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
   if (
     ![
       "ANALYZE_VOICE",
       "GENERATE_REPLY",
       "REFINE_REPLY",
       "GET_USAGE",
+      "SAVE_MANUAL_TOKEN",
       "SYNC_PREFERENCES",
       "SYNC_VOICE",
     ].includes(message?.type)
@@ -95,11 +118,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return r?.reactingToMedia ? `[Reacting to visual media/image]: ${txt}` : txt;
         })
         .filter(Boolean);
+      const notes = typeof message.notes === "string" ? message.notes.slice(0, 5000) : "";
 
       const res = await fetch(`${apiBase}/api/voice/analyze`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ posts, replies }),
+        body: JSON.stringify({ posts, replies, notes }),
       });
 
       if (!res.ok) {
@@ -241,21 +265,148 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
-    // 4. Get Daily Usage
-    if (message.type === "GET_USAGE") {
-      const res = await fetch(`${apiBase}/api/usage`, {
-        method: "GET",
-        headers,
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `Failed to fetch usage (${res.status})`);
+    // 4a. Validate & Save Manual Token
+    if (message.type === "SAVE_MANUAL_TOKEN") {
+      const rawToken = String(message.token || "").trim();
+      const payload = parseTokenPayload(rawToken);
+      if (!rawToken || !payload || !payload.sub) {
+        sendResponse({ success: false, error: "Invalid token format. Copy the token from your Dashboard." });
+        return;
+      }
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (payload.exp && payload.exp < nowSec) {
+        sendResponse({ success: false, error: "This token has expired. Copy a fresh token from your Dashboard." });
+        return;
       }
 
-      const data = await res.json();
-      sendResponse({ success: true, usage: data });
-      return;
+      const tokenHeaders = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${rawToken}`,
+      };
+
+      try {
+        const verifyRes = await fetch(`${apiBase}/api/usage`, {
+          method: "GET",
+          headers: tokenHeaders,
+        });
+
+        if (verifyRes.status === 401 || verifyRes.status === 403) {
+          const errData = await verifyRes.json().catch(() => ({}));
+          sendResponse({
+            success: false,
+            error: errData.error || "Token rejected by server. Please sign in again on the Dashboard.",
+          });
+          return;
+        }
+
+        const usageData = verifyRes.ok ? await verifyRes.json().catch(() => null) : null;
+        const emailFromToken = usageData?.userEmail || payload.email || "";
+        await chrome.storage.local.set({
+          clerk_token: rawToken,
+          authToken: rawToken,
+          ...(emailFromToken ? { user_email: emailFromToken } : {}),
+        });
+        sendResponse({ success: true, usage: usageData, offline: false });
+        return;
+      } catch {
+        // API server offline: allow saving structurally valid, non-expired token
+        const emailFromToken = payload.email || "";
+        await chrome.storage.local.set({
+          clerk_token: rawToken,
+          authToken: rawToken,
+          ...(emailFromToken ? { user_email: emailFromToken } : {}),
+        });
+        sendResponse({ success: true, offline: true });
+        return;
+      }
+    }
+
+    // 4. Get Daily Usage
+    if (message.type === "GET_USAGE") {
+      const storedProfile = await chrome.storage.local.get([
+        "clerk_token",
+        "authToken",
+        "token",
+        "user_email",
+        "user_name",
+        "user_image_url",
+      ]);
+      const rawToken =
+        storedProfile.clerk_token || storedProfile.authToken || storedProfile.token || "";
+      const hasToken = Boolean(rawToken);
+      let isAuthError = false;
+
+      try {
+        const res = await fetch(`${apiBase}/api/usage`, {
+          method: "GET",
+          headers,
+        });
+
+        if (res.status === 401 || res.status === 403) {
+          isAuthError = true;
+          await chrome.storage.local.remove([
+            "clerk_token",
+            "authToken",
+            "token",
+            "user_email",
+            "user_name",
+            "user_image_url",
+          ]);
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || `Session expired (${res.status})`);
+        }
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || `Failed to fetch usage (${res.status})`);
+        }
+
+        const data = await res.json();
+        sendResponse({
+          success: true,
+          usage: {
+            ...data,
+            userEmail: data.userEmail || storedProfile.user_email || "",
+            userName: data.userName || storedProfile.user_name || "",
+            userImageUrl: data.userImageUrl || storedProfile.user_image_url || "",
+          },
+        });
+        return;
+      } catch (err) {
+        if (hasToken && !isAuthError) {
+          const payload = parseTokenPayload(rawToken);
+          const nowSec = Math.floor(Date.now() / 1000);
+          const isExpiredExtToken =
+            payload?.type === "onereply_ext" && payload?.exp && payload.exp < nowSec;
+          if (payload && !isExpiredExtToken) {
+            sendResponse({
+              success: true,
+              usage: {
+                isGuest: false,
+                offline: true,
+                plan: payload.plan || "free",
+                limit: payload.plan === "pro" ? 500 : 20,
+                generationCount: 0,
+                remaining: payload.plan === "pro" ? 500 : 20,
+                userEmail: storedProfile.user_email || payload.email || "",
+                userName: storedProfile.user_name || "",
+                userImageUrl: storedProfile.user_image_url || "",
+              },
+            });
+            return;
+          }
+          await chrome.storage.local.remove([
+            "clerk_token",
+            "authToken",
+            "token",
+            "user_email",
+            "user_name",
+            "user_image_url",
+          ]);
+        }
+        throw err;
+      }
     }
 
     // 5. Sync Preferences (GET or PUT)

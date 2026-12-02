@@ -84,24 +84,47 @@ export default function DashboardPage() {
 
   // Extension sync state
   const [sessionToken, setSessionToken] = React.useState<string>("");
+  const sessionTokenRef = React.useRef<string>("");
+  const hasShownPairedToastRef = React.useRef<boolean>(false);
   const [isExtensionDetected, setIsExtensionDetected] =
     React.useState<boolean>(false);
   const [isExtensionSynced, setIsExtensionSynced] =
     React.useState<boolean>(false);
 
+  React.useEffect(() => {
+    sessionTokenRef.current = sessionToken;
+  }, [sessionToken]);
+
+  const postAuthSync = React.useCallback(
+    (token: string) => {
+      window.postMessage(
+        {
+          type: "ONEREPLY_AUTH_SYNC",
+          token,
+          userEmail: user?.primaryEmailAddress?.emailAddress || "",
+          userName: user?.fullName || user?.firstName || "",
+          userImageUrl: user?.imageUrl || "",
+        },
+        "*",
+      );
+    },
+    [user],
+  );
+
   // Web-to-Extension postMessage listener & auto-sync
   React.useEffect(() => {
     function handleMessage(event: MessageEvent) {
-      if (
-        event.data?.type === "ONEREPLY_EXTENSION_READY" ||
-        event.data?.type === "TRIGGER_ONEREPLY_SYNC"
-      ) {
+      if (event.data?.type === "ONEREPLY_EXTENSION_READY") {
         setIsExtensionDetected(true);
-        if (sessionToken) {
-          window.postMessage(
-            { type: "ONEREPLY_AUTH_SYNC", token: sessionToken },
-            "*",
-          );
+        if (sessionTokenRef.current && !hasShownPairedToastRef.current) {
+          postAuthSync(sessionTokenRef.current);
+        }
+      }
+      if (event.data?.type === "TRIGGER_ONEREPLY_SYNC") {
+        setIsExtensionDetected(true);
+        hasShownPairedToastRef.current = false;
+        if (sessionTokenRef.current) {
+          postAuthSync(sessionTokenRef.current);
         }
       }
       if (
@@ -109,11 +132,14 @@ export default function DashboardPage() {
         event.data?.success
       ) {
         setIsExtensionSynced(true);
-        toast.add({
-          title: "Extension paired",
-          description: "Your Chrome Side Panel is synchronized.",
-          data: { variant: "success" },
-        });
+        if (!hasShownPairedToastRef.current) {
+          hasShownPairedToastRef.current = true;
+          toast.add({
+            title: "Extension paired",
+            description: "Your Chrome Side Panel is synchronized.",
+            data: { variant: "success" },
+          });
+        }
       }
     }
 
@@ -121,7 +147,7 @@ export default function DashboardPage() {
     window.postMessage({ type: "CHECK_ONEREPLY_EXTENSION" }, "*");
 
     return () => window.removeEventListener("message", handleMessage);
-  }, [sessionToken, toast]);
+  }, [postAuthSync, toast]);
 
   // Load initial account, usage, preferences & voice profile
   React.useEffect(() => {
@@ -152,10 +178,7 @@ export default function DashboardPage() {
           }
 
           setSessionToken(effectiveToken);
-          window.postMessage(
-            { type: "ONEREPLY_AUTH_SYNC", token: effectiveToken },
-            "*",
-          );
+          postAuthSync(effectiveToken);
         }
 
         const authHeaders: Record<string, string> = {
@@ -297,11 +320,8 @@ export default function DashboardPage() {
       });
       return;
     }
-    window.postMessage(
-      { type: "ONEREPLY_AUTH_SYNC", token: sessionToken },
-      "*",
-    );
-    window.postMessage({ type: "CHECK_ONEREPLY_EXTENSION" }, "*");
+    hasShownPairedToastRef.current = false;
+    postAuthSync(sessionToken);
     toast.add({
       title: "Pairing signal sent",
       description: "Checking for the OneReply Chrome extension.",
@@ -401,6 +421,28 @@ export default function DashboardPage() {
 
       {/* Main Content */}
       <main className="flex-1 mx-auto w-full max-w-[1160px] px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+        <SignedOut>
+          <Card className="mx-auto max-w-md mt-8">
+            <CardHeader>
+              <CardTitle>Sign in to open your Control Plane</CardTitle>
+              <CardDescription>
+                Sign in with your OneReply account to manage your daily quota,
+                Voice Studio, Reply Dials, and Chrome Side Panel sync.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center gap-3">
+              <SignInButton mode="modal">
+                <Button variant="default" size="md">
+                  Sign in to continue
+                </Button>
+              </SignInButton>
+              <Button variant="secondary" size="md" asChild>
+                <Link href="/">Back to home</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </SignedOut>
+        <SignedIn>
         {apiWarning ? (
           <Alert
             variant="warning"
@@ -445,7 +487,7 @@ export default function DashboardPage() {
                   <CardHeader>
                     <div className="flex items-center justify-between">
                       <CardTitle className="text-[17px]">
-                        Reply quota
+                        Daily generation quota
                       </CardTitle>
                       <Badge variant="neutral" size="sm" className="tabular-nums">
                         {usageCount} / {dailyLimit}
@@ -467,7 +509,7 @@ export default function DashboardPage() {
                           label="Reply quota used"
                         />
                         <div className="flex items-center justify-between text-[12.5px] text-[var(--muted-foreground)] tabular-nums">
-                          <span>{remaining} replies remaining</span>
+                          <span>{remaining} generations remaining</span>
                           <span>{percentage}% used</span>
                         </div>
                       </>
@@ -785,6 +827,7 @@ export default function DashboardPage() {
             </div>
           </TabsContent>
         </Tabs>
+        </SignedIn>
       </main>
     </div>
   );

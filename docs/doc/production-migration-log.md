@@ -16,6 +16,7 @@
 | 2 — Error and edge states | Repository-backed pages and controls implemented; connected extension and deployed account flows need operational verification | [phase-2-error-states.md](../production-migration/phase-2-error-states.md) |
 | 3 — SEO, AEO, and GEO | Local code/configuration implemented; final domain and Cloudflare bot settings remain | [phase-3-seo.md](../production-migration/phase-3-seo.md) |
 | 4 — Technical hardening | Checklist reviewed and partial controls implemented; production readiness remains incomplete | [phase-4-hardening.md](../production-migration/phase-4-hardening.md) |
+| 5 — Re-audit and copy verification | Shortcuts, platforms, Voice Studio flow, headers, and quota wording re-verified; copy corrected; external decisions remain | [phase-5-verification.md](../production-migration/phase-5-verification.md) |
 
 Use these current logs for changes, verification evidence, and outstanding TODOs. No production deployment was performed as part of this work.
 See the consolidated [TODO.md](../production-migration/TODO.md) for every currently known open item.

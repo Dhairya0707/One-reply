@@ -61,6 +61,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   const dailyAllowance = userPlan === "pro" ? proLimit : freeLimit;
 
   const todayUtc = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  let currentUsage = 0;
 
   if (db) {
     const usageRow: any = await db
@@ -71,7 +72,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       .bind(userId, todayUtc)
       .first();
 
-    const currentUsage = usageRow?.generation_count || 0;
+    currentUsage = usageRow?.generation_count || 0;
     if (currentUsage >= dailyAllowance) {
       return c.json(
         {
@@ -148,20 +149,31 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   });
 
   // 5. Atomic increment of successful daily generation in D1
+  let nextUsageCount = currentUsage + 1;
   if (db) {
-    await db
+    const updatedRow: any = await db
       .prepare(
         `INSERT INTO daily_usage (user_id, date_utc, generation_count, refine_count)
          VALUES (?, ?, 1, 0)
          ON CONFLICT(user_id, date_utc) 
-         DO UPDATE SET generation_count = generation_count + 1`
+         DO UPDATE SET generation_count = generation_count + 1
+         RETURNING generation_count`
       )
       .bind(userId, todayUtc)
-      .run();
+      .first();
+    if (typeof updatedRow?.generation_count === "number") {
+      nextUsageCount = updatedRow.generation_count;
+    }
   }
 
   return c.json({
     success: true,
     ...result,
+    usage: {
+      plan: userPlan,
+      limit: dailyAllowance,
+      generationCount: nextUsageCount,
+      remaining: Math.max(0, dailyAllowance - nextUsageCount),
+    },
   });
 });

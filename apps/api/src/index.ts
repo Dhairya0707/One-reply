@@ -33,13 +33,21 @@ app.use(
 // 2. Centralized Error Handler
 app.onError((err, c) => {
   const status = Number.isInteger((err as any).status) ? (err as any).status : 500;
-  console.error("API request failed", { status, name: err.name || "Error" });
+  const isDev = c.env.ENVIRONMENT !== "production";
+  console.error("API request failed", {
+    status,
+    method: c.req.method,
+    path: c.req.path,
+    name: err.name || "Error",
+    message: err.message,
+    ...(isDev ? { stack: err.stack } : {}),
+  });
   return c.json(
     {
-      error: status >= 500 ? "Internal server error" : (err.message || "Request failed"),
+      error: status >= 500 ? (isDev && err.message ? err.message : "Internal server error") : (err.message || "Request failed"),
       timestamp: new Date().toISOString(),
     },
-    status
+    status as any
   );
 });
 
