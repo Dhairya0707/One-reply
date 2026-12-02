@@ -10,7 +10,7 @@ meRoute.get("/api/me/export", clerkAuth, async (c) => {
   const db = c.env.DB;
   const [user, preferences, voiceProfile, usage] = db ? await Promise.all([
     db.prepare(`SELECT id, email, plan, created_at, updated_at FROM users WHERE id = ?`).bind(userId).first(),
-    db.prepare(`SELECT tone, style, length, allow_emoji, tactic, pitch, spin, algo_mode, human_tone, context_aware, updated_at FROM user_preferences WHERE user_id = ?`).bind(userId).first(),
+    db.prepare(`SELECT tone, style, length, allow_emoji, use_my_voice, tactic, pitch, spin, algo_mode, human_tone, context_aware, updated_at FROM user_preferences WHERE user_id = ?`).bind(userId).first(),
     db.prepare(`SELECT profile_markdown, custom_guidance, updated_at FROM voice_profiles WHERE user_id = ?`).bind(userId).first(),
     db.prepare(`SELECT date_utc, generation_count, refine_count FROM daily_usage WHERE user_id = ? ORDER BY date_utc`).bind(userId).all(),
   ]) : [null, null, null, { results: [] }];

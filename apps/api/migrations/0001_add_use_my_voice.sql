@@ -1,0 +1,1 @@
+ALTER TABLE user_preferences ADD COLUMN use_my_voice INTEGER NOT NULL DEFAULT 1;

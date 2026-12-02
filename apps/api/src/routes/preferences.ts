@@ -11,6 +11,7 @@ const preferencesSchema = z.object({
   style: z.string().max(100).optional().default("Plain"),
   length: z.string().max(100).optional().default("Short"),
   allowEmoji: z.boolean().optional().default(true),
+  useMyVoice: z.boolean().optional().default(true),
   tactic: z.string().max(100).optional().default("auto"),
   pitch: z.string().max(100).optional().default("off"),
   spin: z.string().max(100).optional().default("steady"),
@@ -29,6 +30,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
       style: "Plain",
       length: "Short",
       allowEmoji: true,
+      useMyVoice: true,
       tactic: "auto",
       pitch: "off",
       spin: "steady",
@@ -49,6 +51,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
       style: "Plain",
       length: "Short",
       allowEmoji: true,
+      useMyVoice: true,
       tactic: "auto",
       pitch: "off",
       spin: "steady",
@@ -63,6 +66,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
     style: row.style,
     length: row.length,
     allowEmoji: Boolean(row.allow_emoji),
+    useMyVoice: Boolean(row.use_my_voice),
     tactic: row.tactic,
     pitch: row.pitch,
     spin: row.spin,
@@ -79,17 +83,20 @@ preferencesRoute.put("/api/preferences", clerkAuth, zValidator("json", preferenc
   const body = c.req.valid("json");
   const db = c.env.DB;
 
+  if (!db) return c.json({ error: "Preferences storage is unavailable." }, 503);
+
   if (db) {
     await db
       .prepare(
         `INSERT INTO user_preferences (
-          user_id, tone, style, length, allow_emoji, tactic, pitch, spin, algo_mode, human_tone, context_aware, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
+          user_id, tone, style, length, allow_emoji, use_my_voice, tactic, pitch, spin, algo_mode, human_tone, context_aware, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
         ON CONFLICT(user_id) DO UPDATE SET
           tone = excluded.tone,
           style = excluded.style,
           length = excluded.length,
           allow_emoji = excluded.allow_emoji,
+          use_my_voice = excluded.use_my_voice,
           tactic = excluded.tactic,
           pitch = excluded.pitch,
           spin = excluded.spin,
@@ -104,6 +111,7 @@ preferencesRoute.put("/api/preferences", clerkAuth, zValidator("json", preferenc
         body.style,
         body.length,
         body.allowEmoji ? 1 : 0,
+        body.useMyVoice ? 1 : 0,
         body.tactic,
         body.pitch,
         body.spin,

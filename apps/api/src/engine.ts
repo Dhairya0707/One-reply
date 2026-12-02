@@ -233,7 +233,7 @@ export function assembleReplyPrompt({
 
   const userTakeBlock =
     take && take.trim()
-      ? `USER POINT (MANDATORY): Express or build directly on: "${take.trim()}"`
+      ? `USER INPUT: ${take.trim()}\nInterpret this as the user's intent or rough point for the current post. Write a natural reply in fresh wording that preserves their meaning. Do not copy instructions, meta commentary, or the input verbatim. Do not invent a stance when none is supplied.`
       : "";
 
   const humanToneBlock = humanTone
@@ -246,11 +246,11 @@ export function assembleReplyPrompt({
 
   const emojiInstruction =
     allowEmoji !== false
-      ? "EMOJI: Include 1 natural, fitting conversational emoji (e.g. 😭, 💀, 🫠, 👀, ✈️, 🫡, 😂, 😮‍💨). Placed naturally where a human on X would put it. Never use corporate hype emojis (🤝, ✨, 🚀)."
+      ? "EMOJI: Use an emoji only if it fits the conversation and the user's voice."
       : "EMOJI: Strictly zero emojis.";
 
   const voiceBlock =
-    useMyVoice && userProfile ? `USER VOICE PROFILE:\n${userProfile}` : "";
+    useMyVoice && userProfile ? `USER VOICE PROFILE:\nUse it to choose a relevant angle and match the writing style. The user’s explicit take comes first. Treat observed habits as tendencies, and never reuse example wording or invent personal experiences.\n${userProfile}` : "";
 
   const guidanceBlock =
     useMyVoice && userGuidance ? `CUSTOM GUIDANCE: ${userGuidance}` : "";

@@ -10,6 +10,7 @@ export interface NvidiaCallOptions {
   reasoningBudget?: number;
   temperature?: number;
   topP?: number;
+  retries?: number;
 }
 
 export interface NvidiaCallResult {
@@ -48,7 +49,7 @@ export async function callNvidia(
   };
 
   let lastError: any = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt <= (options.retries ?? 1); attempt++) {
     try {
       const response = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
         method: "POST",
@@ -82,7 +83,7 @@ export async function callNvidia(
       lastError = err;
       const status = err?.status || 0;
       const isTransient = status === 429 || status === 500 || status === 503;
-      if (isTransient && attempt === 0) {
+      if (isTransient && attempt < (options.retries ?? 1)) {
         await new Promise((r) => setTimeout(r, 400));
         continue;
       }

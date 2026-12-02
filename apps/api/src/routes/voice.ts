@@ -3,7 +3,6 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
-import { groqPool } from "../providers/groq";
 import { callNvidia } from "../providers/nvidia";
 
 export const voiceRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -66,31 +65,27 @@ voiceRoute.put("/api/voice", clerkAuth, zValidator("json", updateVoiceSchema), a
 
 voiceRoute.post("/api/voice/analyze", clerkAuth, zValidator("json", analyzeVoiceSchema), async (c) => {
   const body = c.req.valid("json");
+  const localDiagnostics = c.env.ENVIRONMENT !== "production";
+  const log = (event: string, details: Record<string, unknown> = {}) => {
+    if (localDiagnostics) console.info("[voice-synthesis]", event, details);
+  };
 
   const prompt = `You are an expert stylometric voice profiler for X (Twitter).
 Analyze these real writing samples and user-provided notes to create a compact, actionable profile that models both writing voice and thinking habits.
 
-CORE MANDATE:
-- Prioritize RAW VOICE ANCHORS (cadence, sentence brevity, humor, openers) over lengthy abstract prose.
-- Limit abstract tendencies to 5-6 high-impact behavioral bullets total.
-- Distinguish direct evidence from tentative inference. Describe thinking as flexible tendencies, never fixed personality claims.
-- Infer decision habits from examples: what they notice first, how they assess claims/evidence, what makes them agree or disagree, how they choose an angle, and when they use questions, humor, or personal experience.
-- Treat user notes as explicit first-person context. Use pasted posts/replies as behavioral evidence. If they conflict, prioritize explicit notes and flag the profile as editable.
-- Do not copy sample topics, assert unsupported biographical facts, or turn tendencies into rigid rules.
-- Output strictly clean Markdown without enclosing in code fences or quotes. Keep it high-density.
+Use the Markdown structure below. Keep the guidance compact, specific, and useful on unfamiliar topics. Treat the samples and pasted notes as evidence. Prefer explicit first-person preferences over inferred patterns. Skip unsupported patterns, and qualify habits that appear only in a specific context. Never infer personal facts or fabricate examples.
 
-You MUST use these EXACT section headers:
+### Writing Voice
+- Describe recurring language choices, openings, rhythm, and punctuation. Explain when the writer switches languages or uses emoji if the evidence supports it.
 
-### Core Persona & Instincts
-- [5-6 concise bullets covering: conversational stance, confidence, opener habits, sentence length, and emoji restraint]
+### How They Choose a Reply
+- Give 2–4 concrete, conditional habits: what they notice first, how they judge a claim or trade-off, and when they choose to agree, push back, ask a specific question, or share experience. Describe the reasoning move separately from the topic that revealed it.
 
-### Natural Guardrails
-- [3 tight bullets on what they never sound like: corporate speak, generic praise, hollow questions]
+### Guardrails
+- List up to three evidenced habits to avoid. Use absolute rules only for explicit preferences.
 
-### Voice Anchors (Authentic Cadence Mirrors)
-Mirror the exact brevity, punchline style, and rhythm of these real replies—never copy their topics:
-[Select 6-8 sharpest authentic replies from the samples as blockquotes:
-> "[Exact quote]"]
+### Voice Examples
+- Include up to four short, varied excerpts copied verbatim from the supplied writing, favoring replies. Put each excerpt in a Markdown blockquote, without added italics or quotes. Use these as cadence references only. Omit this section if no suitable excerpts are available.
 
 WRITING SAMPLES TO ANALYZE:
 
@@ -103,41 +98,37 @@ ${body.posts.length ? body.posts.map((p, i) => `${i + 1}. ${p}`).join("\n") : "(
 USER-PROVIDED THINKING / WRITING NOTES (EXPLICIT CONTEXT; MAY INCLUDE PASTED EXAMPLES):
 ${body.notes.trim() || "(None provided)"}`;
 
-  groqPool.initialize(c.env.GROQ_API_KEYS, c.env.GROQ_API_KEY);
   let profile = "";
   let reasoning = "";
-
-  if (groqPool.hasKeys()) {
+  if (c.env.NVIDIA_API_KEY) {
+    const primaryModel = c.env.NVIDIA_VOICE_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b";
+    const fallbackModel = c.env.NVIDIA_VOICE_FALLBACK_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
+    log("started", { posts: body.posts.length, replies: body.replies.length, notesChars: body.notes.length, primaryModel });
+    const primaryStartedAt = Date.now();
     try {
-      const res = await groqPool.call(
-        { prompt, maxTokens: 2048, temperature: 0.7 },
-        c.env.GROQ_MODEL || "qwen/qwen3.8-27b"
+      const nv = await callNvidia(
+        c.env.NVIDIA_API_KEY,
+        { prompt, maxTokens: 4096, reasoningBudget: 4096, temperature: 0.6, retries: 0 },
+        primaryModel
       );
-      profile = res.text;
-      reasoning = res.reasoning;
-    } catch (err) {
-      if (c.env.NVIDIA_API_KEY) {
-        const nv = await callNvidia(
-          c.env.NVIDIA_API_KEY,
-          { prompt, maxTokens: 2048 },
-          c.env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
-        );
-        profile = nv.text;
-        reasoning = nv.reasoning;
-      } else {
-        throw err;
-      }
+      profile = nv.text;
+      reasoning = nv.reasoning;
+      log("primary_succeeded", { model: primaryModel, durationMs: Date.now() - primaryStartedAt });
+    } catch {
+      log("primary_failed_using_fallback", { model: primaryModel, fallbackModel, durationMs: Date.now() - primaryStartedAt });
+      const fallbackStartedAt = Date.now();
+      const nv = await callNvidia(
+        c.env.NVIDIA_API_KEY,
+        { prompt, maxTokens: 4096, reasoningBudget: 4096, temperature: 0.6, retries: 1 },
+        fallbackModel
+      );
+      profile = nv.text;
+      reasoning = nv.reasoning;
+      log("fallback_succeeded", { model: fallbackModel, durationMs: Date.now() - fallbackStartedAt });
     }
-  } else if (c.env.NVIDIA_API_KEY) {
-    const nv = await callNvidia(
-      c.env.NVIDIA_API_KEY,
-      { prompt, maxTokens: 2048 },
-      c.env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
-    );
-    profile = nv.text;
-    reasoning = nv.reasoning;
   } else {
-    throw new Error("No AI provider configured.");
+    log("failed_no_nvidia_key");
+    throw new Error("NVIDIA_API_KEY is required for voice synthesis.");
   }
 
   // Strip fences if any

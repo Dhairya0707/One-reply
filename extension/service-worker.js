@@ -34,6 +34,24 @@ async function getApiConfig() {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "REFRESH_PREFERENCES") {
+    (async () => {
+      try {
+        const { headers, apiBase, hasToken } = await getApiConfig();
+        if (!hasToken) throw new Error("Sign in required");
+        const response = await fetch(`${apiBase}/api/preferences`, { headers });
+        if (!response.ok) throw new Error("Preference refresh failed");
+        const preferences = await response.json();
+        await chrome.storage.local.set({ oneReplyDials: preferences });
+        await chrome.storage.local.remove("pendingPreferences");
+        chrome.runtime.sendMessage({ type: "PREFERENCES_UPDATED", preferences }).catch(() => {});
+        sendResponse({ success: true });
+      } catch (error) {
+        sendResponse({ success: false, error: error.message });
+      }
+    })();
+    return true;
+  }
   if (message?.type === "CLEAR_ONEREPLY_LOCAL_DATA") {
     const pageUrl = sender.url || "";
     let senderOrigin = "";
@@ -120,15 +138,33 @@ function parseTokenPayload(token) {
         .filter(Boolean);
       const notes = typeof message.notes === "string" ? message.notes.slice(0, 5000) : "";
 
-      const res = await fetch(`${apiBase}/api/voice/analyze`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ posts, replies, notes }),
-      });
+      let res;
+      try {
+        res = await fetch(`${apiBase}/api/voice/analyze`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ posts, replies, notes }),
+          signal: AbortSignal.timeout(120_000),
+        });
+      } catch (error) {
+        if (error?.name === "TimeoutError") throw new Error("Voice analysis is taking too long. Please retry; your saved samples are still here.");
+        throw new Error("Could not connect to the OneReply API. Check that the backend is running and retry.");
+      }
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || `Voice analysis failed (${res.status})`);
+        const message = res.status === 401
+          ? "Your OneReply session expired. Sign in again, then retry voice synthesis."
+          : res.status === 400
+            ? "Some samples or notes are too long or exceed the allowed count. Review the 40 post / 50 reply limits and retry."
+            : res.status === 429
+              ? "The AI provider is busy or rate limited. Wait a moment, then retry."
+          : res.status >= 500
+              ? (err.error && err.error !== "Internal server error"
+                  ? `Voice synthesis failed: ${err.error}`
+                  : "Voice synthesis failed on the backend. Check that NVIDIA is configured and available, then retry.")
+                : err.error || `Voice synthesis failed (${res.status}).`;
+        throw new Error(message);
       }
 
       const data = await res.json();
@@ -427,6 +463,17 @@ function parseTokenPayload(token) {
       }
 
       const data = await res.json();
+      if (method === "PUT") {
+        const tabs = await chrome.tabs.query({});
+        const allowedOrigins = new Set([DEFAULT_WEB_APP_ORIGIN, "http://localhost:3000", "http://127.0.0.1:3000"]);
+        for (const tab of tabs) {
+          try {
+            if (tab.id && allowedOrigins.has(new URL(tab.url).origin)) {
+              chrome.tabs.sendMessage(tab.id, { type: "ONEREPLY_PREFERENCES_SAVED", preferences: data.preferences }).catch(() => {});
+            }
+          } catch { /* Ignore tabs without an accessible URL. */ }
+        }
+      }
       sendResponse({ success: true, data });
       return;
     }
@@ -459,12 +506,8 @@ function parseTokenPayload(token) {
     }
   })().catch((error) => {
     let msg = error?.message || "AI request failed.";
-    if (
-      msg.includes("503") ||
-      msg.includes("busy") ||
-      msg.includes("Failed to fetch")
-    ) {
-      msg = "Backend API is momentarily busy — click Shape my reply to retry.";
+    if (/fetch failed|failed to fetch|networkerror/i.test(msg)) {
+      msg = "Could not connect to the OneReply API. Check that the backend is running and retry.";
     }
     sendResponse({ error: msg });
   });

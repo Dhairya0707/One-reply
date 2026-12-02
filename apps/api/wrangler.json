@@ -21,10 +21,10 @@
   "observability": {
     "logs": {
       "enabled": true,
-      "invocation_logs": false
+      "invocation_logs": true
     },
     "traces": {
-      "enabled": false
+      "enabled": true
     }
   }
 }

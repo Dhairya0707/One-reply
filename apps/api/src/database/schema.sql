@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     style TEXT NOT NULL DEFAULT 'Plain',
     length TEXT NOT NULL DEFAULT 'Short',
     allow_emoji INTEGER NOT NULL DEFAULT 1,
+    use_my_voice INTEGER NOT NULL DEFAULT 1,
     tactic TEXT NOT NULL DEFAULT 'auto',
     pitch TEXT NOT NULL DEFAULT 'off',
     spin TEXT NOT NULL DEFAULT 'steady',

@@ -151,14 +151,14 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     body.parentContext ? `CONVERSATION CONTEXT: Replying under ${body.parentContext}.` : "",
     body.hasLink || body.linkDomain ? `LINK CONTEXT: ${body.linkDomain || body.linkUrl || "link"}${body.cardTitle ? ` ("${body.cardTitle}")` : ""}.` : "",
     body.hasImage || body.hasVideo || body.isGif ? `MEDIA CONTEXT: Author attached media${body.imageAlt ? ` ("${body.imageAlt}")` : ""}.` : "",
-    body.take && body.take.trim() ? `USER POINT: Preserve this core point: "${body.take.trim()}"` : "",
+    body.take && body.take.trim() ? `USER INPUT: ${body.take.trim()}\nUse the intended point to guide the rewrite; do not copy instructions or meta commentary into the reply.` : "",
     `CURRENT DRAFT: "${body.draft}"`,
-    body.useMyVoice && userProfile ? `USER VOICE PROFILE:\n${userProfile}` : "",
+    body.useMyVoice && userProfile ? `USER VOICE PROFILE:\nUse it to match the writing style and preserve the user’s angle and stance. Follow the requested rewrite and explicit user point. Never reuse example wording or invent personal experiences.\n${userProfile}` : "",
     body.useMyVoice && userGuidance ? `CUSTOM GUIDANCE: ${userGuidance}` : "",
     body.humanTone || body.action === "more_human" ? "HUMAN TONE: Strictly avoid all AI writing tropes. Conversational, human cadence." : "",
     body.algoMode ? "ALGO BOOST: High-contrast opener. Zero hashtags or links." : "",
     `LENGTH: Under ${lengthInfo.maxLen} characters.`,
-    body.allowEmoji ? "EMOJI: Include 1 natural conversational emoji. No hype emojis (🤝, ✨, 🚀)." : "EMOJI: Strictly zero emojis.",
+    body.allowEmoji ? "EMOJI: Use an emoji only if it fits the conversation and the user's voice." : "EMOJI: Strictly zero emojis.",
     `RULES:
 - Keep it natural, punchy, and grounded on X.
 - No hashtags. No em dashes. No generic praise or corporate filler.

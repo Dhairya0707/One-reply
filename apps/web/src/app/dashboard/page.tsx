@@ -57,7 +57,7 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = React.useState<DashboardTab>("overview");
 
   // Dials & Preferences state
-  const [tone, setTone] = React.useState("Casual");
+  const [tone, setTone] = React.useState("Friendly");
   const [style, setStyle] = React.useState("Plain");
   const [length, setLength] = React.useState("Short");
   const [approach, setApproach] = React.useState<
@@ -65,7 +65,8 @@ export default function DashboardPage() {
   >("auto");
   const [allowEmoji, setAllowEmoji] = React.useState(true);
   const [algoMode, setAlgoMode] = React.useState(false);
-  const [humanTone, setHumanTone] = React.useState(true);
+  const [humanTone, setHumanTone] = React.useState(false);
+  const [useMyVoice, setUseMyVoice] = React.useState(true);
   const [contextAware, setContextAware] = React.useState(true);
   const [softPitch, setSoftPitch] = React.useState(false);
 
@@ -114,6 +115,20 @@ export default function DashboardPage() {
   // Web-to-Extension postMessage listener & auto-sync
   React.useEffect(() => {
     function handleMessage(event: MessageEvent) {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      if (event.data?.type === "ONEREPLY_PREFERENCES_SAVED" && event.data.preferences) {
+        const prefs = event.data.preferences;
+        setTone(prefs.tone);
+        setStyle(prefs.style);
+        setLength(prefs.length);
+        setApproach(prefs.tactic);
+        setAllowEmoji(prefs.allowEmoji);
+        setUseMyVoice(prefs.useMyVoice);
+        setAlgoMode(prefs.algoMode);
+        setHumanTone(prefs.humanTone);
+        setContextAware(prefs.contextAware);
+        setSoftPitch(prefs.pitch === "soft");
+      }
       if (event.data?.type === "ONEREPLY_EXTENSION_READY") {
         setIsExtensionDetected(true);
         if (sessionTokenRef.current && !hasShownPairedToastRef.current) {
@@ -207,6 +222,7 @@ export default function DashboardPage() {
           if (prefs.style) setStyle(prefs.style);
           if (prefs.length) setLength(prefs.length);
           if (prefs.tactic) setApproach(prefs.tactic);
+          if (typeof prefs.pitch === "string") setSoftPitch(prefs.pitch === "soft");
           if (typeof prefs.allowEmoji === "boolean")
             setAllowEmoji(prefs.allowEmoji);
           if (typeof prefs.algoMode === "boolean") setAlgoMode(prefs.algoMode);
@@ -214,6 +230,7 @@ export default function DashboardPage() {
             setHumanTone(prefs.humanTone);
           if (typeof prefs.contextAware === "boolean")
             setContextAware(prefs.contextAware);
+          if (typeof prefs.useMyVoice === "boolean") setUseMyVoice(prefs.useMyVoice);
         }
 
         if (voiceRes.ok) {
@@ -250,6 +267,7 @@ export default function DashboardPage() {
           style,
           length,
           allowEmoji,
+          useMyVoice,
           algoMode,
           humanTone,
           contextAware,
@@ -259,6 +277,7 @@ export default function DashboardPage() {
         }),
       });
       if (!res.ok) throw new Error("Failed to save dial preferences");
+      window.postMessage({ type: "ONEREPLY_PREFERENCES_UPDATED" }, window.location.origin);
       toast.add({
         title: "Dials saved",
         description: "Synced with your Chrome Side Panel.",
@@ -457,8 +476,8 @@ export default function DashboardPage() {
           variant="pills"
           size="md"
         >
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-2">
-            <TabsList>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-4 pb-2">
+            <TabsList className="max-w-full flex-wrap">
               <TabsTrigger value="overview">
                 <LayoutDashboard className="size-3.5" />
                 Overview
@@ -582,8 +601,8 @@ export default function DashboardPage() {
                       <CardTitle className="text-[19px]">
                         Voice Studio
                       </CardTitle>
-                      <CardDescription className="text-[14px] text-[var(--muted-foreground)] pt-1">
-                        Write plain Markdown rules and paste examples of your real posts so OneReply mirrors your voice.
+                      <CardDescription className="max-w-2xl text-[14px] text-[var(--muted-foreground)] pt-1">
+                        Capture real writing from your X profile, then review or edit the voice profile OneReply uses for drafts.
                       </CardDescription>
                     </div>
                     <Button
@@ -598,7 +617,19 @@ export default function DashboardPage() {
                     </Button>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-5">
+                <CardContent className="space-y-4">
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="max-w-xl">
+                        <p className="text-sm font-semibold text-[var(--fg)]">Build your voice from real posts</p>
+                        <p className="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">Open the OneReply side panel on your X profile. In Voice Studio, scan your posts and replies, review the samples, then synthesize your profile.</p>
+                      </div>
+                      <div className="shrink-0 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
+                        <span className="font-semibold text-[var(--fg)]">In Chrome:</span> click the OneReply icon, then choose <span className="font-semibold text-[var(--fg)]">Voice</span>.
+                      </div>
+                    </div>
+                    <p className="mt-3 text-xs text-[var(--muted-foreground)]">The extension captures up to 40 posts and 50 replies. You choose when to scan and synthesize.</p>
+                  </div>
                   <div>
                     <label
                       htmlFor="voice-markdown"
@@ -608,7 +639,8 @@ export default function DashboardPage() {
                     </label>
                     <Textarea
                       id="voice-markdown"
-                      textareaSize="lg"
+                      textareaSize="md"
+                      minRows={6}
                       className="font-mono text-[13px]"
                       value={profileMarkdown}
                       onChange={(e) => setProfileMarkdown(e.target.value)}
@@ -626,6 +658,7 @@ export default function DashboardPage() {
                     <Textarea
                       id="custom-guidance"
                       textareaSize="sm"
+                      minRows={2}
                       value={customGuidance}
                       onChange={(e) => setCustomGuidance(e.target.value)}
                       placeholder="Optional: what you are building right now, topics you care about..."
@@ -675,10 +708,10 @@ export default function DashboardPage() {
                         value={tone}
                         onValueChange={setTone}
                       >
-                        <RadioOption value="Casual" label="Casual" />
-                        <RadioOption value="Analytical" label="Analytical" />
+                        <RadioOption value="Friendly" label="Casual" />
+                        <RadioOption value="Empathetic" label="Warm" />
                         <RadioOption value="Witty" label="Witty" />
-                        <RadioOption value="Warm" label="Warm" />
+                        <RadioOption value="Bold" label="Direct" />
                       </RadioGroup>
                     </div>
 
@@ -695,7 +728,7 @@ export default function DashboardPage() {
                       >
                         <RadioOption value="Short" label="Short" />
                         <RadioOption value="Medium" label="Medium" />
-                        <RadioOption value="Long" label="Long" />
+                        <RadioOption value="Full" label="Long" />
                       </RadioGroup>
                     </div>
 
@@ -711,8 +744,8 @@ export default function DashboardPage() {
                         onValueChange={setStyle}
                       >
                         <RadioOption value="Plain" label="Plain" />
-                        <RadioOption value="Direct" label="Direct" />
-                        <RadioOption value="Conversational" label="Conversational" />
+                        <RadioOption value="Sharp" label="Sharp" />
+                        <RadioOption value="Expert" label="Expert" />
                       </RadioGroup>
                     </div>
 
@@ -729,43 +762,44 @@ export default function DashboardPage() {
                           setApproach(v as typeof approach)
                         }
                       >
-                        <RadioOption value="auto" label="Auto" />
-                        <RadioOption value="value_first" label="Value" />
-                        <RadioOption value="contrarian" label="Pushback" />
-                        <RadioOption value="question" label="Question" />
+                        <RadioOption value="auto" label="Match post" />
+                        <RadioOption value="value_first" label="Agree & add" />
+                        <RadioOption value="contrarian" label="Contrarian" />
+                        <RadioOption value="question" label="Ask question" />
                       </RadioGroup>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-[var(--border)]">
+                    <Switch checked={useMyVoice} onCheckedChange={setUseMyVoice} label="Use my voice profile" description="Apply your saved Voice Studio profile to drafts." />
                     <Switch
                       checked={humanTone}
                       onCheckedChange={setHumanTone}
-                      label="Anti-slop filter"
+                      label="Human tone"
                       description="Strip generic AI phrases and em dashes."
                     />
                     <Switch
                       checked={contextAware}
                       onCheckedChange={setContextAware}
-                      label="Thread context awareness"
-                      description="Include quoted tweets and shared links."
+                      label="Context aware"
+                      description="Use nearby replies for context."
                     />
                     <Switch
                       checked={allowEmoji}
                       onCheckedChange={setAllowEmoji}
-                      label="Allow occasional emoji"
+                      label="Emojis"
                       description="Permit light emoji when matching post tone."
                     />
                     <Switch
                       checked={algoMode}
                       onCheckedChange={setAlgoMode}
-                      label="Conversation hook"
+                      label="Algo boost"
                       description="Bias toward replies that invite follow-up."
                     />
                     <Switch
                       checked={softPitch}
                       onCheckedChange={setSoftPitch}
-                      label="Soft mention mode"
+                      label="Soft pitch"
                       description="Subtly reference your work when relevant."
                     />
                   </div>

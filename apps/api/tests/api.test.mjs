@@ -59,12 +59,13 @@ class MockD1Database {
                 style: params[2],
                 length: params[3],
                 allow_emoji: params[4],
-                tactic: params[5],
-                pitch: params[6],
-                spin: params[7],
-                algo_mode: params[8],
-                human_tone: params[9],
-                context_aware: params[10],
+                use_my_voice: params[5],
+                tactic: params[6],
+                pitch: params[7],
+                spin: params[8],
+                algo_mode: params[9],
+                human_tone: params[10],
+                context_aware: params[11],
               });
             }
             if (query.includes("INSERT INTO daily_usage")) {
@@ -138,6 +139,7 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
       style: "Expert",
       length: "Short",
       allowEmoji: false,
+      useMyVoice: false,
       tactic: "value_first",
       pitch: "off",
       spin: "steady",
@@ -173,6 +175,7 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
     assert.equal(data.tone, "Sharp");
     assert.equal(data.style, "Expert");
     assert.equal(data.allowEmoji, false);
+    assert.equal(data.useMyVoice, false);
     assert.equal(data.algoMode, true);
   });
 
@@ -211,6 +214,69 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
       },
       mockEnv
     );
+    assert.equal(res.status, 400);
+  });
+
+  it("POST /api/voice/analyze uses NVIDIA Super VL and includes thought-style notes", async () => {
+    const token = createTestClerkToken("user_voice_primary");
+    const originalFetch = globalThis.fetch;
+    let requestBody;
+    globalThis.fetch = async (_url, options) => {
+      requestBody = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        model: requestBody.model,
+        choices: [{ message: { content: "### Voice\n- Evidence-led", reasoning_content: "" } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    try {
+      const res = await app.request("/api/voice/analyze", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ posts: ["A post"], replies: ["A reply"], notes: "I challenge unsupported claims." }),
+      }, mockEnv);
+      assert.equal(res.status, 200);
+      assert.equal(requestBody.model, "nvidia/nemotron-3.5-super-vl-120b-a12b");
+      assert.match(requestBody.messages[0].content[0].text, /I challenge unsupported claims/);
+      assert.match(requestBody.messages[0].content[0].text, /thinking habits/);
+      assert.equal((await res.json()).profile, "### Voice\n- Evidence-led");
+    } finally { globalThis.fetch = originalFetch; }
+  });
+
+  it("POST /api/voice/analyze falls back from Super VL to Lightning", async () => {
+    const token = createTestClerkToken("user_voice_fallback");
+    const originalFetch = globalThis.fetch;
+    const models = [];
+    globalThis.fetch = async (_url, options) => {
+      const body = JSON.parse(options.body);
+      models.push(body.model);
+      if (models.length === 1) return new Response("unavailable", { status: 503 });
+      return new Response(JSON.stringify({
+        model: body.model,
+        choices: [{ message: { content: "### Fallback profile" } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    try {
+      const res = await app.request("/api/voice/analyze", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ replies: ["A useful reply"] }),
+      }, mockEnv);
+      assert.equal(res.status, 200);
+      assert.deepEqual(models, [
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+      ]);
+      assert.equal((await res.json()).profile, "### Fallback profile");
+    } finally { globalThis.fetch = originalFetch; }
+  });
+
+  it("POST /api/voice/analyze enforces the agreed 40 post and 50 reply caps", async () => {
+    const token = createTestClerkToken("user_voice_caps");
+    const res = await app.request("/api/voice/analyze", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ posts: Array(41).fill("post"), replies: Array(50).fill("reply") }),
+    }, mockEnv);
     assert.equal(res.status, 400);
   });
 });

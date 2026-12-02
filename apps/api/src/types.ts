@@ -12,6 +12,8 @@ export interface Bindings {
   GROQ_MODEL?: string;
   NVIDIA_API_KEY?: string;
   NVIDIA_MODEL?: string;
+  NVIDIA_VOICE_MODEL?: string;
+  NVIDIA_VOICE_FALLBACK_MODEL?: string;
   FREE_DAILY_LIMIT?: string;
   PRO_DAILY_LIMIT?: string;
 }
@@ -33,6 +35,7 @@ export interface UserPreferences {
   style: string;
   length: string;
   allowEmoji: boolean;
+  useMyVoice: boolean;
   tactic: string;
   pitch: string;
   spin: string;

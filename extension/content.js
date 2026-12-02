@@ -37,6 +37,11 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
           }
         );
       }
+      if (event.data?.type === "ONEREPLY_PREFERENCES_UPDATED") {
+        chrome.runtime.sendMessage({ type: "REFRESH_PREFERENCES" }, (res) => {
+          window.postMessage({ type: "ONEREPLY_PREFERENCES_SYNC_ACK", success: Boolean(res?.success) }, window.location.origin);
+        });
+      }
       if (event.data?.type === "ONEREPLY_CLEAR_LOCAL_DATA") {
         chrome.runtime.sendMessage({ type: "CLEAR_ONEREPLY_LOCAL_DATA" }, (res) => {
           window.postMessage({ type: "ONEREPLY_CLEAR_LOCAL_DATA_ACK", success: Boolean(res?.success) }, window.location.origin);
@@ -46,6 +51,10 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
     // Listen for extension requests to trigger a sync from web tab
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.type === "ONEREPLY_PREFERENCES_SAVED") {
+        window.postMessage({ type: "ONEREPLY_PREFERENCES_SAVED", preferences: msg.preferences }, window.location.origin);
+        sendResponse({ success: true });
+      }
       if (msg?.type === "TRIGGER_ONEREPLY_SYNC") {
         window.postMessage({ type: "TRIGGER_ONEREPLY_SYNC" }, "*");
         sendResponse({ triggered: true });
@@ -245,6 +254,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       .trim();
   };
 
+  let contextSnapshot = null;
   const getPost = () => {
     const statusMatch = location.pathname.match(/\/status\/(\d+)/);
 
@@ -551,6 +561,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
     // 6. Thread comments extraction (Context Awareness)
     const threadComments = [];
+    const contextArticles = [];
     try {
       if (isContextAwarenessEnabled) {
         const allArticles = [...document.querySelectorAll('article[data-testid="tweet"], article')];
@@ -559,7 +570,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
           // Collect up to 5 genuine subsequent replies in the active thread (filtering ads)
           const subsequentArticles = allArticles.slice(mainIndex + 1, mainIndex + 15);
           for (const replyArticle of subsequentArticles) {
-            if (threadComments.length >= 5) break;
+            if (threadComments.length >= 3) break;
             if (isAdOrPromotedArticle(replyArticle)) continue;
 
             const replyUserEl = replyArticle.querySelector('[data-testid="User-Name"]');
@@ -598,14 +609,14 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
                 name: replyName || replyHandle || "User",
                 text: replyText ? replyText.slice(0, 300) : "",
               });
-              // Mark this tweet directly on the Twitter page with OneReply Context indicator
-              markThreadContextTweet(replyArticle, threadComments.length);
+              contextArticles.push(replyArticle);
             }
           }
         }
       }
     } catch {}
 
+    contextSnapshot = { id: id || canonicalUrl, article, comments: threadComments, articles: contextArticles };
     return {
       id: id || canonicalUrl,
       text,
@@ -676,7 +687,13 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   };
 
   const markThreadContextTweet = (replyArticle, index) => {
-    if (!replyArticle || !isContextAwarenessEnabled) return;
+    if (!document.getElementById("onereply-context-style")) {
+      const style = document.createElement("style");
+      style.id = "onereply-context-style";
+      style.textContent = '[data-onereply-context="true"] { position: relative; outline: 2px solid #7764ff !important; outline-offset: -2px; border-radius: 12px; } [data-onereply-context="true"]::after { content: "OneReply · using as context"; position: absolute; right: 8px; bottom: 4px; z-index: 2; padding: 2px 7px; border-radius: 8px; background: #5545d4; color: #fff; font: 600 10px system-ui, sans-serif; pointer-events: none; }';
+      document.head.appendChild(style);
+    }
+    if (!replyArticle) return;
     if (replyArticle.dataset.onereplyContext === "true") return;
 
     // Mark with a data attribute only — never inject DOM nodes or inline styles
@@ -1053,6 +1070,21 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
   // Message listener
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === "SHOW_GENERATION_CONTEXT") {
+      clearThreadContextHighlights();
+      const snapshot = contextSnapshot;
+      if (message.enabled && snapshot && String(snapshot.id) === String(message.postId) && JSON.stringify(snapshot.comments) === JSON.stringify(message.comments)) {
+        markThreadContextTweet(snapshot.article, 0);
+        snapshot.articles.forEach((article, index) => markThreadContextTweet(article, index + 1));
+      }
+      sendResponse({ success: true });
+      return false;
+    }
+    if (message?.type === "CLEAR_GENERATION_CONTEXT") {
+      clearThreadContextHighlights();
+      sendResponse({ success: true });
+      return false;
+    }
     if (message?.type === "GET_POST" || message?.type === "GET_CURRENT_POST") {
       sendResponse({ post: getPost() });
       return false;

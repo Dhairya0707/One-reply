@@ -20,8 +20,14 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
-  icons: { icon: "/favicon.svg", shortcut: "/favicon.svg", apple: "/favicon.svg" },
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  ),
+  icons: {
+    icon: "/favicon.svg",
+    shortcut: "/favicon.svg",
+    apple: "/favicon.svg",
+  },
   title: "OneReply: Your thoughts. Your voice. Better replies on X.",
   description:
     "Write specific, human-sounding replies on X from a Chrome Side Panel that reads thread context and matches your voice.",
@@ -31,9 +37,22 @@ export const metadata: Metadata = {
       "Write specific, human-sounding replies on X from a Chrome Side Panel that reads thread context and matches your voice.",
     type: "website",
     url: "/",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "OneReply reply drafting beside X" }],
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "OneReply reply drafting beside X",
+      },
+    ],
   },
-  twitter: { card: "summary_large_image", title: "OneReply: Your thoughts. Your voice. Better replies on X.", description: "Draft thoughtful replies in your voice from the Chrome side panel.", images: ["/opengraph-image"] },
+  twitter: {
+    card: "summary_large_image",
+    title: "OneReply: Your thoughts. Your voice. Better replies on X.",
+    description:
+      "Draft thoughtful replies in your voice from the Chrome side panel.",
+    images: ["/opengraph-image"],
+  },
 };
 
 const themeInitScript = `
