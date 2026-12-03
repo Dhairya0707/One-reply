@@ -27,6 +27,7 @@ import { TextShimmer } from "@/components/wensity/text-shimmer";
 import { VoiceAuroraWave } from "@/components/wensity/voice-aurora-wave";
 import { ShimmeringSkeletonWrapper, SkeletonBox } from "@/components/wensity/shimmering-skeleton-wrapper";
 import { CopyButton } from "@/components/wensity/copy-button";
+import { useShortcutLabels } from "@/lib/platform";
 
 interface TweetPreset {
   id: string;
@@ -119,6 +120,7 @@ const PRESETS: TweetPreset[] = [
 ];
 
 export function SidepanelDigitalTwin() {
+  const { modifier, redo, insert } = useShortcutLabels();
   const [activeView, setActiveView] = useState<"drafting" | "voice">("drafting");
   const [activePresetIndex, setActivePresetIndex] = useState(0);
   const preset = PRESETS[activePresetIndex];
@@ -540,7 +542,7 @@ export function SidepanelDigitalTwin() {
                             type="button"
                             onClick={handleUndo}
                             disabled={historyIndex <= 0}
-                            title="Undo revision (⌘Z)"
+                            title={`Undo revision (${modifier}Z)`}
                             className="tile w-6 h-6 rounded-md disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                           >
                             <Undo2 className="w-3 h-3 text-[var(--muted)]" />
@@ -552,7 +554,7 @@ export function SidepanelDigitalTwin() {
                             type="button"
                             onClick={handleRedo}
                             disabled={historyIndex >= history.length - 1}
-                            title="Redo revision (⇧⌘Z)"
+                            title={`Redo revision (${redo})`}
                             className="tile w-6 h-6 rounded-md disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                           >
                             <Redo2 className="w-3 h-3 text-[var(--muted)]" />
@@ -616,7 +618,7 @@ export function SidepanelDigitalTwin() {
                   </div>
                 </div>
 
-                {/* 4. Bottom Dock: Preset summary pill, Adjust sheet trigger, Primary Insert ⌘↵ */}
+                {/* 4. Bottom Dock: Preset summary pill, Adjust sheet trigger, Primary Insert shortcut */}
                 <div className="space-y-2.5 shrink-0 pt-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className="pill flex min-w-0 items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] text-[var(--muted-strong)] font-mono">
@@ -639,11 +641,11 @@ export function SidepanelDigitalTwin() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => showToast("Inserted into X reply composer (⌘↵)")}
+                      onClick={() => showToast(`Inserted into X reply composer (${insert})`)}
                       className="btn-primary interactive-btn flex-1 h-10 px-4 rounded-[12px] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-lg"
                     >
                       <span>Insert into reply</span>
-                      <kbd className="keycap">⌘↵</kbd>
+                      <kbd className="keycap">{insert}</kbd>
                     </button>
 
                     <CopyButton
@@ -941,7 +943,7 @@ export function SidepanelDigitalTwin() {
                   className="btn-primary interactive-btn w-full h-9 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5"
                 >
                   <span>Apply Voice Profile & Draft</span>
-                  <kbd className="keycap">⌘↵</kbd>
+                  <kbd className="keycap">{insert}</kbd>
                 </button>
               </div>
             )}

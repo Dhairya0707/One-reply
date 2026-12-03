@@ -206,6 +206,8 @@ Clerk user-created/updated/deleted webhooks should be verified, deduplicated, an
 
 ## Payment integration
 
+Detailed payment design: [Dodo Payments integration](dodo-payments-integration.md) (December 3, 2026), covering provider contracts, checkout, portal ownership, webhook recovery, Clerk sync, deletion, and launch acceptance gates.
+
 Dodo Payments is the confirmed payment provider, as selected by the owner on December 2, 2026. Payment integration follows the shared entitlement service and minimum admin controls; it is not implemented yet. Build checkout, subscription synchronization, verified webhooks, and customer billing management against Dodo Payments. Keep a small billing adapter to separate Dodo integration details from entitlement resolution; verify current Dodo API and webhook semantics during implementation. Provider selection is settled.
 
 1. Create checkout server-side for an authenticated user using a server-controlled product/price mapping. The browser's `plan=creator` parameter is intent only, never proof of purchase.

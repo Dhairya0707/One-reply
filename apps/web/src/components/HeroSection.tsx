@@ -22,6 +22,7 @@ import { Separator } from "@/components/wensity/separator";
 import { TextBlurReveal } from "@/components/wensity/text-blur-reveal";
 import { TextShimmer } from "@/components/wensity/text-shimmer";
 import { cn } from "@/lib/utils";
+import { useShortcutLabels } from "@/lib/platform";
 
 const ROUGH_NOTE = "same here, idempotency in pg saved me twice last month";
 const POLISHED_REPLY =
@@ -127,6 +128,7 @@ function buildSatellitePath(from: Point, to: Point): string {
 
 export function HeroSection() {
   const { theme } = useTheme();
+  const { insert } = useShortcutLabels();
 
   const stageRef = React.useRef<HTMLElement | null>(null);
   const gutterLayerRef = React.useRef<HTMLDivElement | null>(null);
@@ -792,7 +794,7 @@ export function HeroSection() {
             <span>Draft with</span>
             <Kbd
               size="md"
-              keys={["⌘", "↵"]}
+              keys={[insert]}
               className="text-[var(--fg)] [&_kbd]:h-[26px] [&_kbd]:min-w-[26px] [&_kbd]:px-2 [&_kbd]:text-[12px]"
             />
           </span>
@@ -971,7 +973,7 @@ export function HeroSection() {
           </div>
         </div>
 
-        {/* LEFT GUTTER #3: ⌘↵ Keycap Chip centered directly below Sticky Note */}
+        {/* LEFT GUTTER #3: shortcut keycap chip centered directly below Sticky Note */}
         <div className="absolute left-[1.5%] top-[496px] w-[240px] min-[1360px]:w-[262px] flex justify-center z-10">
           <button
             ref={keycapRef}
@@ -985,7 +987,7 @@ export function HeroSection() {
                 : "border-[var(--border-strong)]",
             )}
           >
-            <Kbd size="sm" keys={["⌘", "↵"]} className="text-[var(--fg)]" />
+            <Kbd size="sm" keys={[insert]} className="text-[var(--fg)]" />
           </button>
         </div>
 

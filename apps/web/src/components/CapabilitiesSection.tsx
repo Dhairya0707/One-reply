@@ -11,8 +11,11 @@ import {
 } from "@/components/wensity/card";
 import { Badge } from "@/components/wensity/badge";
 import { Kbd } from "@/components/wensity/kbd";
+import { useShortcutLabels } from "@/lib/platform";
 
 export function CapabilitiesSection() {
+  const { insert } = useShortcutLabels();
+
   return (
     <section
       id="features"
@@ -152,7 +155,7 @@ export function CapabilitiesSection() {
                 </span>
                 <div className="flex items-center gap-2 text-[12px] text-[var(--muted-foreground)]">
                   <span>Generate</span>
-                  <Kbd size="sm" keys={["⌘", "↵"]} className="text-[var(--muted-strong)]" />
+                  <Kbd size="sm" keys={[insert]} className="text-[var(--muted-strong)]" />
                 </div>
               </div>
             </CardContent>

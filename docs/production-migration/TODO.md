@@ -1,5 +1,7 @@
 # Production layer — open TODOs
 
+keep option in setting that sidebar open autostart generating things
+
 This is the consolidated list of items that remain unresolved after Phases 0–5. Do not replace a TODO with an assumption; verify the fact or get the owner's decision first.
 
 **Current state (2026-11-30):** repository-backed implementation and copy checks are complete. The app still targets localhost. No deployment, billing, provider-dashboard setting, or legal review has been completed.

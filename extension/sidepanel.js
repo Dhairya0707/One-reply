@@ -346,6 +346,58 @@ try {
 } catch {}
 
 // -----------------------------------------------------------------------------
+// 2b. PLATFORM-AWARE SHORTCUT LABELS & CHIP-ROW FADES
+// -----------------------------------------------------------------------------
+const IS_MAC = /mac|iphone|ipad|ipod/i.test(
+  (navigator.userAgentData && navigator.userAgentData.platform) ||
+    navigator.platform ||
+    navigator.userAgent ||
+    ""
+);
+
+function applyPlatformShortcuts() {
+  const insertBtn = $("insert-btn");
+  if (insertBtn) {
+    insertBtn.title = `Insert into X reply composer (${IS_MAC ? "⌘" : "Ctrl"}+Enter)`;
+    insertBtn.setAttribute("aria-keyshortcuts", IS_MAC ? "Meta+Enter" : "Control+Enter");
+  }
+
+  const insertKbd = $("insert-kbd");
+  if (insertKbd) insertKbd.textContent = IS_MAC ? "⌘↵" : "Ctrl ↵";
+
+  const undoBtn = $("undo-btn");
+  if (undoBtn) undoBtn.title = `Undo to previous revision (${IS_MAC ? "⌘Z" : "Ctrl+Z"})`;
+
+  const redoBtn = $("redo-btn");
+  if (redoBtn) redoBtn.title = `Redo to next revision (${IS_MAC ? "⇧⌘Z" : "Ctrl+Y"})`;
+}
+
+function updateChipsFade(row) {
+  const maxScroll = row.scrollWidth - row.clientWidth;
+  let fade = "";
+  if (maxScroll > 2) {
+    const atStart = row.scrollLeft <= 2;
+    const atEnd = row.scrollLeft >= maxScroll - 2;
+    fade = atStart ? "end" : atEnd ? "start" : "both";
+  }
+  if (fade) row.setAttribute("data-fade", fade);
+  else row.removeAttribute("data-fade");
+}
+
+function initChipsFade() {
+  document.querySelectorAll(".chips-scroll").forEach((row) => {
+    updateChipsFade(row);
+    row.addEventListener("scroll", () => updateChipsFade(row), { passive: true });
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(() => updateChipsFade(row)).observe(row);
+    }
+  });
+}
+
+applyPlatformShortcuts();
+initChipsFade();
+
+// -----------------------------------------------------------------------------
 // 3. TOAST NOTIFICATION ENGINE
 // -----------------------------------------------------------------------------
 let toastTimer = null;
@@ -592,7 +644,7 @@ function renderAngleSuggestions() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className =
-      "pill interactive-btn px-2.5 py-1 rounded-[10px] text-[11px] font-medium t-muted-strong cursor-pointer";
+      "pill interactive-btn px-2.5 py-1 rounded-[10px] text-[12px] font-medium t-muted-strong cursor-pointer";
     btn.textContent = item.label;
     btn.addEventListener("mousedown", (e) => {
       e.preventDefault();
@@ -666,6 +718,20 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "y" || e.key === "Y") {
       e.preventDefault();
       redoDraft();
+      return;
+    }
+  }
+
+  // Escape closes an open sheet before anything else consumes the key.
+  if (e.key === "Escape") {
+    if (!$("params-sheet")?.classList.contains("sheet-closed")) {
+      e.preventDefault();
+      toggleParamsSheet(false);
+      return;
+    }
+    if (!$("account-sheet")?.classList.contains("sheet-closed")) {
+      e.preventDefault();
+      toggleAccountSheet(false);
       return;
     }
   }
@@ -930,7 +996,10 @@ function renderPost(post) {
 
 // Toggle Context Card Expand
 $("btn-toggle-context")?.addEventListener("click", () => {
-  $("context-expanded")?.classList.toggle("hidden");
+  const tray = $("context-expanded");
+  if (!tray) return;
+  const expanded = !tray.classList.toggle("hidden");
+  $("btn-toggle-context")?.setAttribute("aria-expanded", String(expanded));
 });
 
 // Rescan Post Button
@@ -1326,6 +1395,8 @@ $("regen-btn")?.addEventListener("click", () => {
 // -----------------------------------------------------------------------------
 // 12. ADJUST PARAMS SHEET (Dials & Sliders)
 // -----------------------------------------------------------------------------
+let lastSheetTrigger = null;
+
 function toggleParamsSheet(forceState) {
   const sheet = $("params-sheet");
   const backdrop = $("sheet-backdrop");
@@ -1334,17 +1405,28 @@ function toggleParamsSheet(forceState) {
 
   const shouldOpen = typeof forceState === "boolean" ? forceState : sheet.classList.contains("sheet-closed");
 
+  $("adjust-trigger")?.setAttribute("aria-expanded", String(shouldOpen));
+  $("preset-summary-pill")?.setAttribute("aria-expanded", String(shouldOpen));
+
   if (shouldOpen) {
+    if (!sheet.contains(document.activeElement)) lastSheetTrigger = document.activeElement;
     backdrop.classList.remove("hidden");
     sheet.classList.remove("sheet-closed");
     sheet.classList.add("sheet-open");
     if (chevron) chevron.style.transform = "rotate(180deg)";
-    requestAnimationFrame(() => updateActiveIndicators());
+    requestAnimationFrame(() => {
+      updateActiveIndicators();
+      $("btn-close-sheet")?.focus({ preventScroll: true });
+    });
   } else {
     backdrop.classList.add("hidden");
     sheet.classList.remove("sheet-open");
     sheet.classList.add("sheet-closed");
     if (chevron) chevron.style.transform = "rotate(0deg)";
+    if (lastSheetTrigger instanceof HTMLElement) {
+      lastSheetTrigger.focus({ preventScroll: true });
+      lastSheetTrigger = null;
+    }
   }
 }
 
@@ -1549,6 +1631,8 @@ $("apply-params-btn")?.addEventListener("click", async () => {
 // -----------------------------------------------------------------------------
 // 13. ACCOUNT MENU & AUTHENTICATION SYNC (90-Day Extension Tokens)
 // -----------------------------------------------------------------------------
+let lastAccountTrigger = null;
+
 function toggleAccountSheet(forceState) {
   const sheet = $("account-sheet");
   const backdrop = $("sheet-backdrop");
@@ -1556,14 +1640,23 @@ function toggleAccountSheet(forceState) {
 
   const shouldOpen = typeof forceState === "boolean" ? forceState : sheet.classList.contains("sheet-closed");
 
+  $("account-avatar-btn")?.setAttribute("aria-expanded", String(shouldOpen));
+  $("credits-pill")?.setAttribute("aria-expanded", String(shouldOpen));
+
   if (shouldOpen) {
+    if (!sheet.contains(document.activeElement)) lastAccountTrigger = document.activeElement;
     backdrop.classList.remove("hidden");
     sheet.classList.remove("sheet-closed");
     sheet.classList.add("sheet-open");
+    requestAnimationFrame(() => $("btn-close-account-sheet")?.focus({ preventScroll: true }));
   } else {
     backdrop.classList.add("hidden");
     sheet.classList.remove("sheet-open");
     sheet.classList.add("sheet-closed");
+    if (lastAccountTrigger instanceof HTMLElement) {
+      lastAccountTrigger.focus({ preventScroll: true });
+      lastAccountTrigger = null;
+    }
   }
 }
 
@@ -1814,6 +1907,9 @@ function switchStudioTab(tabName) {
   $("studioTabPosts")?.setAttribute("data-active", String(isPosts));
   $("studioTabReplies")?.setAttribute("data-active", String(isReplies));
   $("studioTabProfile")?.setAttribute("data-active", String(isProfile));
+  $("studioTabPosts")?.setAttribute("aria-selected", String(isPosts));
+  $("studioTabReplies")?.setAttribute("aria-selected", String(isReplies));
+  $("studioTabProfile")?.setAttribute("aria-selected", String(isProfile));
 
   requestAnimationFrame(() => {
     updateActiveIndicators();
@@ -1823,6 +1919,20 @@ function switchStudioTab(tabName) {
 $("studioTabPosts")?.addEventListener("click", () => switchStudioTab("posts"));
 $("studioTabReplies")?.addEventListener("click", () => switchStudioTab("replies"));
 $("studioTabProfile")?.addEventListener("click", () => switchStudioTab("profile"));
+
+// Arrow-key navigation across the studio tablist
+$("seg-studio")?.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+  const tabIds = ["studioTabPosts", "studioTabReplies", "studioTabProfile"];
+  const tabs = tabIds.map((id) => $(id)).filter(Boolean);
+  const index = tabs.indexOf(document.activeElement);
+  if (index === -1) return;
+  e.preventDefault();
+  const step = e.key === "ArrowRight" ? 1 : tabs.length - 1;
+  const next = tabs[(index + step) % tabs.length];
+  next.focus();
+  next.click();
+});
 
 // Auto-Detect & Persist User Handle
 async function resolveUserHandle(activeTabInfo = null) {
@@ -1935,7 +2045,7 @@ async function checkProfileTabGuard() {
 function setTrackAGuard(ready, message) {
   const dot = $("trackADot");
   const text = $("trackAText");
-  if (dot) dot.style.background = ready ? "var(--good)" : "#f59e0b";
+  if (dot) dot.style.background = ready ? "var(--good)" : "var(--warn)";
   if (text) text.textContent = message;
   const btn = $("btnScanPosts");
   if (btn && !isScanningPosts) {
@@ -1946,7 +2056,7 @@ function setTrackAGuard(ready, message) {
 function setTrackBGuard(ready, message) {
   const dot = $("trackBDot");
   const text = $("trackBText");
-  if (dot) dot.style.background = ready ? "var(--good)" : "#f59e0b";
+  if (dot) dot.style.background = ready ? "var(--good)" : "var(--warn)";
   if (text) text.textContent = message;
   const btn = $("btnScanReplies");
   if (btn && !isScanningReplies) {
@@ -1959,7 +2069,7 @@ function updateVoiceFooter(postCount, replyCount, hasProfile) {
     $("voice-footer-label").textContent = `${postCount} posts · ${replyCount} replies · ${hasProfile ? "Profile active" : (postCount + replyCount > 0 ? "Ready to build" : "No profile yet")}`;
   }
   if ($("voice-footer-dot")) {
-    $("voice-footer-dot").style.background = hasProfile ? "var(--good)" : (postCount + replyCount > 0 ? "#f59e0b" : "var(--warn)");
+    $("voice-footer-dot").style.background = hasProfile ? "var(--good)" : (postCount + replyCount > 0 ? "var(--warn)" : "var(--warn)");
   }
 }
 
@@ -2096,8 +2206,8 @@ function renderPostsPreview(posts, handle) {
     row.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
-          <span class="pill font-mono-num text-[9.5px] px-2 py-0.5 rounded-full font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
-          <span class="text-[9.5px] font-mono-num t-faint">${charCount} chars</span>
+          <span class="pill font-mono-num text-[12px] px-2 py-0.5 rounded-full font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
+          <span class="text-[12px] font-mono-num t-faint">${charCount} chars</span>
         </div>
         <button class="voice-remove interactive-btn" type="button" title="Remove sample" aria-label="Remove sample">
           <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
@@ -2144,8 +2254,8 @@ function renderRepliesPreview(replies, handle) {
     row.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
-          <span class="pill font-mono-num text-[9.5px] px-2 py-0.5 rounded-full font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
-          <span class="text-[9.5px] font-mono-num t-faint">${charCount} chars</span>
+          <span class="pill font-mono-num text-[12px] px-2 py-0.5 rounded-full font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
+          <span class="text-[12px] font-mono-num t-faint">${charCount} chars</span>
           ${item.reactingToMedia ? '<span class="tag text-[9px] py-0 px-1">Media</span>' : ""}
         </div>
         <button class="voice-remove interactive-btn" type="button" title="Remove sample" aria-label="Remove sample">
@@ -2171,6 +2281,7 @@ $("btnTogglePostsPreview")?.addEventListener("click", () => {
   $("postsPreviewList")?.classList.toggle("hidden", !postsPreviewVisible);
   if ($("btnTogglePostsPreview")) {
     $("btnTogglePostsPreview").textContent = postsPreviewVisible ? "Hide samples" : "Show samples";
+    $("btnTogglePostsPreview").setAttribute("aria-expanded", String(postsPreviewVisible));
   }
 });
 
@@ -2179,6 +2290,7 @@ $("btnToggleRepliesPreview")?.addEventListener("click", () => {
   $("repliesPreviewList")?.classList.toggle("hidden", !repliesPreviewVisible);
   if ($("btnToggleRepliesPreview")) {
     $("btnToggleRepliesPreview").textContent = repliesPreviewVisible ? "Hide samples" : "Show samples";
+    $("btnToggleRepliesPreview").setAttribute("aria-expanded", String(repliesPreviewVisible));
   }
 });
 

@@ -21,6 +21,8 @@ import { Switch } from "@/components/wensity/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/wensity/tabs";
 import { useTheme } from "@/components/ThemeProvider";
 import { cn } from "@/lib/utils";
+import { useShortcutLabels } from "@/lib/platform";
+import { useEdgeFade } from "@/lib/scroll-fade";
 
 type StyleKey = "Plain" | "Sharp" | "Expert";
 type ToneKey = "Casual" | "Warm" | "Witty" | "Direct";
@@ -312,11 +314,13 @@ function buildReplyFromInputs({
 export function ReplyStudioDemo() {
   const { theme, toggleTheme } = useTheme();
   const isLight = theme === "light";
+  const { modifier, redo, insert } = useShortcutLabels();
 
   const [scenarioId, setScenarioId] = React.useState<string>(SCENARIOS[0].id);
   const scenario = SCENARIOS.find((s) => s.id === scenarioId) ?? SCENARIOS[0];
 
   const [activeView, setActiveView] = React.useState<"drafting" | "voice">("drafting");
+  const chipsRowRef = useEdgeFade<HTMLDivElement>(activeView);
   const [creditsLeft, setCreditsLeft] = React.useState<number>(20);
   const [contextExpanded, setContextExpanded] = React.useState<boolean>(false);
   const [seeDifference, setSeeDifference] = React.useState<boolean>(false);
@@ -1490,7 +1494,7 @@ export function ReplyStudioDemo() {
                                 type="button"
                                 onClick={handleUndo}
                                 disabled={historyIndex <= 0}
-                                title="Undo to previous revision (⌘Z)"
+                                title={`Undo to previous revision (${modifier}Z)`}
                                 aria-label="Undo revision"
                                 className="tile w-6 h-6 rounded-md disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                               >
@@ -1517,7 +1521,7 @@ export function ReplyStudioDemo() {
                                 type="button"
                                 onClick={handleRedo}
                                 disabled={historyIndex >= history.length - 1}
-                                title="Redo to next revision (⇧⌘Z)"
+                                title={`Redo to next revision (${redo})`}
                                 aria-label="Redo revision"
                                 className="tile w-6 h-6 rounded-md disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                               >
@@ -1538,7 +1542,10 @@ export function ReplyStudioDemo() {
                           </div>
 
                           {/* Refinement Chips Row (Horizontal Scroll) */}
-                          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 -my-2 px-1">
+                          <div
+                            ref={chipsRowRef}
+                            className="chips-scroll flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 -my-2 px-1"
+                          >
                             {REFINE_CHIPS.map((chip) => (
                               <button
                                 key={chip.id}
@@ -1617,7 +1624,7 @@ export function ReplyStudioDemo() {
                       >
                         <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
                         <span>{insertLabel}</span>
-                        <kbd className="sp-keycap">⌘↵</kbd>
+                        <kbd className="sp-keycap">{insert}</kbd>
                       </button>
 
                       <button

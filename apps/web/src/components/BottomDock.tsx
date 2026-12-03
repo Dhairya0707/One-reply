@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect } from "react";
 import { Chrome, ArrowUp } from "lucide-react";
+import { useShortcutLabels } from "@/lib/platform";
 
 export function BottomDock() {
+  const { insert } = useShortcutLabels();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export function BottomDock() {
             >
               <Chrome className="w-3.5 h-3.5" />
               <span>Add to Chrome</span>
-              <kbd className="keycap text-[9px]">⌘↵</kbd>
+              <kbd className="keycap text-[9px]">{insert}</kbd>
             </a>
           </div>
         </div>

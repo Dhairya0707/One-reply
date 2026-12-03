@@ -11,8 +11,11 @@ import {
   ExternalLink,
   Zap,
 } from "lucide-react";
+import { useShortcutLabels } from "@/lib/platform";
 
 export function BentoGrid() {
+  const { insert } = useShortcutLabels();
+
   return (
     <section id="features" className="py-16 sm:py-20 scroll-mt-20 w-full">
       <div className="text-center max-w-2xl mx-auto mb-14">
@@ -162,17 +165,17 @@ export function BentoGrid() {
               </div>
 
               <h3 className="font-display text-xl sm:text-2xl font-bold tracking-[-0.035em] text-[var(--fg)]">
-                Lives in Chrome side panel. ⌘↵ to insert.
+                Lives in Chrome side panel. {insert} to insert.
               </h3>
               <p className="text-xs sm:text-sm text-[var(--muted)] mt-2 leading-relaxed">
-                Click reply on X. The sidepanel detects context and drafts in the background. Press ⌘↵ to drop it into the composer.
+                Click reply on X. The sidepanel detects context and drafts in the background. Press {insert} to drop it into the composer.
               </p>
             </div>
 
             {/* Keyboard shortcut callout */}
             <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--soft-bg)] flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <kbd className="keycap px-3.5 py-1.5 text-xs font-bold font-mono">⌘↵</kbd>
+                <kbd className="keycap px-3.5 py-1.5 text-xs font-bold font-mono">{insert}</kbd>
                 <div>
                   <div className="text-xs font-semibold text-[var(--fg)]">Auto-insert shortcut</div>
                   <div className="text-[11px] text-[var(--faint)]">Drops text into active composer</div>

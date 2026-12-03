@@ -488,6 +488,22 @@ html.light .craft-inner::before {
   scrollbar-width: none;
 }
 
+/* Fade the edge of a chip row only where there is more to scroll. */
+.chips-scroll[data-fade="end"] {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+  padding-right: 1.75rem;
+}
+.chips-scroll[data-fade="start"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px);
+  mask-image: linear-gradient(to right, transparent 0, #000 28px);
+}
+.chips-scroll[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  padding-right: 1.75rem;
+}
+
 /* ── Typographic Role Utilities (wensity-typography) ── */
 .text-display {
   font-family: var(--font-display);

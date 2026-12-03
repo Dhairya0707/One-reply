@@ -17,8 +17,10 @@ import {
   Sliders,
   Copy,
 } from "lucide-react";
+import { useShortcutLabels } from "@/lib/platform";
 
 export function HeroShowcase() {
+  const { insert } = useShortcutLabels();
   const [mode, setMode] = useState<"onereply" | "slop">("onereply");
   const [activeStyle, setActiveStyle] = useState<"Plain" | "Sharp" | "Expert">("Plain");
   const [activeLength, setActiveLength] = useState<"Short" | "Medium">("Short");
@@ -384,7 +386,7 @@ export function HeroShowcase() {
                   ) : (
                     <>
                       <span>Insert into reply</span>
-                      <kbd className="keycap">⌘↵</kbd>
+                      <kbd className="keycap">{insert}</kbd>
                     </>
                   )}
                 </button>
