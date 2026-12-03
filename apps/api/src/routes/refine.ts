@@ -4,6 +4,9 @@ import { zValidator } from "@hono/zod-validator";
 import { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
 import { executeGeneration } from "../services/ai";
+import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
+import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure } from "../services/accounting";
+import { emitLangfuseMetadata } from "../services/observability";
 import {
   isQuestionPost,
   resolveLengthConstraints,
@@ -63,28 +66,71 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   const userPlan = c.get("userPlan") || "free";
   const body = c.req.valid("json");
   const db = c.env.DB;
+  const requestId = c.req.header("Idempotency-Key") || c.get("requestId") || crypto.randomUUID();
+  const traceId = c.get("traceId") || crypto.randomUUID().replace(/-/g, "");
 
-  // Fair-use refinement limits (5x generation allowance to prevent automated bot exhaustion)
-  const freeLimit = parseInt(c.env.FREE_DAILY_LIMIT || "20", 10) * 5;
-  const proLimit = parseInt(c.env.PRO_DAILY_LIMIT || "500", 10) * 5;
-  const dailyRefineAllowance = userPlan === "pro" ? proLimit : freeLimit;
-  const todayUtc = new Date().toISOString().slice(0, 10);
+  if (!db && c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+    return c.json({ error: "Service temporarily unavailable", code: "DB_UNAVAILABLE" }, 503);
+  }
+
+  let dailyRefineAllowance = (userPlan === "pro" ? 500 : 20) * 5;
+  let currentRefines = 0;
+  let effectivePlan = userPlan;
+  let dateUtc = getUtcDateAndReset().dateUtc;
+  let resetAt = getUtcDateAndReset().resetAt;
+  let policyVersion = 1;
 
   if (db) {
-    const usageRow: any = await db
-      .prepare(`SELECT refine_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
-      .bind(userId, todayUtc)
-      .first();
+    const entitlements = await resolveEntitlements(db, userId, Date.now(), c.env);
+    effectivePlan = entitlements.effectivePlan;
+    dateUtc = entitlements.dateUtc;
+    resetAt = entitlements.resetAt;
+    policyVersion = entitlements.policyVersion;
+    const refQuota = entitlements.limits.refine;
+    dailyRefineAllowance = refQuota.effectiveLimit;
+    currentRefines = refQuota.used;
 
-    const currentRefines = usageRow?.refine_count || 0;
-    if (currentRefines >= dailyRefineAllowance) {
+    if (!entitlements.features.refinements || refQuota.disabled) {
+      return c.json(
+        {
+          error: "Refinements are disabled for this account.",
+          currentRefines,
+          limit: 0,
+          plan: effectivePlan,
+          resetAt,
+        },
+        403
+      );
+    }
+
+    const reservation = await reserveQuota(db, {
+      requestId,
+      userId,
+      operation: "refine",
+      dateUtc,
+      policyVersion,
+      effectiveLimit: dailyRefineAllowance,
+      backendTraceId: traceId,
+    });
+
+    if (!reservation.admitted) {
+      if (reservation.duplicate) {
+        return c.json(
+          {
+            error: "Duplicate request in progress or already completed.",
+            requestId,
+            status: reservation.status,
+          },
+          409
+        );
+      }
       return c.json(
         {
           error: "Daily refinement allowance reached. Resets at midnight UTC.",
           currentRefines,
           limit: dailyRefineAllowance,
-          plan: userPlan,
-          resetAt: `${todayUtc}T23:59:59Z`,
+          plan: effectivePlan,
+          resetAt,
         },
         429
       );
@@ -167,30 +213,60 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
 
   const prompt = promptParts.join("\n\n");
 
-  const result = await executeGeneration(c.env, {
-    prompt,
-    imageUrl: body.imageUrl,
-    maxLen: lengthInfo.maxLen,
-    userTake: body.take,
-    allowEmoji: body.allowEmoji,
-    isPostQuestion: isPostQ,
-    allowQuestion: body.action === "question",
-    previousDrafts: body.previousDrafts,
-  });
-
-  // Track refinement usage for operational cost control
-  if (db) {
-    const todayUtc = new Date().toISOString().slice(0, 10);
-    await db
-      .prepare(
-        `INSERT INTO daily_usage (user_id, date_utc, generation_count, refine_count)
-         VALUES (?, ?, 0, 1)
-         ON CONFLICT(user_id, date_utc) 
-         DO UPDATE SET refine_count = refine_count + 1`
-      )
-      .bind(userId, todayUtc)
-      .run();
+  const startedMs = Date.now();
+  let result: Awaited<ReturnType<typeof executeGeneration>>;
+  try {
+    result = await executeGeneration(c.env, {
+      prompt,
+      imageUrl: body.imageUrl,
+      maxLen: lengthInfo.maxLen,
+      userTake: body.take,
+      allowEmoji: body.allowEmoji,
+      isPostQuestion: isPostQ,
+      allowQuestion: body.action === "question",
+      previousDrafts: body.previousDrafts,
+    });
+  } catch (err) {
+    if (db) {
+      await releaseQuotaFailure(db, requestId, userId, "refine", dateUtc, "provider_error");
+    }
+    emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+      traceId,
+      requestId,
+      operation: "refine",
+      provider: "groq",
+      model: c.env.GROQ_MODEL || "unknown",
+      outcome: "failed",
+      latencyMs: Date.now() - startedMs,
+      environment: c.env.ENVIRONMENT,
+      release: c.env.RELEASE_VERSION,
+    });
+    throw err;
   }
+
+  let nextRefineCount = currentRefines + 1;
+  if (db) {
+    await settleQuotaSuccess(db, requestId, userId, "refine", dateUtc, traceId);
+    const updatedRow: any = await db
+      .prepare(`SELECT refine_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
+      .bind(userId, dateUtc)
+      .first();
+    if (typeof updatedRow?.refine_count === "number") {
+      nextRefineCount = updatedRow.refine_count;
+    }
+  }
+
+  emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+    traceId,
+    requestId,
+    operation: "refine",
+    provider: result.provider || "groq",
+    model: c.env.GROQ_MODEL || "unknown",
+    outcome: "succeeded",
+    latencyMs: Date.now() - startedMs,
+    environment: c.env.ENVIRONMENT,
+    release: c.env.RELEASE_VERSION,
+  });
 
   return c.json({
     success: true,
@@ -199,5 +275,12 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     freshness: result.freshness,
     reasoning: result.reasoning,
     provider: result.provider,
+    usage: {
+      plan: effectivePlan,
+      limit: dailyRefineAllowance,
+      refineCount: nextRefineCount,
+      remaining: Math.max(0, dailyRefineAllowance - nextRefineCount),
+      resetAt,
+    },
   });
 });

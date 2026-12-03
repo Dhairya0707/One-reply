@@ -4,6 +4,9 @@ import { zValidator } from "@hono/zod-validator";
 import { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
 import { callNvidia } from "../providers/nvidia";
+import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
+import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure } from "../services/accounting";
+import { emitLangfuseMetadata } from "../services/observability";
 
 export const voiceRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
@@ -64,7 +67,82 @@ voiceRoute.put("/api/voice", clerkAuth, zValidator("json", updateVoiceSchema), a
 });
 
 voiceRoute.post("/api/voice/analyze", clerkAuth, zValidator("json", analyzeVoiceSchema), async (c) => {
+  const userId = c.get("userId");
+  const userPlan = c.get("userPlan") || "free";
+  const db = c.env.DB;
+  const requestId = c.req.header("Idempotency-Key") || c.get("requestId") || crypto.randomUUID();
+  const traceId = c.get("traceId") || crypto.randomUUID().replace(/-/g, "");
   const body = c.req.valid("json");
+
+  if (!db && c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+    return c.json({ error: "Service temporarily unavailable", code: "DB_UNAVAILABLE" }, 503);
+  }
+
+  let dailyVoiceAllowance = userPlan === "pro" ? 25 : 5;
+  let currentVoiceCount = 0;
+  let effectivePlan = userPlan;
+  let dateUtc = getUtcDateAndReset().dateUtc;
+  let resetAt = getUtcDateAndReset().resetAt;
+  let policyVersion = 1;
+
+  if (db) {
+    const entitlements = await resolveEntitlements(db, userId, Date.now(), c.env);
+    effectivePlan = entitlements.effectivePlan;
+    dateUtc = entitlements.dateUtc;
+    resetAt = entitlements.resetAt;
+    policyVersion = entitlements.policyVersion;
+    const voiceQuota = entitlements.limits.voice_analysis;
+    dailyVoiceAllowance = voiceQuota.effectiveLimit;
+    currentVoiceCount = voiceQuota.used;
+
+    if (!entitlements.features.voiceStudio || voiceQuota.disabled) {
+      return c.json(
+        {
+          error: "Voice analysis is disabled for this account.",
+          currentVoiceCount,
+          limit: 0,
+          plan: effectivePlan,
+          resetAt,
+        },
+        403
+      );
+    }
+
+    const reservation = await reserveQuota(db, {
+      requestId,
+      userId,
+      operation: "voice_analysis",
+      dateUtc,
+      policyVersion,
+      effectiveLimit: dailyVoiceAllowance,
+      reservationTtlSec: 180,
+      backendTraceId: traceId,
+    });
+
+    if (!reservation.admitted) {
+      if (reservation.duplicate) {
+        return c.json(
+          {
+            error: "Duplicate request in progress or already completed.",
+            requestId,
+            status: reservation.status,
+          },
+          409
+        );
+      }
+      return c.json(
+        {
+          error: "Daily voice analysis allowance reached. Resets at midnight UTC.",
+          currentVoiceCount,
+          limit: dailyVoiceAllowance,
+          plan: effectivePlan,
+          resetAt,
+        },
+        429
+      );
+    }
+  }
+
   const localDiagnostics = c.env.ENVIRONMENT !== "production";
   const log = (event: string, details: Record<string, unknown> = {}) => {
     if (localDiagnostics) console.info("[voice-synthesis]", event, details);
@@ -100,36 +178,74 @@ ${body.notes.trim() || "(None provided)"}`;
 
   let profile = "";
   let reasoning = "";
-  if (c.env.NVIDIA_API_KEY) {
-    const primaryModel = c.env.NVIDIA_VOICE_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b";
-    const fallbackModel = c.env.NVIDIA_VOICE_FALLBACK_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
-    log("started", { posts: body.posts.length, replies: body.replies.length, notesChars: body.notes.length, primaryModel });
-    const primaryStartedAt = Date.now();
-    try {
-      const nv = await callNvidia(
-        c.env.NVIDIA_API_KEY,
-        { prompt, maxTokens: 4096, reasoningBudget: 4096, temperature: 0.6, retries: 0 },
-        primaryModel
-      );
-      profile = nv.text;
-      reasoning = nv.reasoning;
-      log("primary_succeeded", { model: primaryModel, durationMs: Date.now() - primaryStartedAt });
-    } catch {
-      log("primary_failed_using_fallback", { model: primaryModel, fallbackModel, durationMs: Date.now() - primaryStartedAt });
-      const fallbackStartedAt = Date.now();
-      const nv = await callNvidia(
-        c.env.NVIDIA_API_KEY,
-        { prompt, maxTokens: 4096, reasoningBudget: 4096, temperature: 0.6, retries: 1 },
-        fallbackModel
-      );
-      profile = nv.text;
-      reasoning = nv.reasoning;
-      log("fallback_succeeded", { model: fallbackModel, durationMs: Date.now() - fallbackStartedAt });
+  let usedModel = c.env.NVIDIA_VOICE_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b";
+  const startedMs = Date.now();
+  try {
+    if (c.env.NVIDIA_API_KEY) {
+      const primaryModel = c.env.NVIDIA_VOICE_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b";
+      const fallbackModel = c.env.NVIDIA_VOICE_FALLBACK_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
+      log("started", { posts: body.posts.length, replies: body.replies.length, notesChars: body.notes.length, primaryModel });
+      const primaryStartedAt = Date.now();
+      try {
+        const nv = await callNvidia(
+          c.env.NVIDIA_API_KEY,
+          { prompt, maxTokens: 4096, reasoningBudget: 4096, temperature: 0.6, retries: 0 },
+          primaryModel
+        );
+        profile = nv.text;
+        reasoning = nv.reasoning;
+        usedModel = primaryModel;
+        log("primary_succeeded", { model: primaryModel, durationMs: Date.now() - primaryStartedAt });
+      } catch {
+        log("primary_failed_using_fallback", { model: primaryModel, fallbackModel, durationMs: Date.now() - primaryStartedAt });
+        const fallbackStartedAt = Date.now();
+        const nv = await callNvidia(
+          c.env.NVIDIA_API_KEY,
+          { prompt, maxTokens: 4096, reasoningBudget: 4096, temperature: 0.6, retries: 1 },
+          fallbackModel
+        );
+        profile = nv.text;
+        reasoning = nv.reasoning;
+        usedModel = fallbackModel;
+        log("fallback_succeeded", { model: fallbackModel, durationMs: Date.now() - fallbackStartedAt });
+      }
+    } else {
+      log("failed_no_nvidia_key");
+      throw new Error("NVIDIA_API_KEY is required for voice synthesis.");
     }
-  } else {
-    log("failed_no_nvidia_key");
-    throw new Error("NVIDIA_API_KEY is required for voice synthesis.");
+  } catch (err) {
+    if (db) {
+      await releaseQuotaFailure(db, requestId, userId, "voice_analysis", dateUtc, "provider_error");
+    }
+    emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+      traceId,
+      requestId,
+      operation: "voice_analysis",
+      provider: "nvidia",
+      model: usedModel,
+      outcome: "failed",
+      latencyMs: Date.now() - startedMs,
+      environment: c.env.ENVIRONMENT,
+      release: c.env.RELEASE_VERSION,
+    });
+    throw err;
   }
+
+  if (db) {
+    await settleQuotaSuccess(db, requestId, userId, "voice_analysis", dateUtc, traceId);
+  }
+
+  emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+    traceId,
+    requestId,
+    operation: "voice_analysis",
+    provider: "nvidia",
+    model: usedModel,
+    outcome: "succeeded",
+    latencyMs: Date.now() - startedMs,
+    environment: c.env.ENVIRONMENT,
+    release: c.env.RELEASE_VERSION,
+  });
 
   // Strip fences if any
   profile = profile.replace(/^```[a-z]*\r?\n?/i, "").replace(/\r?\n?```$/i, "").trim();

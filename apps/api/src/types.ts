@@ -16,12 +16,31 @@ export interface Bindings {
   NVIDIA_VOICE_FALLBACK_MODEL?: string;
   FREE_DAILY_LIMIT?: string;
   PRO_DAILY_LIMIT?: string;
+  DODO_PAYMENTS_API_KEY?: string;
+  DODO_PAYMENTS_WEBHOOK_KEY?: string;
+  DODO_PAYMENTS_ENVIRONMENT?: "test_mode" | "live_mode";
+  DODO_CREATOR_PRODUCT_ID?: string;
+  DODO_CREATOR_PRODUCT_PRICE_ID?: string;
+  LANGFUSE_PUBLIC_KEY?: string;
+  LANGFUSE_SECRET_KEY?: string;
+  LANGFUSE_BASE_URL?: string;
+  CLERK_WEBHOOK_SECRET?: string;
+  ADMIN_BOOTSTRAP_USER_IDS?: string;
+  RELEASE_VERSION?: string;
 }
+
+export type OperationType = "generation" | "refine" | "voice_analysis";
 
 export interface Variables {
   userId: string;
   userEmail?: string;
   userPlan: "free" | "pro";
+  userStatus?: "active" | "suspended" | "deleted";
+  authMethod?: "clerk" | "extension" | "guest";
+  requestId?: string;
+  traceId?: string;
+  adminRole?: "owner" | "support";
+  executionCtx?: ExecutionContext;
 }
 
 export interface AuthenticatedUser {

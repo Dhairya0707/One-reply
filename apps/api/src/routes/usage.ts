@@ -1,49 +1,57 @@
 import { Hono } from "hono";
-import { Bindings, Variables } from "../types";
+import type { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
+import { getUtcDateAndReset, resolveEntitlements } from "../services/entitlements";
 
 export const usageRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 usageRoute.get("/api/usage", clerkAuth, async (c) => {
   const userId = c.get("userId");
-  const userPlan = c.get("userPlan") || "free";
+  const userPlan = c.get("userPlan");
   const db = c.env.DB;
 
-  const freeLimit = parseInt(c.env.FREE_DAILY_LIMIT || "20", 10);
-  const proLimit = parseInt(c.env.PRO_DAILY_LIMIT || "500", 10);
-  const dailyAllowance = userPlan === "pro" ? proLimit : freeLimit;
-
-  const todayUtc = new Date().toISOString().slice(0, 10);
-
-  let generationCount = 0;
-  let refineCount = 0;
-
-  if (db) {
-    const row: any = await db
-      .prepare(`SELECT generation_count, refine_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
-      .bind(userId, todayUtc)
-      .first();
-
-    if (row) {
-      generationCount = row.generation_count || 0;
-      refineCount = row.refine_count || 0;
+  if (!db) {
+    if (c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+      return c.json({ error: "Service temporarily unavailable", code: "DB_UNAVAILABLE" }, 503);
     }
+    const { dateUtc, resetAt } = getUtcDateAndReset();
+    const limit = userPlan === "pro" ? 500 : 20;
+    return c.json({
+      dateUtc,
+      generationCount: 0,
+      refineCount: 0,
+      voiceAnalysisCount: 0,
+      limit,
+      remaining: limit,
+      plan: userPlan,
+      isPro: userPlan === "pro",
+      publicPlanName: userPlan === "pro" ? "Creator" : "Free",
+      accessSource: "legacy_plan",
+      status: "active",
+      resetAt,
+    });
   }
 
-  const remaining = Math.max(0, dailyAllowance - generationCount);
-  const userEmail = c.get("userEmail");
-  const isGuest = userId.startsWith("guest_") || userId === "user_dev_guest";
+  const entitlements = await resolveEntitlements(db, userId, Date.now(), c.env);
+  const gen = entitlements.limits.generation;
+  const ref = entitlements.limits.refine;
+  const voice = entitlements.limits.voice_analysis;
 
   return c.json({
-    dateUtc: todayUtc,
-    plan: userPlan,
-    limit: dailyAllowance,
-    generationCount,
-    refineCount,
-    remaining,
-    isGuest,
-    userEmail: isGuest ? null : (userEmail || null),
-    userId: isGuest ? "guest" : userId,
-    resetAt: `${todayUtc}T23:59:59Z`,
+    dateUtc: entitlements.dateUtc,
+    generationCount: gen.used,
+    refineCount: ref.used,
+    voiceAnalysisCount: voice.used,
+    limit: gen.effectiveLimit,
+    remaining: gen.remaining,
+    plan: entitlements.effectivePlan,
+    isPro: entitlements.effectivePlan === "pro",
+    publicPlanName: entitlements.publicPlanName,
+    accessSource: entitlements.accessSource,
+    activeGrant: entitlements.activeGrant,
+    status: entitlements.status,
+    features: entitlements.features,
+    limits: entitlements.limits,
+    resetAt: entitlements.resetAt,
   });
 });

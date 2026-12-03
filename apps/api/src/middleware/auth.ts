@@ -119,6 +119,7 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
 
   let clerkUserId: string | null = null;
   let userEmail: string | null = null;
+  let extensionTokenIat: number | null = null;
 
   // =========================================================================
   // GUEST ACCESS CONTROL FLAG:
@@ -156,6 +157,7 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
       }
       clerkUserId = extPayload.sub;
       userEmail = extPayload.email || null;
+      extensionTokenIat = extPayload.iat;
     } catch (err: any) {
       return c.json({ error: `Unauthorized: ${err.message || "Invalid extension session token"}` }, 401);
     }
@@ -219,34 +221,65 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
   }
 
   // Ensure user is recorded in D1 database
-  try {
-    const db = c.env.DB;
-    if (db) {
-      // Upsert user row into D1
+  const db = c.env.DB;
+  if (!db) {
+    if (c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+      return c.json({ error: "Service temporarily unavailable", code: "DB_UNAVAILABLE" }, 503);
+    }
+    c.set("userPlan", "free");
+    c.set("userStatus", "active");
+  } else {
+    try {
+      const existingUser: any = await db
+        .prepare(`SELECT plan, status, ext_token_version, ext_token_min_iat FROM users WHERE id = ?`)
+        .bind(clerkUserId)
+        .first();
+
+      if (existingUser?.status === "deleted") {
+        return c.json({ error: "Account has been deleted", code: "ACCOUNT_DELETED" }, 403);
+      }
+      if (existingUser?.status === "suspended") {
+        return c.json({ error: "Account is suspended", code: "ACCOUNT_SUSPENDED" }, 403);
+      }
+
+      if (token.startsWith("onereply_ext_") && existingUser) {
+        const minIat = Number(existingUser.ext_token_min_iat || 0);
+        const tokenIat = extensionTokenIat || 0;
+        if (minIat > 0 && tokenIat > 0 && tokenIat < minIat) {
+          return c.json({ error: "Extension session revoked. Please reconnect.", code: "SESSION_REVOKED" }, 401);
+        }
+      }
+
+      // Upsert user row into D1 (preserving existing plan and status)
       await db
         .prepare(
-          `INSERT INTO users (id, email, plan, updated_at) 
-           VALUES (?, ?, 'free', unixepoch()) 
-           ON CONFLICT(id) DO UPDATE SET email = COALESCE(excluded.email, users.email), updated_at = unixepoch()`
+          `INSERT INTO users (id, email, plan, status, last_seen_at, updated_at)
+           VALUES (?, ?, 'free', 'active', unixepoch(), unixepoch())
+           ON CONFLICT(id) DO UPDATE SET
+             email = COALESCE(excluded.email, users.email),
+             last_seen_at = unixepoch(),
+             updated_at = unixepoch()`
         )
         .bind(clerkUserId, userEmail)
         .run();
 
-      // Query user plan from DB
-      const userRecord: any = await db
-        .prepare(`SELECT plan FROM users WHERE id = ?`)
+      const userRecord: any = existingUser ?? (await db
+        .prepare(`SELECT plan, status FROM users WHERE id = ?`)
         .bind(clerkUserId)
-        .first();
+        .first());
 
       c.set("userPlan", (userRecord?.plan as "free" | "pro") || "free");
-    } else {
+      c.set("userStatus", (userRecord?.status as "active" | "suspended" | "deleted") || "active");
+    } catch {
+      if (c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+        return c.json({ error: "Service temporarily unavailable", code: "DB_UNAVAILABLE" }, 503);
+      }
       c.set("userPlan", "free");
+      c.set("userStatus", "active");
     }
-  } catch (dbErr) {
-    console.warn("D1 user sync warning.");
-    c.set("userPlan", "free");
   }
 
+  c.set("authMethod", token.startsWith("guest_") ? "guest" : token.startsWith("onereply_ext_") ? "extension" : "clerk");
   c.set("userId", clerkUserId);
   c.set("userEmail", userEmail || undefined);
 

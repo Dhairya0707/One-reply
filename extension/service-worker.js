@@ -157,8 +157,10 @@ function parseTokenPayload(token) {
           ? "Your OneReply session expired. Sign in again, then retry voice synthesis."
           : res.status === 400
             ? "Some samples or notes are too long or exceed the allowed count. Review the 40 post / 50 reply limits and retry."
-            : res.status === 429
-              ? "The AI provider is busy or rate limited. Wait a moment, then retry."
+            : res.status === 403
+              ? (err.error || "Voice analysis is disabled for this account.")
+              : res.status === 429
+                ? (err.error || "Daily voice analysis allowance reached. Resets at midnight UTC.")
           : res.status >= 500
               ? (err.error && err.error !== "Internal server error"
                   ? `Voice synthesis failed: ${err.error}`
@@ -239,6 +241,7 @@ function parseTokenPayload(token) {
         freshness: data.freshness,
         reasoning: data.reasoning || "",
         provider: data.provider,
+        usage: data.usage || null,
       });
       return;
     }
@@ -297,6 +300,7 @@ function parseTokenPayload(token) {
         freshness: data.freshness,
         reasoning: data.reasoning || "",
         provider: data.provider,
+        usage: data.usage || null,
       });
       return;
     }

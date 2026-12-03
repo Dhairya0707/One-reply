@@ -80,6 +80,11 @@ export default function DashboardPage() {
   const [usageCount, setUsageCount] = React.useState<number>(0);
   const [dailyLimit, setDailyLimit] = React.useState<number>(20);
   const [userPlan, setUserPlan] = React.useState<string>("free");
+  const [publicPlanName, setPublicPlanName] = React.useState<string>("Free");
+  const [accessSource, setAccessSource] = React.useState<string>("legacy_plan");
+  const [activeGrantExpiresAt, setActiveGrantExpiresAt] = React.useState<number | null>(null);
+  const [refineSummary, setRefineSummary] = React.useState<{ used: number; limit: number } | null>(null);
+  const [voiceSummary, setVoiceSummary] = React.useState<{ used: number; limit: number } | null>(null);
   const [isLoadingUsage, setIsLoadingUsage] = React.useState<boolean>(true);
   const [apiWarning, setApiWarning] = React.useState<string>("");
 
@@ -212,8 +217,23 @@ export default function DashboardPage() {
         if (usageRes.ok) {
           const usageData = await usageRes.json();
           setUsageCount(usageData.generationCount || 0);
-          setDailyLimit(usageData.limit || 20);
+          setDailyLimit(usageData.limit ?? 20);
           setUserPlan(usageData.plan || "free");
+          setPublicPlanName(usageData.publicPlanName || (usageData.plan === "pro" ? "Creator" : "Free"));
+          setAccessSource(usageData.accessSource || "legacy_plan");
+          setActiveGrantExpiresAt(usageData.activeGrant?.expiresAt ?? null);
+          if (usageData.limits?.refine) {
+            setRefineSummary({
+              used: usageData.limits.refine.used ?? 0,
+              limit: usageData.limits.refine.effectiveLimit ?? 100,
+            });
+          }
+          if (usageData.limits?.voice_analysis) {
+            setVoiceSummary({
+              used: usageData.limits.voice_analysis.used ?? 0,
+              limit: usageData.limits.voice_analysis.effectiveLimit ?? 5,
+            });
+          }
         }
 
         if (prefsRes.ok) {
@@ -378,7 +398,7 @@ export default function DashboardPage() {
   const remaining = Math.max(0, dailyLimit - usageCount);
   const percentage = Math.min(
     100,
-    Math.round((usageCount / (dailyLimit || 20)) * 100),
+    dailyLimit > 0 ? Math.round((usageCount / dailyLimit) * 100) : 100,
   );
 
   return (
@@ -401,7 +421,7 @@ export default function DashboardPage() {
                 Control Plane
               </span>
               <Badge variant="brand" size="sm" className="capitalize">
-                {userPlan}
+                {publicPlanName}
               </Badge>
             </div>
           </div>
@@ -531,6 +551,29 @@ export default function DashboardPage() {
                           <span>{remaining} generations remaining</span>
                           <span>{percentage}% used</span>
                         </div>
+                        {accessSource === "complimentary_grant" && (
+                          <div className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)]">
+                            Complimentary {publicPlanName} access active
+                            {activeGrantExpiresAt
+                              ? ` until ${new Date(activeGrantExpiresAt * 1000).toLocaleDateString()}`
+                              : ""}
+                            .
+                          </div>
+                        )}
+                        {(refineSummary || voiceSummary) && (
+                          <div className="pt-2 border-t border-[var(--border)] flex flex-wrap gap-4 text-[12px] text-[var(--muted-foreground)] tabular-nums">
+                            {refineSummary && (
+                              <span>
+                                Refinements: <strong className="text-[var(--fg)]">{refineSummary.used} / {refineSummary.limit}</strong>
+                              </span>
+                            )}
+                            {voiceSummary && (
+                              <span>
+                                Voice analyses: <strong className="text-[var(--fg)]">{voiceSummary.used} / {voiceSummary.limit}</strong>
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </>
                     )}
                   </CardContent>

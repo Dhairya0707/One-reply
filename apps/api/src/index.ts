@@ -9,8 +9,21 @@ import { preferencesRoute } from "./routes/preferences";
 import { voiceRoute } from "./routes/voice";
 import { usageRoute } from "./routes/usage";
 import { authRoute } from "./routes/auth";
+import { adminRoute } from "./routes/admin";
+import { extractTraceId, generateRequestId, logStructured } from "./services/observability";
 
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+
+// 0. Request ID & Trace Context
+app.use("*", async (c, next) => {
+  const requestId = generateRequestId();
+  const traceId = extractTraceId(c.req.header("traceparent")) ?? crypto.randomUUID().replace(/-/g, "");
+  c.set("requestId", requestId);
+  c.set("traceId", traceId);
+  c.set("executionCtx", c.executionCtx);
+  await next();
+  c.header("X-Request-Id", requestId);
+});
 
 // 1. CORS Configuration for Chrome Extension and Web Dashboard
 app.use(
@@ -25,26 +38,30 @@ app.use(
       return undefined;
     },
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "Accept"],
+    allowHeaders: ["Content-Type", "Authorization", "Accept", "X-Request-Id", "Idempotency-Key", "traceparent"],
+    exposeHeaders: ["X-Request-Id"],
     maxAge: 86400,
   })
 );
 
-// 2. Centralized Error Handler
+// 2. Centralized Error Handler (sanitized)
 app.onError((err, c) => {
   const status = Number.isInteger((err as any).status) ? (err as any).status : 500;
   const isDev = c.env.ENVIRONMENT !== "production";
-  console.error("API request failed", {
+  const requestId = c.get("requestId") || generateRequestId();
+  logStructured("error", "api_request_failed", {
+    requestId,
+    traceId: c.get("traceId") || null,
     status,
     method: c.req.method,
     path: c.req.path,
-    name: err.name || "Error",
-    message: err.message,
-    ...(isDev ? { stack: err.stack } : {}),
+    errorName: err.name || "Error",
+    environment: c.env.ENVIRONMENT || "production",
   });
   return c.json(
     {
       error: status >= 500 ? (isDev && err.message ? err.message : "Internal server error") : (err.message || "Request failed"),
+      requestId,
       timestamp: new Date().toISOString(),
     },
     status as any
@@ -60,5 +77,6 @@ app.route("/", preferencesRoute);
 app.route("/", voiceRoute);
 app.route("/", usageRoute);
 app.route("/", authRoute);
+app.route("/", adminRoute);
 
 export default app;

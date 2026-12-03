@@ -1,14 +1,22 @@
 -- OneReply Cloudflare D1 Production Schema
--- Minimal, atomic, high-performance table structures
+-- Canonical fresh-install schema (synced with migrations 0001 and 0002)
 
 -- 1. Users table (synced from Clerk identity)
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, -- Clerk User ID (e.g. user_2...)
     email TEXT,
     plan TEXT NOT NULL DEFAULT 'free', -- 'free' | 'pro'
+    status TEXT NOT NULL DEFAULT 'active', -- 'active' | 'suspended' | 'deleted'
+    last_seen_at INTEGER,
+    deleted_at INTEGER,
+    ext_token_version INTEGER NOT NULL DEFAULT 1,
+    ext_token_min_iat INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
     updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+CREATE INDEX IF NOT EXISTS idx_users_status_plan_last_seen ON users(status, plan, last_seen_at);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 
 -- 2. User writing & generation preferences
 CREATE TABLE IF NOT EXISTS user_preferences (
@@ -42,9 +50,181 @@ CREATE TABLE IF NOT EXISTS daily_usage (
     date_utc TEXT NOT NULL, -- e.g. '2026-11-20'
     generation_count INTEGER NOT NULL DEFAULT 0,
     refine_count INTEGER NOT NULL DEFAULT 0,
+    voice_analysis_count INTEGER NOT NULL DEFAULT 0,
+    generation_reserved INTEGER NOT NULL DEFAULT 0,
+    refine_reserved INTEGER NOT NULL DEFAULT 0,
+    voice_analysis_reserved INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, date_utc)
 );
 
--- Index for instant daily usage checks
-CREATE INDEX IF NOT EXISTS idx_daily_usage_lookup 
-ON daily_usage(user_id, date_utc);
+CREATE INDEX IF NOT EXISTS idx_daily_usage_lookup ON daily_usage(user_id, date_utc);
+
+-- 5. Admin memberships (strictly separated from product plan)
+CREATE TABLE IF NOT EXISTS admin_memberships (
+    user_id TEXT PRIMARY KEY,
+    role TEXT NOT NULL DEFAULT 'owner', -- 'owner' | 'support'
+    enabled INTEGER NOT NULL DEFAULT 1,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- 6. Plan policies
+CREATE TABLE IF NOT EXISTS plan_policies (
+    id TEXT PRIMARY KEY,
+    version INTEGER NOT NULL,
+    plan_key TEXT NOT NULL,
+    public_name TEXT NOT NULL,
+    generation_daily_limit INTEGER NOT NULL,
+    refine_daily_limit INTEGER NOT NULL,
+    voice_analysis_daily_limit INTEGER NOT NULL,
+    allow_voice_studio INTEGER NOT NULL DEFAULT 1,
+    allow_refinements INTEGER NOT NULL DEFAULT 1,
+    effective_from INTEGER NOT NULL DEFAULT (unixepoch()),
+    published_by TEXT NOT NULL DEFAULT 'system_seed',
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    UNIQUE(plan_key, version)
+);
+
+CREATE INDEX IF NOT EXISTS idx_plan_policies_lookup ON plan_policies(plan_key, effective_from DESC, version DESC);
+
+INSERT OR IGNORE INTO plan_policies (
+    id, version, plan_key, public_name,
+    generation_daily_limit, refine_daily_limit, voice_analysis_daily_limit,
+    allow_voice_studio, allow_refinements, effective_from, published_by
+) VALUES
+    ('pol_free_v1', 1, 'free', 'Free', 20, 100, 5, 1, 1, 0, 'system_seed'),
+    ('pol_pro_v1', 1, 'pro', 'Creator', 500, 2500, 25, 1, 1, 0, 'system_seed');
+
+-- 7. Complimentary plan grants
+CREATE TABLE IF NOT EXISTS user_access_grants (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    plan_key TEXT NOT NULL,
+    starts_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    expires_at INTEGER,
+    revoked_at INTEGER,
+    revoked_by TEXT,
+    revoke_reason TEXT,
+    created_by TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_access_grants_active ON user_access_grants(user_id, revoked_at, starts_at, expires_at);
+
+-- 8. Per-user absolute limit overrides
+CREATE TABLE IF NOT EXISTS user_limit_overrides (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+    generation_daily_limit INTEGER,
+    refine_daily_limit INTEGER,
+    voice_analysis_daily_limit INTEGER,
+    expires_at INTEGER,
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_by TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- 9. Additive daily bonus quota adjustments
+CREATE TABLE IF NOT EXISTS quota_adjustments (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    operation TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    date_utc TEXT NOT NULL,
+    expires_at INTEGER,
+    idempotency_key TEXT UNIQUE,
+    reversed_at INTEGER,
+    reversed_by TEXT,
+    reverse_reason TEXT,
+    created_by TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_quota_adjustments_user_date ON quota_adjustments(user_id, date_utc, operation, reversed_at);
+
+-- 10. Atomic usage requests & reservation lifecycle
+CREATE TABLE IF NOT EXISTS usage_requests (
+    request_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    admitted_date_utc TEXT NOT NULL,
+    policy_version INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'reserved',
+    failure_category TEXT,
+    reservation_expires_at INTEGER NOT NULL,
+    backend_trace_id TEXT,
+    langfuse_trace_id TEXT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    settled_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_usage_requests_user_date ON usage_requests(user_id, admitted_date_utc, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_usage_requests_pending ON usage_requests(status, reservation_expires_at);
+
+-- 11. AI provider attempts
+CREATE TABLE IF NOT EXISTS ai_attempts (
+    id TEXT PRIMARY KEY,
+    request_id TEXT NOT NULL REFERENCES usage_requests(request_id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    attempt_order INTEGER NOT NULL,
+    outcome TEXT NOT NULL,
+    latency_ms INTEGER NOT NULL,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    total_tokens INTEGER,
+    estimated_cost_usd REAL,
+    pricing_version TEXT,
+    prompt_version TEXT,
+    observation_id TEXT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_attempts_request ON ai_attempts(request_id, attempt_order);
+
+-- 12. Admin audit log
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+    id TEXT PRIMARY KEY,
+    actor_user_id TEXT NOT NULL,
+    target_user_id TEXT,
+    action TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    before_json TEXT,
+    after_json TEXT,
+    request_id TEXT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON admin_audit_log(target_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_actor ON admin_audit_log(actor_user_id, created_at DESC);
+
+-- 13. Admin support notes
+CREATE TABLE IF NOT EXISTS admin_notes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    author_user_id TEXT NOT NULL,
+    note TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_notes_user ON admin_notes(user_id, created_at DESC);
+
+-- 14. Webhook events
+CREATE TABLE IF NOT EXISTS webhook_events (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'received',
+    attempts INTEGER NOT NULL DEFAULT 1,
+    last_error TEXT,
+    received_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    processed_at INTEGER,
+    UNIQUE(source, event_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_webhook_events_status ON webhook_events(status, received_at DESC);

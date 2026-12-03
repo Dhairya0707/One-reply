@@ -1689,7 +1689,7 @@ async function updateUsageBadge() {
       userEmail = u.userEmail || "";
       const userName = u.userName || "";
       const userImageUrl = u.userImageUrl || "";
-      const limit = u.limit || 20;
+      const limit = u.limit ?? 20;
       const used = u.generationCount || 0;
       creditsLeft = typeof u.remaining === "number" ? u.remaining : Math.max(0, limit - used);
 

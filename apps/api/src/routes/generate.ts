@@ -5,6 +5,9 @@ import { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
 import { executeGeneration } from "../services/ai";
 import { assembleReplyPrompt } from "../engine";
+import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
+import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure } from "../services/accounting";
+import { emitLangfuseMetadata } from "../services/observability";
 
 export const generateRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
@@ -54,33 +57,71 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   const userPlan = c.get("userPlan") || "free";
   const body = c.req.valid("json");
   const db = c.env.DB;
+  const requestId = c.req.header("Idempotency-Key") || c.get("requestId") || crypto.randomUUID();
+  const traceId = c.get("traceId") || crypto.randomUUID().replace(/-/g, "");
 
-  // 1. Enforce atomic daily usage allowance
-  const freeLimit = parseInt(c.env.FREE_DAILY_LIMIT || "20", 10);
-  const proLimit = parseInt(c.env.PRO_DAILY_LIMIT || "500", 10);
-  const dailyAllowance = userPlan === "pro" ? proLimit : freeLimit;
+  if (!db && c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+    return c.json({ error: "Service temporarily unavailable", code: "DB_UNAVAILABLE" }, 503);
+  }
 
-  const todayUtc = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  let dailyAllowance = userPlan === "pro" ? 500 : 20;
   let currentUsage = 0;
+  let effectivePlan = userPlan;
+  let dateUtc = getUtcDateAndReset().dateUtc;
+  let resetAt = getUtcDateAndReset().resetAt;
+  let policyVersion = 1;
 
   if (db) {
-    const usageRow: any = await db
-      .prepare(
-        `SELECT generation_count FROM daily_usage 
-         WHERE user_id = ? AND date_utc = ?`
-      )
-      .bind(userId, todayUtc)
-      .first();
+    const entitlements = await resolveEntitlements(db, userId, Date.now(), c.env);
+    effectivePlan = entitlements.effectivePlan;
+    dateUtc = entitlements.dateUtc;
+    resetAt = entitlements.resetAt;
+    policyVersion = entitlements.policyVersion;
+    const genQuota = entitlements.limits.generation;
+    dailyAllowance = genQuota.effectiveLimit;
+    currentUsage = genQuota.used;
 
-    currentUsage = usageRow?.generation_count || 0;
-    if (currentUsage >= dailyAllowance) {
+    if (genQuota.disabled) {
+      return c.json(
+        {
+          error: "Generation is disabled for this account.",
+          currentUsage,
+          limit: 0,
+          plan: effectivePlan,
+          resetAt,
+        },
+        403
+      );
+    }
+
+    const reservation = await reserveQuota(db, {
+      requestId,
+      userId,
+      operation: "generation",
+      dateUtc,
+      policyVersion,
+      effectiveLimit: dailyAllowance,
+      backendTraceId: traceId,
+    });
+
+    if (!reservation.admitted) {
+      if (reservation.duplicate) {
+        return c.json(
+          {
+            error: "Duplicate request in progress or already completed.",
+            requestId,
+            status: reservation.status,
+          },
+          409
+        );
+      }
       return c.json(
         {
           error: "Daily generation allowance reached.",
           currentUsage,
           limit: dailyAllowance,
-          plan: userPlan,
-          resetAt: `${todayUtc}T23:59:59Z`,
+          plan: effectivePlan,
+          resetAt,
         },
         429
       );
@@ -137,43 +178,71 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   });
 
   // 4. Execute generation with failover and deterministic linting
-  const result = await executeGeneration(c.env, {
-    prompt,
-    imageUrl: body.imageUrl,
-    maxLen,
-    userTake: body.take,
-    allowEmoji: body.allowEmoji,
-    isPostQuestion,
-    allowQuestion: body.tactic === "question",
-    previousDrafts: body.previousDrafts,
-  });
+  const startedMs = Date.now();
+  let result: Awaited<ReturnType<typeof executeGeneration>>;
+  try {
+    result = await executeGeneration(c.env, {
+      prompt,
+      imageUrl: body.imageUrl,
+      maxLen,
+      userTake: body.take,
+      allowEmoji: body.allowEmoji,
+      isPostQuestion,
+      allowQuestion: body.tactic === "question",
+      previousDrafts: body.previousDrafts,
+    });
+  } catch (err) {
+    if (db) {
+      await releaseQuotaFailure(db, requestId, userId, "generation", dateUtc, "provider_error");
+    }
+    emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+      traceId,
+      requestId,
+      operation: "generation",
+      provider: "groq",
+      model: c.env.GROQ_MODEL || "unknown",
+      outcome: "failed",
+      latencyMs: Date.now() - startedMs,
+      environment: c.env.ENVIRONMENT,
+      release: c.env.RELEASE_VERSION,
+    });
+    throw err;
+  }
 
-  // 5. Atomic increment of successful daily generation in D1
+  // 5. Settle successful reservation in D1
   let nextUsageCount = currentUsage + 1;
   if (db) {
+    await settleQuotaSuccess(db, requestId, userId, "generation", dateUtc, traceId);
     const updatedRow: any = await db
-      .prepare(
-        `INSERT INTO daily_usage (user_id, date_utc, generation_count, refine_count)
-         VALUES (?, ?, 1, 0)
-         ON CONFLICT(user_id, date_utc) 
-         DO UPDATE SET generation_count = generation_count + 1
-         RETURNING generation_count`
-      )
-      .bind(userId, todayUtc)
+      .prepare(`SELECT generation_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
+      .bind(userId, dateUtc)
       .first();
     if (typeof updatedRow?.generation_count === "number") {
       nextUsageCount = updatedRow.generation_count;
     }
   }
 
+  emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+    traceId,
+    requestId,
+    operation: "generation",
+    provider: result.provider || "groq",
+    model: c.env.GROQ_MODEL || "unknown",
+    outcome: "succeeded",
+    latencyMs: Date.now() - startedMs,
+    environment: c.env.ENVIRONMENT,
+    release: c.env.RELEASE_VERSION,
+  });
+
   return c.json({
     success: true,
     ...result,
     usage: {
-      plan: userPlan,
+      plan: effectivePlan,
       limit: dailyAllowance,
       generationCount: nextUsageCount,
       remaining: Math.max(0, dailyAllowance - nextUsageCount),
+      resetAt,
     },
   });
 });
