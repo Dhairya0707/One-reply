@@ -18,10 +18,9 @@ async function getApiConfig() {
     "clerk_token",
     "authToken",
     "token",
-    "api_base_url",
   ]);
   const token = data.clerk_token || data.authToken || data.token || "";
-  const apiBase = data.api_base_url || DEFAULT_API_BASE_URL;
+  const apiBase = DEFAULT_API_BASE_URL.replace(/\/$/, "");
   return {
     headers: {
       "Content-Type": "application/json",
@@ -67,17 +66,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.type === "SYNC_CLERK_TOKEN" && message.token) {
-    chrome.storage.local.set(
-      {
-        clerk_token: message.token,
-        authToken: message.token,
-        ...(message.userEmail ? { user_email: message.userEmail } : {}),
-        ...(message.userName ? { user_name: message.userName } : {}),
-        ...(message.userImageUrl ? { user_image_url: message.userImageUrl } : {}),
-      },
-      () => {
+    (async () => {
+      try {
+        if (message.apiBase && message.apiBase.replace(/\/$/, "") !== DEFAULT_API_BASE_URL.replace(/\/$/, "")) {
+          throw new Error("Dashboard and extension use different API servers. Rebuild the extension with the dashboard API URL.");
+        }
+        const response = await fetch(`${DEFAULT_API_BASE_URL.replace(/\/$/, "")}/api/usage`, {
+          headers: { Authorization: `Bearer ${message.token}`, Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(`Could not verify session with extension API (${response.status}).`);
+        await chrome.storage.local.set({
+          clerk_token: message.token, authToken: message.token,
+          user_email: message.userEmail || "", user_name: message.userName || "", user_image_url: message.userImageUrl || "",
+        });
         sendResponse({ success: true });
+      } catch (error) {
+        sendResponse({ success: false, error: error.message || "Could not connect to extension API." });
       }
+    })();
+    return true;
+  }
+
+  if (message?.type === "OPEN_INLINE_REPLY" && sender.tab?.id) {
+    chrome.sidePanel.open({ tabId: sender.tab.id }).then(
+      () => sendResponse({ success: true }),
+      (error) => sendResponse({ success: false, error: error.message }),
     );
     return true;
   }
@@ -372,10 +385,6 @@ function parseTokenPayload(token) {
         "user_name",
         "user_image_url",
       ]);
-      const rawToken =
-        storedProfile.clerk_token || storedProfile.authToken || storedProfile.token || "";
-      const hasToken = Boolean(rawToken);
-      let isAuthError = false;
 
       try {
         const res = await fetch(`${apiBase}/api/usage`, {
@@ -384,7 +393,6 @@ function parseTokenPayload(token) {
         });
 
         if (res.status === 401 || res.status === 403) {
-          isAuthError = true;
           await chrome.storage.local.remove([
             "clerk_token",
             "authToken",
@@ -414,37 +422,8 @@ function parseTokenPayload(token) {
         });
         return;
       } catch (err) {
-        if (hasToken && !isAuthError) {
-          const payload = parseTokenPayload(rawToken);
-          const nowSec = Math.floor(Date.now() / 1000);
-          const isExpiredExtToken =
-            payload?.type === "onereply_ext" && payload?.exp && payload.exp < nowSec;
-          if (payload && !isExpiredExtToken) {
-            sendResponse({
-              success: true,
-              usage: {
-                isGuest: false,
-                offline: true,
-                plan: payload.plan || "free",
-                limit: payload.plan === "pro" ? 500 : 20,
-                generationCount: 0,
-                remaining: payload.plan === "pro" ? 500 : 20,
-                userEmail: storedProfile.user_email || payload.email || "",
-                userName: storedProfile.user_name || "",
-                userImageUrl: storedProfile.user_image_url || "",
-              },
-            });
-            return;
-          }
-          await chrome.storage.local.remove([
-            "clerk_token",
-            "authToken",
-            "token",
-            "user_email",
-            "user_name",
-            "user_image_url",
-          ]);
-        }
+        // A token does not contain authoritative plan or usage information.
+        // Preserve it on network failures and report the API as unavailable.
         throw err;
       }
     }
@@ -505,6 +484,17 @@ function parseTokenPayload(token) {
       }
 
       const data = await res.json();
+      if (method === "PUT") {
+        const tabs = await chrome.tabs.query({});
+        const origins = new Set([DEFAULT_WEB_APP_ORIGIN, "http://localhost:3000", "http://127.0.0.1:3000"]);
+        for (const tab of tabs) {
+          try {
+            if (tab.id && origins.has(new URL(tab.url).origin)) {
+              chrome.tabs.sendMessage(tab.id, { type: "ONEREPLY_VOICE_SAVED" }).catch(() => {});
+            }
+          } catch { /* Ignore inaccessible tabs. */ }
+        }
+      }
       sendResponse({ success: true, data });
       return;
     }

@@ -46,7 +46,7 @@ const generateSchema = z.object({
         name: z.string().max(500).optional(),
         text: z.string().max(5_000),
       })
-    ).max(5)
+    ).max(10)
     .optional()
     .default([]),
   previousDrafts: z.array(z.string().max(4_000)).max(10).optional().default([]),
@@ -205,6 +205,26 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       latencyMs: Date.now() - startedMs,
       environment: c.env.ENVIRONMENT,
       release: c.env.RELEASE_VERSION,
+      userId,
+      plan: effectivePlan,
+      errorMessage: err instanceof Error ? err.message : "Provider error",
+      metadata: {
+        tone: body.tone,
+        style: body.style,
+        length: body.length,
+        tactic: body.tactic,
+        useMyVoice: body.useMyVoice,
+      },
+      input: {
+        post: body.post,
+        authorHandle: body.authorHandle,
+        take: body.take,
+        tone: body.tone,
+        style: body.style,
+        length: body.length,
+        tactic: body.tactic,
+        prompt,
+      },
     });
     throw err;
   }
@@ -232,9 +252,39 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     latencyMs: Date.now() - startedMs,
     environment: c.env.ENVIRONMENT,
     release: c.env.RELEASE_VERSION,
+    userId,
+    plan: effectivePlan,
+    fallbackUsed: result.fallbackUsed ?? false,
     inputTokens: result.usage?.prompt_tokens,
     outputTokens: result.usage?.completion_tokens,
     totalTokens: result.usage?.total_tokens,
+    metadata: {
+      tone: body.tone,
+      style: body.style,
+      length: body.length,
+      tactic: body.tactic,
+      useMyVoice: body.useMyVoice,
+      freshness: result.freshness,
+    },
+    input: {
+      post: body.post,
+      authorHandle: body.authorHandle,
+      take: body.take,
+      tone: body.tone,
+      style: body.style,
+      length: body.length,
+      tactic: body.tactic,
+      prompt,
+    },
+    output: {
+      text: result.text,
+      vibe: result.vibe,
+      intent: result.intent,
+      mood: result.mood,
+      fit: result.fit,
+      takeaway: result.takeaway,
+      freshness: result.freshness,
+    },
   });
 
   return c.json({

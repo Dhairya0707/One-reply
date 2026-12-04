@@ -24,6 +24,27 @@ export interface GroqCallResult {
   model: string;
 }
 
+export interface GroqRateLimitSnapshot {
+  status: "active" | "rate_limited" | "invalid" | "error" | "unconfigured";
+  statusCode: number | null;
+  model: string;
+  keyCount: number;
+  latencyMs: number | null;
+  checkedAt: string | null;
+  requests: {
+    limit: number | null;
+    remaining: number | null;
+    reset: string | null;
+  };
+  tokens: {
+    limit: number | null;
+    remaining: number | null;
+    reset: string | null;
+  };
+  retryAfter: string | null;
+  error?: string;
+}
+
 interface KeyHealth {
   key: string;
   failCount: number;
@@ -33,6 +54,49 @@ interface KeyHealth {
 class GroqKeyPool {
   private keys: KeyHealth[] = [];
   private currentIndex = 0;
+  private lastSnapshot: GroqRateLimitSnapshot | null = null;
+
+  private parseIntHeader(val: string | null): number | null {
+    if (!val) return null;
+    const n = Number.parseInt(val, 10);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  private captureHeaders(response: Response, model: string, latencyMs: number) {
+    const h = response.headers;
+    const status: GroqRateLimitSnapshot["status"] =
+      response.status === 200
+        ? "active"
+        : response.status === 429
+          ? "rate_limited"
+          : response.status === 401 || response.status === 403
+            ? "invalid"
+            : "error";
+
+    this.lastSnapshot = {
+      status,
+      statusCode: response.status,
+      model,
+      keyCount: this.keys.length,
+      latencyMs,
+      checkedAt: new Date().toISOString(),
+      requests: {
+        limit: this.parseIntHeader(h.get("x-ratelimit-limit-requests")),
+        remaining: this.parseIntHeader(h.get("x-ratelimit-remaining-requests")),
+        reset: h.get("x-ratelimit-reset-requests"),
+      },
+      tokens: {
+        limit: this.parseIntHeader(h.get("x-ratelimit-limit-tokens")),
+        remaining: this.parseIntHeader(h.get("x-ratelimit-remaining-tokens")),
+        reset: h.get("x-ratelimit-reset-tokens"),
+      },
+      retryAfter: h.get("retry-after"),
+    };
+  }
+
+  getLastSnapshot(): GroqRateLimitSnapshot | null {
+    return this.lastSnapshot;
+  }
 
   initialize(keysString?: string, fallbackSingleKey?: string) {
     const rawKeys: string[] = [];
@@ -130,6 +194,7 @@ class GroqKeyPool {
     let lastError: any = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        const startedAt = Date.now();
         const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
           headers: {
@@ -139,6 +204,7 @@ class GroqKeyPool {
           },
           body: JSON.stringify(payload),
         });
+        this.captureHeaders(response, model, Date.now() - startedAt);
 
         if (!response.ok) {
           const errText = await response.text();
@@ -175,6 +241,105 @@ class GroqKeyPool {
     }
 
     throw lastError || new Error("Groq API call failed");
+  }
+  async probeHealth(
+    model = "qwen/qwen3.8-27b",
+    runInferenceProbe = false
+  ): Promise<GroqRateLimitSnapshot> {
+    if (this.keys.length === 0) {
+      return {
+        status: "unconfigured",
+        statusCode: null,
+        model,
+        keyCount: 0,
+        latencyMs: null,
+        checkedAt: new Date().toISOString(),
+        requests: { limit: null, remaining: null, reset: null },
+        tokens: { limit: null, remaining: null, reset: null },
+        retryAfter: null,
+      };
+    }
+
+    const key = this.keys[0].key;
+
+    if (runInferenceProbe) {
+      const startedAt = Date.now();
+      try {
+        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: "user", content: "OK" }],
+            max_tokens: 1,
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        this.captureHeaders(response, model, Date.now() - startedAt);
+        return this.lastSnapshot!;
+      } catch (err) {
+        return {
+          status: "error",
+          statusCode: null,
+          model,
+          keyCount: this.keys.length,
+          latencyMs: Date.now() - startedAt,
+          checkedAt: new Date().toISOString(),
+          requests: { limit: null, remaining: null, reset: null },
+          tokens: { limit: null, remaining: null, reset: null },
+          retryAfter: null,
+          error: err instanceof Error ? err.message : "Probe failed",
+        };
+      }
+    }
+
+    // Free key-validity check (0 tokens) + merge any cached rate-limit headers
+    const startedAt = Date.now();
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/models", {
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(5000),
+      });
+      const latencyMs = Date.now() - startedAt;
+      const status: GroqRateLimitSnapshot["status"] =
+        res.status === 200
+          ? "active"
+          : res.status === 429
+            ? "rate_limited"
+            : res.status === 401 || res.status === 403
+              ? "invalid"
+              : "error";
+
+      const cached = this.lastSnapshot;
+      return {
+        status,
+        statusCode: res.status,
+        model: cached?.model || model,
+        keyCount: this.keys.length,
+        latencyMs,
+        checkedAt: cached?.checkedAt || new Date().toISOString(),
+        requests: cached?.requests || { limit: null, remaining: null, reset: null },
+        tokens: cached?.tokens || { limit: null, remaining: null, reset: null },
+        retryAfter: cached?.retryAfter || null,
+      };
+    } catch (err) {
+      return {
+        status: "error",
+        statusCode: null,
+        model,
+        keyCount: this.keys.length,
+        latencyMs: Date.now() - startedAt,
+        checkedAt: new Date().toISOString(),
+        requests: { limit: null, remaining: null, reset: null },
+        tokens: { limit: null, remaining: null, reset: null },
+        retryAfter: null,
+        error: err instanceof Error ? err.message : "Key check failed",
+      };
+    }
   }
 }
 

@@ -193,7 +193,15 @@ function createShader(glCtx, type, src) {
 }
 
 let program = null;
-let resolutionLoc, phaseLoc, mouseLoc, themeLoc, elevationLoc, intensityLoc, topShiftLoc, prismLoc, dprLoc;
+let resolutionLoc,
+  phaseLoc,
+  mouseLoc,
+  themeLoc,
+  elevationLoc,
+  intensityLoc,
+  topShiftLoc,
+  prismLoc,
+  dprLoc;
 
 try {
   if (gl) {
@@ -210,7 +218,7 @@ try {
     gl.bufferData(
       gl.ARRAY_BUFFER,
       new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-      gl.STATIC_DRAW
+      gl.STATIC_DRAW,
     );
     const posLoc = gl.getAttribLocation(program, "a_position");
     gl.enableVertexAttribArray(posLoc);
@@ -231,20 +239,27 @@ try {
 }
 
 let isLightMode = false;
-let targetTheme = 0.0, currentTheme = 0.0;
-let targetElevation = 2.35, currentElevation = 2.35;
-let targetIntensity = 0.82, currentIntensity = 0.82;
-let targetTopShift = 0.05, currentTopShift = 0.05;
-let targetSpeed = 0.18, currentSpeed = 0.18;
-let targetPrism = 0.40, currentPrism = 0.40;
+let targetTheme = 0.0,
+  currentTheme = 0.0;
+let targetElevation = 2.35,
+  currentElevation = 2.35;
+let targetIntensity = 0.82,
+  currentIntensity = 0.82;
+let targetTopShift = 0.05,
+  currentTopShift = 0.05;
+let targetSpeed = 0.18,
+  currentSpeed = 0.18;
+let targetPrism = 0.4,
+  currentPrism = 0.4;
 let typingBoost = 0.0;
-let targetMouse = { x: 0.5, y: 0.5 }, currentMouse = { x: 0.5, y: 0.5 };
+let targetMouse = { x: 0.5, y: 0.5 },
+  currentMouse = { x: 0.5, y: 0.5 };
 let currentDpr = Math.min(window.devicePixelRatio || 1, 2);
 
 function setShaderState(state) {
   if (state === "generating") {
     targetElevation = 1.75;
-    targetIntensity = 1.30;
+    targetIntensity = 1.3;
     targetTopShift = 1.0;
     targetSpeed = 0.48;
     targetPrism = 0.95;
@@ -252,14 +267,14 @@ function setShaderState(state) {
     targetElevation = 2.05;
     targetIntensity = 1.02;
     targetTopShift = 0.15;
-    targetSpeed = 0.30;
+    targetSpeed = 0.3;
     targetPrism = 0.64;
   } else {
     targetElevation = 2.35;
     targetIntensity = 0.82;
     targetTopShift = 0.05;
     targetSpeed = 0.18;
-    targetPrism = 0.40;
+    targetPrism = 0.4;
   }
 }
 
@@ -282,7 +297,8 @@ if (shell) {
   });
 }
 
-let phase = 0.0, lastTime = performance.now();
+let phase = 0.0,
+  lastTime = performance.now();
 function renderLoop(now) {
   const dt = Math.min((now - lastTime) * 0.001, 0.05);
   lastTime = now;
@@ -335,7 +351,9 @@ function applyTheme(isLight) {
 function toggleTheme() {
   applyTheme(!isLightMode);
   try {
-    chrome.storage?.local?.set({ onereply_theme: isLightMode ? "light" : "dark" });
+    chrome.storage?.local?.set({
+      onereply_theme: isLightMode ? "light" : "dark",
+    });
   } catch {}
 }
 $("theme-toggle")?.addEventListener("click", toggleTheme);
@@ -352,24 +370,29 @@ const IS_MAC = /mac|iphone|ipad|ipod/i.test(
   (navigator.userAgentData && navigator.userAgentData.platform) ||
     navigator.platform ||
     navigator.userAgent ||
-    ""
+    "",
 );
 
 function applyPlatformShortcuts() {
   const insertBtn = $("insert-btn");
   if (insertBtn) {
     insertBtn.title = `Insert into X reply composer (${IS_MAC ? "⌘" : "Ctrl"}+Enter)`;
-    insertBtn.setAttribute("aria-keyshortcuts", IS_MAC ? "Meta+Enter" : "Control+Enter");
+    insertBtn.setAttribute(
+      "aria-keyshortcuts",
+      IS_MAC ? "Meta+Enter" : "Control+Enter",
+    );
   }
 
   const insertKbd = $("insert-kbd");
   if (insertKbd) insertKbd.textContent = IS_MAC ? "⌘↵" : "Ctrl ↵";
 
   const undoBtn = $("undo-btn");
-  if (undoBtn) undoBtn.title = `Undo to previous revision (${IS_MAC ? "⌘Z" : "Ctrl+Z"})`;
+  if (undoBtn)
+    undoBtn.title = `Undo to previous revision (${IS_MAC ? "⌘Z" : "Ctrl+Z"})`;
 
   const redoBtn = $("redo-btn");
-  if (redoBtn) redoBtn.title = `Redo to next revision (${IS_MAC ? "⇧⌘Z" : "Ctrl+Y"})`;
+  if (redoBtn)
+    redoBtn.title = `Redo to next revision (${IS_MAC ? "⇧⌘Z" : "Ctrl+Y"})`;
 }
 
 function updateChipsFade(row) {
@@ -387,7 +410,9 @@ function updateChipsFade(row) {
 function initChipsFade() {
   document.querySelectorAll(".chips-scroll").forEach((row) => {
     updateChipsFade(row);
-    row.addEventListener("scroll", () => updateChipsFade(row), { passive: true });
+    row.addEventListener("scroll", () => updateChipsFade(row), {
+      passive: true,
+    });
     if (typeof ResizeObserver === "function") {
       new ResizeObserver(() => updateChipsFade(row)).observe(row);
     }
@@ -424,7 +449,9 @@ let historyIndex = -1;
 let manualEditTimer = null;
 let isGuest = true;
 let creditsLeft = 20;
-const WEB_APP_URL = document.querySelector('meta[name="onereply-web-app-url"]')?.content || "http://localhost:3000";
+const WEB_APP_URL =
+  document.querySelector('meta[name="onereply-web-app-url"]')?.content ||
+  "http://localhost:3000";
 let userPlan = "free";
 let userEmail = "";
 let isDrafting = false;
@@ -444,65 +471,118 @@ const defaultParams = {
     context: true,
     algo: false,
     softPitch: false,
-    autoStart: false,
   },
 };
 
-let params = structuredClone(defaultParams);
+let params = { ...defaultParams };
 
 function preferenceAccountId(token) {
   try {
-    const part = token.startsWith("onereply_ext_") ? token.slice("onereply_ext_".length).split(".")[0] : token.split(".")[1];
-    return JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))).sub || null;
-  } catch { return null; }
+    const part = token.startsWith("onereply_ext_")
+      ? token.slice("onereply_ext_".length).split(".")[0]
+      : token.split(".")[1];
+    return (
+      JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))).sub || null
+    );
+  } catch {
+    return null;
+  }
 }
 
 async function loadSavedParams() {
   try {
-    const data = await chrome.storage?.local?.get([STORAGE_KEY, "oneReplyDials", "pendingPreferences", "clerk_token", "authToken", "token"]);
+    const data = await chrome.storage?.local?.get([
+      STORAGE_KEY,
+      "oneReplyDials",
+      "pendingPreferences",
+      "clerk_token",
+      "authToken",
+      "token",
+    ]);
     // oneReplyDials is also updated by the background worker when the
     // dashboard saves while this panel is closed.
     let saved = data?.oneReplyDials || data?.[STORAGE_KEY] || {};
     try {
-      const cloud = await chrome.runtime.sendMessage({ type: "SYNC_PREFERENCES", action: "load" });
+      const cloud = await chrome.runtime.sendMessage({
+        type: "SYNC_PREFERENCES",
+        action: "load",
+      });
       if (cloud?.success && cloud.data) {
-        if (data?.pendingPreferences?.accountId && data.pendingPreferences.accountId === preferenceAccountId(data.clerk_token || data.authToken || data.token || "")) {
+        if (
+          data?.pendingPreferences?.accountId &&
+          data.pendingPreferences.accountId ===
+            preferenceAccountId(
+              data.clerk_token || data.authToken || data.token || "",
+            )
+        ) {
           saved = data.pendingPreferences.preferences;
-          const synced = await chrome.runtime.sendMessage({ type: "SYNC_PREFERENCES", action: "save", preferences: saved });
+          const synced = await chrome.runtime.sendMessage({
+            type: "SYNC_PREFERENCES",
+            action: "save",
+            preferences: saved,
+          });
           if (synced?.success) {
             await chrome.storage.local.remove("pendingPreferences");
           } else {
-            showToast("Offline settings are still on this device. Apply them again to sync.");
+            showToast(`Settings are still on this device. Cloud sync failed${synced?.error ? `: ${String(synced.error).slice(0, 120)}` : "."}`);
           }
         } else saved = cloud.data;
         await chrome.storage.local.set({ oneReplyDials: saved });
       }
-    } catch { /* Use device settings while offline or signed out. */ }
+    } catch {
+      /* Use device settings while offline or signed out. */
+    }
     params = {
-      style: ["Plain", "Sharp", "Expert"].includes(saved.style) ? saved.style : defaultParams.style,
-      length: ["Short", "Medium", "Full"].includes(saved.length) ? saved.length : defaultParams.length,
-      tone: ["Friendly", "Empathetic", "Witty", "Bold"].includes(saved.tone) ? saved.tone : defaultParams.tone,
-      approach: ["auto", "value_first", "contrarian", "question"].includes(saved.approach || saved.tactic)
-        ? (saved.approach || saved.tactic)
+      style: ["Plain", "Sharp", "Expert"].includes(saved.style)
+        ? saved.style
+        : defaultParams.style,
+      length: ["Short", "Medium", "Full"].includes(saved.length)
+        ? saved.length
+        : defaultParams.length,
+      tone: ["Friendly", "Empathetic", "Witty", "Bold"].includes(saved.tone)
+        ? saved.tone
+        : defaultParams.tone,
+      approach: ["auto", "value_first", "contrarian", "question"].includes(
+        saved.approach || saved.tactic,
+      )
+        ? saved.approach || saved.tactic
         : defaultParams.approach,
       features: {
-        voice: typeof saved.useMyVoice === "boolean" ? saved.useMyVoice : (saved.features?.voice !== false),
-        emojis: typeof saved.allowEmoji === "boolean" ? saved.allowEmoji : (saved.features?.emojis !== false),
-        human: typeof saved.humanTone === "boolean" ? saved.humanTone : (saved.features?.human !== false),
-        context: typeof saved.contextAware === "boolean" ? saved.contextAware : (saved.features?.context !== false),
-        algo: typeof saved.algoMode === "boolean" ? saved.algoMode : Boolean(saved.features?.algo),
-        softPitch: (saved.pitch === "soft" || Boolean(saved.features?.softPitch)),
-        autoStart: typeof saved.autoStart === "boolean" ? saved.autoStart : Boolean(saved.features?.autoStart),
+        voice:
+          typeof saved.useMyVoice === "boolean"
+            ? saved.useMyVoice
+            : saved.features?.voice !== false,
+        emojis:
+          typeof saved.allowEmoji === "boolean"
+            ? saved.allowEmoji
+            : saved.features?.emojis !== false,
+        human:
+          typeof saved.humanTone === "boolean"
+            ? saved.humanTone
+            : saved.features?.human !== false,
+        context:
+          typeof saved.contextAware === "boolean"
+            ? saved.contextAware
+            : saved.features?.context !== false,
+        algo:
+          typeof saved.algoMode === "boolean"
+            ? saved.algoMode
+            : Boolean(saved.features?.algo),
+        softPitch: saved.pitch === "soft" || Boolean(saved.features?.softPitch),
       },
     };
+    if (typeof saved.autoStart === "boolean") {
+      autoStartEnabled = saved.autoStart;
+      renderAutoStartButton();
+      await chrome.storage.local.set({ oneReplyAutoStart: autoStartEnabled });
+    }
     await chrome.storage.local.set({ [STORAGE_KEY]: params });
-    syncAutoStartButton();
   } catch {
-    params = structuredClone(defaultParams);
+    params = { ...defaultParams };
   }
 }
 
-async function saveParams(successMessage = "") {
+async function saveParams() {
   try {
     await chrome.storage?.local?.set({
       [STORAGE_KEY]: params,
@@ -513,44 +593,61 @@ async function saveParams(successMessage = "") {
         tactic: params.approach,
         allowEmoji: params.features.emojis,
         useMyVoice: params.features.voice,
+        autoStart: autoStartEnabled,
         humanTone: params.features.human,
         contextAware: params.features.context,
         algoMode: params.features.algo,
         pitch: params.features.softPitch ? "soft" : "off",
-        autoStart: Boolean(params.features.autoStart),
       },
     });
 
     // Also sync to backend preferences table asynchronously
     const preferences = {
-      style: params.style, length: params.length, tone: params.tone,
-      tactic: params.approach, allowEmoji: params.features.emojis,
-      useMyVoice: params.features.voice, algoMode: params.features.algo,
-      humanTone: params.features.human, contextAware: params.features.context,
+      style: params.style,
+      length: params.length,
+      tone: params.tone,
+      tactic: params.approach,
+      allowEmoji: params.features.emojis,
+      useMyVoice: params.features.voice,
+      algoMode: params.features.algo,
+      humanTone: params.features.human,
+      contextAware: params.features.context,
       pitch: params.features.softPitch ? "soft" : "off",
-      autoStart: Boolean(params.features.autoStart),
+      autoStart: autoStartEnabled,
     };
-    const auth = await chrome.storage.local.get(["clerk_token", "authToken", "token"]);
-    const accountId = preferenceAccountId(auth.clerk_token || auth.authToken || auth.token || "");
-    await chrome.storage.local.set({ pendingPreferences: { accountId, preferences } });
+    const auth = await chrome.storage.local.get([
+      "clerk_token",
+      "authToken",
+      "token",
+    ]);
+    const accountId = preferenceAccountId(
+      auth.clerk_token || auth.authToken || auth.token || "",
+    );
+    await chrome.storage.local.set({
+      pendingPreferences: { accountId, preferences },
+    });
     const result = await chrome.runtime.sendMessage({
       type: "SYNC_PREFERENCES",
       action: "save",
       preferences,
     });
     if (!result?.success) {
-      const reason = result?.error ? `: ${String(result.error).slice(0, 120)}` : ".";
+      const reason = result?.error
+        ? `: ${String(result.error).slice(0, 120)}`
+        : ".";
       showToast(`Settings saved on this device. Cloud sync failed${reason}`);
-    }
-    else {
+    } else {
       const current = await chrome.storage.local.get("pendingPreferences");
-      if (JSON.stringify(current.pendingPreferences) === JSON.stringify({ accountId, preferences })) {
+      if (
+        JSON.stringify(current.pendingPreferences) ===
+        JSON.stringify({ accountId, preferences })
+      ) {
         await chrome.storage.local.remove("pendingPreferences");
       }
-      if (successMessage) showToast(successMessage);
     }
   } catch (error) {
-    const reason = error instanceof Error ? `: ${error.message.slice(0, 120)}` : ".";
+    const reason =
+      error instanceof Error ? `: ${error.message.slice(0, 120)}` : ".";
     showToast(`Settings saved on this device. Cloud sync failed${reason}`);
   }
 }
@@ -644,15 +741,33 @@ function renderAngleSuggestions() {
     ? [
         { label: "Personal take", text: "From my own experience, " },
         { label: "Punchier", text: "Make it punchier with zero filler words" },
-        { label: "Ask peer question", text: "End with a genuine curious question" },
+        {
+          label: "Ask peer question",
+          text: "End with a genuine curious question",
+        },
         { label: "No emojis", text: "Rewrite cleanly with zero emojis" },
-        { label: "Understated", text: "Understated and dry, no exclamation marks" },
+        {
+          label: "Understated",
+          text: "Understated and dry, no exclamation marks",
+        },
       ]
     : [
-        { label: "Personal experience", text: "From my own hands-on experience, " },
-        { label: "Nuanced pushback", text: "Offer a respectful counterpoint without being combative" },
-        { label: "Builder perspective", text: "From the perspective of an active builder/developer" },
-        { label: "No buzzwords", text: "Keep it grounded, avoid hype or corporate jargon" },
+        {
+          label: "Personal experience",
+          text: "From my own hands-on experience, ",
+        },
+        {
+          label: "Nuanced pushback",
+          text: "Offer a respectful counterpoint without being combative",
+        },
+        {
+          label: "Builder perspective",
+          text: "From the perspective of an active builder/developer",
+        },
+        {
+          label: "No buzzwords",
+          text: "Keep it grounded, avoid hype or corporate jargon",
+        },
         { label: "Witty observation", text: "Keep it sharp and witty" },
       ];
 
@@ -669,7 +784,10 @@ function renderAngleSuggestions() {
       autoResizeAngleInput();
       updateAngleTrayVisibility();
       angleInput.focus();
-      angleInput.setSelectionRange(angleInput.value.length, angleInput.value.length);
+      angleInput.setSelectionRange(
+        angleInput.value.length,
+        angleInput.value.length,
+      );
     });
     list.appendChild(btn);
   });
@@ -828,9 +946,15 @@ $("redo-btn")?.addEventListener("click", redoDraft);
 // 7. ACTIVE TAB COMMUNICATION & REAL X POST CONTEXT
 // -----------------------------------------------------------------------------
 async function getActiveTab() {
-  const [tabCurrent] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tabCurrent] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true,
+  });
   if (tabCurrent && tabCurrent.url) return tabCurrent;
-  const [tabLast] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const [tabLast] = await chrome.tabs.query({
+    active: true,
+    lastFocusedWindow: true,
+  });
   if (tabLast && tabLast.url) return tabLast;
   return tabCurrent || tabLast;
 }
@@ -854,7 +978,10 @@ async function sendTabMessage(tabId, message) {
 
 function extractHeuristicTakeaway(text) {
   if (!text) return "Looking for active post on X...";
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   const questionLine = lines.find((l) => l.includes("?"));
   if (questionLine) {
     let q = questionLine.replace(/^what\s+would\s+/i, "");
@@ -866,9 +993,10 @@ function extractHeuristicTakeaway(text) {
   return first.slice(0, 45) + "…";
 }
 
-function renderPost(post) {
+function renderPost(post, { skipAutoStart = false } = {}) {
   currentPost = post;
-  const newPostId = post?.id || post?.url || (post?.text ? post.text.slice(0, 50) : null);
+  const newPostId =
+    post?.id || post?.url || (post?.text ? post.text.slice(0, 50) : null);
   currentPostId = newPostId;
 
   const authorName = post?.authorName || post?.authorHandle || "Author";
@@ -883,7 +1011,9 @@ function renderPost(post) {
 
   const avatar = $("author-avatar");
   if (avatar) {
-    const initial = (authorName.replace(/^@/, "").trim()[0] || "A").toUpperCase();
+    const initial = (
+      authorName.replace(/^@/, "").trim()[0] || "A"
+    ).toUpperCase();
     const fallbackColor = getAvatarColor(post?.authorHandle || authorName);
 
     const showFallback = () => {
@@ -902,7 +1032,8 @@ function renderPost(post) {
       const img = document.createElement("img");
       img.src = post.authorAvatarUrl;
       img.alt = authorName;
-      img.className = "w-full h-full object-cover rounded-full pointer-events-none select-none";
+      img.className =
+        "w-full h-full object-cover rounded-full pointer-events-none select-none";
       img.referrerPolicy = "no-referrer";
 
       img.onload = () => {
@@ -927,35 +1058,85 @@ function renderPost(post) {
   if (fullText) fullText.textContent = post?.text || "No post text detected.";
 
   const replyingHandle = $("replying-handle");
-  if (replyingHandle) replyingHandle.textContent = authorHandle || "active post";
+  if (replyingHandle)
+    replyingHandle.textContent = authorHandle || "active post";
 
-  // 3. Metadata tags
+  // 3. Inline media indicator + metadata tags
+  const mediaThumb = $("context-media-thumb");
+  const mediaImages = Array.isArray(post?.images) && post.images.length > 0
+    ? post.images
+    : post?.imageUrl
+      ? [post.imageUrl]
+      : [];
+  const hasMedia = Boolean(
+    post?.isGif || post?.hasVideo || post?.hasImage || mediaImages.length > 0,
+  );
+
+  const mediaIconSvg = (kind) => {
+    if (kind === "video") {
+      return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+    }
+    if (kind === "link") {
+      return '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+    }
+    if (kind === "quote") {
+      return '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>';
+    }
+    if (kind === "replies") {
+      return '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    }
+    return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
+  };
+
+  if (mediaThumb) {
+    mediaThumb.innerHTML = "";
+    if (hasMedia) {
+      mediaThumb.classList.remove("hidden");
+      const mediaKind = post?.isGif
+        ? "GIF"
+        : post?.hasVideo
+          ? "Video"
+          : mediaImages.length > 1
+            ? `${mediaImages.length} images`
+            : "Image";
+      const iconKind = post?.hasVideo || post?.isGif ? "video" : "image";
+      mediaThumb.title = `${mediaKind} attached in post context`;
+      mediaThumb.innerHTML = `${mediaIconSvg(iconKind)}<span></span>`;
+      mediaThumb.querySelector("span").textContent = mediaKind;
+    } else {
+      mediaThumb.classList.add("hidden");
+    }
+  }
+
   const tagsContainer = $("context-tags");
   if (tagsContainer) {
     tagsContainer.innerHTML = "";
-    if (post?.hasImage || (post?.images && post.images.length > 0)) {
+    const appendIconTag = (kind, label) => {
       const tag = document.createElement("span");
       tag.className = "tag";
-      tag.textContent = post?.isGif ? "GIF" : post?.hasVideo ? "Video" : "Image";
+      tag.innerHTML = `${mediaIconSvg(kind)}<span></span>`;
+      tag.querySelector("span").textContent = label;
       tagsContainer.appendChild(tag);
+    };
+
+    if (post?.isGif) {
+      appendIconTag("video", "GIF");
+    } else if (post?.hasVideo) {
+      appendIconTag("video", "Video");
+    } else if (post?.hasImage || mediaImages.length > 0) {
+      appendIconTag(
+        "image",
+        mediaImages.length > 1 ? `${mediaImages.length} images` : "Image",
+      );
     }
     if (post?.hasLink || post?.linkUrl) {
-      const tag = document.createElement("span");
-      tag.className = "tag";
-      tag.textContent = "Link attached";
-      tagsContainer.appendChild(tag);
+      appendIconTag("link", "Link attached");
     }
     if (post?.quoteContext) {
-      const tag = document.createElement("span");
-      tag.className = "tag";
-      tag.textContent = "Quoted tweet";
-      tagsContainer.appendChild(tag);
+      appendIconTag("quote", "Quoted tweet");
     }
     if (post?.threadComments && post.threadComments.length > 0) {
-      const tag = document.createElement("span");
-      tag.className = "tag";
-      tag.textContent = `${post.threadComments.length} thread replies`;
-      tagsContainer.appendChild(tag);
+      appendIconTag("replies", `${post.threadComments.length} thread replies`);
     }
   }
 
@@ -967,8 +1148,12 @@ function renderPost(post) {
 
   if (post?.linkUrl && linkRow) {
     linkRow.classList.remove("hidden");
-    if (linkDomain) linkDomain.textContent = post.linkDomain || new URL(post.linkUrl).hostname;
-    if (linkTitle) linkTitle.textContent = post.cardTitle || post.cardContext || "Attached resource";
+    if (linkDomain)
+      linkDomain.textContent =
+        post.linkDomain || new URL(post.linkUrl).hostname;
+    if (linkTitle)
+      linkTitle.textContent =
+        post.cardTitle || post.cardContext || "Attached resource";
     if (linkAnchor) linkAnchor.href = post.linkUrl;
   } else if (linkRow) {
     linkRow.classList.add("hidden");
@@ -982,9 +1167,11 @@ function renderPost(post) {
     if (noticeOverlay) {
       noticeOverlay.classList.remove("hidden");
       $("notice-title").textContent = "Sign in required to draft";
-      $("notice-sub").textContent = "Unlock 20 daily credits and authentic AI voice tuning.";
+      $("notice-sub").textContent =
+        "Unlock 20 daily credits and authentic AI voice tuning.";
       $("notice-cta").textContent = "Sign in to OneReply";
-      $("notice-cta").dataset.target = `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
+      $("notice-cta").dataset.target =
+        `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
       $("notice-cta")?.classList.remove("hidden");
       $("btn-guest-paste-token")?.classList.remove("hidden");
     }
@@ -993,7 +1180,8 @@ function renderPost(post) {
     if (noticeOverlay) {
       noticeOverlay.classList.remove("hidden");
       $("notice-title").textContent = "Open an X post to detect context";
-      $("notice-sub").textContent = "Navigate to any tweet or thread and OneReply drafts automatically.";
+      $("notice-sub").textContent =
+        "Navigate to any tweet or thread and OneReply drafts automatically.";
       $("notice-cta")?.classList.add("hidden");
       $("btn-guest-paste-token")?.classList.add("hidden");
     }
@@ -1003,13 +1191,38 @@ function renderPost(post) {
     $("btn-guest-paste-token")?.classList.add("hidden");
     if (draftTextarea) draftTextarea.classList.remove("opacity-0");
 
-    // Auto-generate draft if this is a newly opened post
-    if (params.features.autoStart === true && newPostId && newPostId !== lastDraftedPostId && !draftTextarea?.value.trim()) {
+    // Auto-generate draft if this is a newly opened post and auto-generate is enabled
+    if (
+      !skipAutoStart &&
+      autoStartEnabled &&
+      newPostId &&
+      newPostId !== lastDraftedPostId &&
+      !draftTextarea?.value.trim()
+    ) {
       lastDraftedPostId = newPostId;
       generateReply();
     }
   }
 }
+
+// Auto-generate on open toggle (persisted in chrome.storage.local)
+let autoStartEnabled = false;
+function renderAutoStartButton() {
+  const btn = $("btn-toggle-autostart");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", String(autoStartEnabled));
+  btn.textContent = autoStartEnabled ? "On" : "Off";
+}
+chrome.storage?.local?.get?.(["oneReplyAutoStart"], (res) => {
+  autoStartEnabled = Boolean(res?.oneReplyAutoStart);
+  renderAutoStartButton();
+});
+$("btn-toggle-autostart")?.addEventListener("click", () => {
+  autoStartEnabled = !autoStartEnabled;
+  renderAutoStartButton();
+  chrome.storage?.local?.set?.({ oneReplyAutoStart: autoStartEnabled });
+  saveParams();
+});
 
 // Toggle Context Card Expand
 $("btn-toggle-context")?.addEventListener("click", () => {
@@ -1025,15 +1238,26 @@ $("btn-rescan-post")?.addEventListener("click", async () => {
   await refreshPost();
 });
 
+let inlineDraftReady = false;
+
 async function refreshPost() {
   try {
     const tab = await getActiveTab();
-    const isXTab = Boolean(tab?.url && /^https:\/\/(x|twitter)\.com\//i.test(tab.url));
+    const isXTab = Boolean(
+      tab?.url && /^https:\/\/(x|twitter)\.com\//i.test(tab.url),
+    );
     if (tab?.id && isXTab) {
-      const response = await sendTabMessage(tab.id, { type: "GET_POST" });
+      const response = await sendTabMessage(tab.id, {
+        type: "GET_POST",
+        consumeInlineDraft: inlineDraftReady && !isDrafting,
+      });
       const post = response?.post || (response?.text ? response : null);
       if (post && (post.text || post.id)) {
-        renderPost(post);
+        renderPost(post, { skipAutoStart: response.startDraft });
+        if (response.startDraft) {
+          lastDraftedPostId = currentPostId;
+          generateReply();
+        }
         return;
       }
     }
@@ -1080,11 +1304,17 @@ async function generateReply(customAngle = null) {
   try {
     const tab = await getActiveTab();
     if (tab?.id && /^https:\/\/(x|twitter)\.com\//i.test(tab.url || "")) {
-      await sendTabMessage(tab.id, { type: "SET_CONTEXT_AWARENESS", enabled: params.features.context });
+      await sendTabMessage(tab.id, {
+        type: "SET_CONTEXT_AWARENESS",
+        enabled: params.features.context,
+      });
       const response = await sendTabMessage(tab.id, { type: "GET_POST" });
-      if (response?.post && response.post.id === currentPost.id) currentPost = response.post;
+      if (response?.post && response.post.id === currentPost.id)
+        renderPost(response.post);
     }
-  } catch { /* Keep the context already captured for this post. */ }
+  } catch {
+    /* Keep the context already captured for this post. */
+  }
 
   clearTimers();
   setShaderState("generating");
@@ -1103,14 +1333,19 @@ async function generateReply(customAngle = null) {
     polarityLayer.classList.add("hidden");
     polarityLayer.innerHTML = "";
   }
-  if (statusPillText) statusPillText.textContent = customAngle ? "Steering with your angle..." : "Calibrating room vibe & peer angle...";
+  if (statusPillText)
+    statusPillText.textContent = customAngle
+      ? "Steering with your angle..."
+      : "Calibrating room vibe & peer angle...";
   if (timingEl) timingEl.textContent = "Drafting...";
   if (insertBtn) insertBtn.disabled = true;
 
   const startTime = performance.now();
 
   const focalImage =
-    currentPost.images && Array.isArray(currentPost.images) && currentPost.images.length > 0
+    currentPost.images &&
+    Array.isArray(currentPost.images) &&
+    currentPost.images.length > 0
       ? currentPost.images[0]
       : currentPost.videoPoster || null;
 
@@ -1142,7 +1377,9 @@ async function generateReply(customAngle = null) {
     algoMode: params.features.algo,
     humanTone: params.features.human,
     contextAware: params.features.context,
-    threadComments: Array.isArray(currentPost.threadComments) ? currentPost.threadComments : [],
+    threadComments: Array.isArray(currentPost.threadComments)
+      ? currentPost.threadComments
+      : [],
     previousDrafts: draftHistory.slice(-4),
   };
 
@@ -1152,13 +1389,23 @@ async function generateReply(customAngle = null) {
       const tab = await getActiveTab();
       if (tab?.id && /^https:\/\/(x|twitter)\.com\//i.test(tab.url || "")) {
         contextTabId = tab.id;
-        await sendTabMessage(tab.id, { type: "SHOW_GENERATION_CONTEXT", enabled: true, postId: currentPost.id, comments: payload.threadComments.slice(0, 3) });
+        await sendTabMessage(tab.id, {
+          type: "SHOW_GENERATION_CONTEXT",
+          enabled: true,
+          postId: currentPost.id,
+          comments: payload.threadComments.slice(0, 10),
+        });
       }
-    } catch { /* Generation still works if the X tab is unavailable. */ }
+    } catch {
+      /* Generation still works if the X tab is unavailable. */
+    }
   }
 
   chrome.runtime.sendMessage({ type: "GENERATE_REPLY", ...payload }, (res) => {
-    if (contextTabId) sendTabMessage(contextTabId, { type: "CLEAR_GENERATION_CONTEXT" }).catch(() => {});
+    if (contextTabId)
+      sendTabMessage(contextTabId, { type: "CLEAR_GENERATION_CONTEXT" }).catch(
+        () => {},
+      );
     isDrafting = false;
     setShaderState("settled");
     if (draftingOverlay) draftingOverlay.classList.add("hidden");
@@ -1172,12 +1419,16 @@ async function generateReply(customAngle = null) {
         updateCreditsUI();
         const overlay = $("notice-overlay");
         if (overlay) overlay.classList.remove("hidden");
-        if ($("notice-title")) $("notice-title").textContent = "Today's drafting limit is used";
-        if ($("notice-sub")) $("notice-sub").textContent = "Daily allowance resets at midnight UTC. Upgrade to Creator for 500/day.";
+        if ($("notice-title"))
+          $("notice-title").textContent = "Today's drafting limit is used";
+        if ($("notice-sub"))
+          $("notice-sub").textContent =
+            "Daily allowance resets at midnight UTC. Upgrade to Creator for 500/day.";
         if ($("notice-cta")) {
           $("notice-cta").classList.remove("hidden");
           $("notice-cta").textContent = "Open Dashboard";
-          $("notice-cta").dataset.target = `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
+          $("notice-cta").dataset.target =
+            `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
         }
         $("btn-guest-paste-token")?.classList.add("hidden");
       }
@@ -1213,7 +1464,8 @@ async function generateReply(customAngle = null) {
           span.textContent = (idx === 0 ? "" : " ") + word;
           polarityLayer.appendChild(span);
 
-          if (draftTextarea) draftTextarea.value += (idx === 0 ? "" : " ") + word;
+          if (draftTextarea)
+            draftTextarea.value += (idx === 0 ? "" : " ") + word;
           idx++;
           updateCharMetrics();
         } else {
@@ -1346,6 +1598,7 @@ async function insertReply() {
     if (tab && tab.id) {
       const res = await sendTabMessage(tab.id, {
         type: "INSERT_REPLY",
+        postId: currentPost?.id,
         text,
         opId,
       });
@@ -1390,17 +1643,20 @@ function copyReply() {
   const copyIcon = $("copy-icon");
   const checkIcon = $("copy-check-icon");
 
-  navigator.clipboard.writeText(text).then(() => {
-    if (copyIcon) copyIcon.classList.add("hidden");
-    if (checkIcon) checkIcon.classList.remove("hidden");
-    showToast("Copied draft to clipboard");
-    setTimeout(() => {
-      if (copyIcon) copyIcon.classList.remove("hidden");
-      if (checkIcon) checkIcon.classList.add("hidden");
-    }, 1800);
-  }).catch(() => {
-    showToast("Failed to copy");
-  });
+  navigator.clipboard
+    .writeText(text)
+    .then(() => {
+      if (copyIcon) copyIcon.classList.add("hidden");
+      if (checkIcon) checkIcon.classList.remove("hidden");
+      showToast("Copied draft to clipboard");
+      setTimeout(() => {
+        if (copyIcon) copyIcon.classList.remove("hidden");
+        if (checkIcon) checkIcon.classList.add("hidden");
+      }, 1800);
+    })
+    .catch(() => {
+      showToast("Failed to copy");
+    });
 }
 
 $("copy-btn")?.addEventListener("click", copyReply);
@@ -1420,13 +1676,17 @@ function toggleParamsSheet(forceState) {
   const chevron = $("adjust-chevron");
   if (!sheet || !backdrop) return;
 
-  const shouldOpen = typeof forceState === "boolean" ? forceState : sheet.classList.contains("sheet-closed");
+  const shouldOpen =
+    typeof forceState === "boolean"
+      ? forceState
+      : sheet.classList.contains("sheet-closed");
 
   $("adjust-trigger")?.setAttribute("aria-expanded", String(shouldOpen));
   $("preset-summary-pill")?.setAttribute("aria-expanded", String(shouldOpen));
 
   if (shouldOpen) {
-    if (!sheet.contains(document.activeElement)) lastSheetTrigger = document.activeElement;
+    if (!sheet.contains(document.activeElement))
+      lastSheetTrigger = document.activeElement;
     backdrop.classList.remove("hidden");
     sheet.classList.remove("sheet-closed");
     sheet.classList.add("sheet-open");
@@ -1448,13 +1708,17 @@ function toggleParamsSheet(forceState) {
 }
 
 $("adjust-trigger")?.addEventListener("click", () => toggleParamsSheet());
-$("preset-summary-pill")?.addEventListener("click", () => toggleParamsSheet(true));
+$("preset-summary-pill")?.addEventListener("click", () =>
+  toggleParamsSheet(true),
+);
 $("sheet-backdrop")?.addEventListener("click", () => {
   toggleParamsSheet(false);
   toggleAccountSheet(false);
 });
 $("btn-close-sheet")?.addEventListener("click", () => toggleParamsSheet(false));
-$("sheet-drag-handle")?.addEventListener("click", () => toggleParamsSheet(false));
+$("sheet-drag-handle")?.addEventListener("click", () =>
+  toggleParamsSheet(false),
+);
 
 function isParamsModified() {
   return (
@@ -1462,12 +1726,13 @@ function isParamsModified() {
     params.length !== defaultParams.length ||
     params.tone !== defaultParams.tone ||
     params.approach !== defaultParams.approach ||
-    Object.keys(defaultParams.features).some((k) => params.features[k] !== defaultParams.features[k])
+    Object.keys(defaultParams.features).some(
+      (k) => params.features[k] !== defaultParams.features[k],
+    )
   );
 }
 
 function renderParamsUI() {
-  syncAutoStartButton();
   const modified = isParamsModified();
   const toneDisplayMap = {
     Friendly: "Casual",
@@ -1481,7 +1746,11 @@ function renderParamsUI() {
   const toneLabel = toneDisplayMap[params.tone] || params.tone;
   const summaryParts = [params.style, toneLabel, params.length];
   if (params.approach !== "auto") {
-    const approachLabels = { value_first: "Agree & add", contrarian: "Contrarian", question: "Ask question" };
+    const approachLabels = {
+      value_first: "Agree & add",
+      contrarian: "Contrarian",
+      question: "Ask question",
+    };
     summaryParts.push(approachLabels[params.approach] || params.approach);
   }
   const labelEl = $("preset-inline-label");
@@ -1497,8 +1766,10 @@ function renderParamsUI() {
     Medium: "~145 chars",
     Full: "~240 chars",
   };
-  if ($("style-hint")) $("style-hint").textContent = styleHints[params.style] || "";
-  if ($("length-hint")) $("length-hint").textContent = lengthHints[params.length] || "";
+  if ($("style-hint"))
+    $("style-hint").textContent = styleHints[params.style] || "";
+  if ($("length-hint"))
+    $("length-hint").textContent = lengthHints[params.length] || "";
 
   $("sheet-modified-dot")?.classList.toggle("hidden", !modified);
   const resetBtn = $("btn-reset-params");
@@ -1521,15 +1792,22 @@ function renderParamsUI() {
 
   // Approach radio pills
   document.querySelectorAll("#pill-approach .choice-pill").forEach((btn) => {
-    btn.setAttribute("aria-checked", String(btn.dataset.approach === params.approach));
+    btn.setAttribute(
+      "aria-checked",
+      String(btn.dataset.approach === params.approach),
+    );
   });
 
   // Feature toggle pills
-  const activeCount = Object.entries(params.features).filter(([key, value]) => key !== "autoStart" && value).length;
-  if ($("options-count")) $("options-count").textContent = `${activeCount} of 6 active`;
+  const activeCount = Object.values(params.features).filter(Boolean).length;
+  if ($("options-count"))
+    $("options-count").textContent = `${activeCount} of 6 active`;
 
-  document.querySelectorAll(".feat-toggle[data-feat]").forEach((btn) => {
-    btn.setAttribute("aria-pressed", String(Boolean(params.features[btn.dataset.feat])));
+  document.querySelectorAll(".feat-toggle").forEach((btn) => {
+    btn.setAttribute(
+      "aria-pressed",
+      String(Boolean(params.features[btn.dataset.feat])),
+    );
   });
 }
 
@@ -1550,7 +1828,9 @@ function updateActiveIndicators() {
 function setupSegmentedHover() {
   if (typeof ResizeObserver !== "undefined") {
     const segObserver = new ResizeObserver(() => updateActiveIndicators());
-    document.querySelectorAll(".seg").forEach((seg) => segObserver.observe(seg));
+    document
+      .querySelectorAll(".seg")
+      .forEach((seg) => segObserver.observe(seg));
   }
   window.addEventListener("resize", updateActiveIndicators);
 
@@ -1617,7 +1897,7 @@ document.querySelectorAll("#pill-approach .choice-pill").forEach((btn) => {
   });
 });
 
-document.querySelectorAll(".feat-toggle[data-feat]").forEach((btn) => {
+document.querySelectorAll(".feat-toggle").forEach((btn) => {
   btn.addEventListener("click", () => {
     const feat = btn.dataset.feat;
     params.features[feat] = !params.features[feat];
@@ -1626,9 +1906,7 @@ document.querySelectorAll(".feat-toggle[data-feat]").forEach((btn) => {
 });
 
 $("btn-reset-params")?.addEventListener("click", () => {
-  const autoStart = params.features.autoStart;
   params = JSON.parse(JSON.stringify(defaultParams));
-  params.features.autoStart = autoStart;
   saveParams();
   renderParamsUI();
   showToast("Reset to default settings");
@@ -1639,11 +1917,17 @@ $("apply-params-btn")?.addEventListener("click", async () => {
   try {
     const tab = await getActiveTab();
     if (tab?.id && /^https:\/\/(x|twitter)\.com\//i.test(tab.url || "")) {
-      await sendTabMessage(tab.id, { type: "SET_CONTEXT_AWARENESS", enabled: params.features.context });
+      await sendTabMessage(tab.id, {
+        type: "SET_CONTEXT_AWARENESS",
+        enabled: params.features.context,
+      });
       const response = await sendTabMessage(tab.id, { type: "GET_POST" });
-      if (response?.post && response.post.id === currentPost?.id) currentPost = response.post;
+      if (response?.post && response.post.id === currentPost?.id)
+        currentPost = response.post;
     }
-  } catch { /* The existing post context remains available. */ }
+  } catch {
+    /* The existing post context remains available. */
+  }
   toggleParamsSheet(false);
   generateReply();
 });
@@ -1658,17 +1942,23 @@ function toggleAccountSheet(forceState) {
   const backdrop = $("sheet-backdrop");
   if (!sheet || !backdrop) return;
 
-  const shouldOpen = typeof forceState === "boolean" ? forceState : sheet.classList.contains("sheet-closed");
+  const shouldOpen =
+    typeof forceState === "boolean"
+      ? forceState
+      : sheet.classList.contains("sheet-closed");
 
   $("account-avatar-btn")?.setAttribute("aria-expanded", String(shouldOpen));
   $("credits-pill")?.setAttribute("aria-expanded", String(shouldOpen));
 
   if (shouldOpen) {
-    if (!sheet.contains(document.activeElement)) lastAccountTrigger = document.activeElement;
+    if (!sheet.contains(document.activeElement))
+      lastAccountTrigger = document.activeElement;
     backdrop.classList.remove("hidden");
     sheet.classList.remove("sheet-closed");
     sheet.classList.add("sheet-open");
-    requestAnimationFrame(() => $("btn-close-account-sheet")?.focus({ preventScroll: true }));
+    requestAnimationFrame(() =>
+      $("btn-close-account-sheet")?.focus({ preventScroll: true }),
+    );
   } else {
     backdrop.classList.add("hidden");
     sheet.classList.remove("sheet-open");
@@ -1686,7 +1976,9 @@ $("guest-avatar")?.addEventListener("click", () => {
   setTimeout(() => $("input-manual-token")?.focus(), 180);
 });
 $("credits-pill")?.addEventListener("click", () => toggleAccountSheet());
-$("btn-close-account-sheet")?.addEventListener("click", () => toggleAccountSheet(false));
+$("btn-close-account-sheet")?.addEventListener("click", () =>
+  toggleAccountSheet(false),
+);
 $("btn-guest-paste-token")?.addEventListener("click", () => {
   toggleAccountSheet(true);
   setTimeout(() => $("input-manual-token")?.focus(), 180);
@@ -1696,7 +1988,11 @@ $("signin-pill")?.addEventListener("click", () => {
   chrome.tabs.create({ url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
 });
 $("notice-cta")?.addEventListener("click", () => {
-  chrome.tabs.create({ url: $("notice-cta").dataset.target || `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
+  chrome.tabs.create({
+    url:
+      $("notice-cta").dataset.target ||
+      `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`,
+  });
 });
 $("btn-open-web-dashboard")?.addEventListener("click", () => {
   chrome.tabs.create({ url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
@@ -1705,13 +2001,20 @@ $("btn-open-web-dashboard")?.addEventListener("click", () => {
 $("btn-sync-session")?.addEventListener("click", async () => {
   showToast("Syncing session with open tabs...");
   try {
-    const tabs = await chrome.tabs.query({ url: [`${WEB_APP_URL.replace(/\/$/, "")}/*`] });
+    const tabs = await chrome.tabs.query({
+      url: [`${WEB_APP_URL.replace(/\/$/, "")}/*`],
+    });
     if (!tabs || tabs.length === 0) {
-      chrome.tabs.create({ url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
+      chrome.tabs.create({
+        url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`,
+      });
       return;
     }
     for (const t of tabs) {
-      if (t.id) chrome.tabs.sendMessage(t.id, { type: "TRIGGER_ONEREPLY_SYNC" }).catch(() => {});
+      if (t.id)
+        chrome.tabs
+          .sendMessage(t.id, { type: "TRIGGER_ONEREPLY_SYNC" })
+          .catch(() => {});
     }
     setTimeout(updateUsageBadge, 800);
   } catch {
@@ -1729,17 +2032,22 @@ async function submitManualToken() {
     return;
   }
   if (btn) btn.disabled = true;
-  chrome.runtime.sendMessage({ type: "SAVE_MANUAL_TOKEN", token }, async (res) => {
-    if (btn) btn.disabled = false;
-    if (!res?.success) {
-      showToast(res?.error || "Could not verify token");
-      return;
-    }
-    if (input) input.value = "";
-    toggleAccountSheet(false);
-    await updateUsageBadge();
-    showToast(res.offline ? "Token saved (API offline)" : "Extension connected");
-  });
+  chrome.runtime.sendMessage(
+    { type: "SAVE_MANUAL_TOKEN", token },
+    async (res) => {
+      if (btn) btn.disabled = false;
+      if (!res?.success) {
+        showToast(res?.error || "Could not verify token");
+        return;
+      }
+      if (input) input.value = "";
+      toggleAccountSheet(false);
+      await updateUsageBadge();
+      showToast(
+        res.offline ? "Token saved (API offline)" : "Extension connected",
+      );
+    },
+  );
 }
 
 $("btn-save-manual-token")?.addEventListener("click", submitManualToken);
@@ -1784,71 +2092,86 @@ function updateCreditsUI() {
 }
 
 async function updateUsageBadge() {
-  chrome.runtime.sendMessage({ type: "GET_USAGE" }, (res) => {
-    const signedInEl = $("account-signed-in");
-    const guestEl = $("account-guest");
-    const planBadge = $("plan-badge");
-    const creditsText = $("credits-text");
-    const avatarImg = $("account-avatar-img");
-    const avatarLetter = $("account-avatar-letter");
-    const menuEmail = $("account-menu-email");
-    const menuPlan = $("account-menu-plan");
-    const menuQuota = $("account-menu-quota");
+  const res = await chrome.runtime.sendMessage({ type: "GET_USAGE" }).catch(() => null);
+  const signedInEl = $("account-signed-in");
+  const guestEl = $("account-guest");
+  const planBadge = $("plan-badge");
+  const creditsText = $("credits-text");
+  const avatarImg = $("account-avatar-img");
+  const avatarLetter = $("account-avatar-letter");
+  const menuEmail = $("account-menu-email");
+  const menuPlan = $("account-menu-plan");
+  const menuQuota = $("account-menu-quota");
 
-    if (res?.success && res.usage) {
-      const u = res.usage;
-      isGuest = Boolean(u.isGuest);
-      userPlan = u.plan || "free";
-      userEmail = u.userEmail || "";
-      const userName = u.userName || "";
-      const userImageUrl = u.userImageUrl || "";
-      const limit = u.limit ?? 20;
-      const used = u.generationCount || 0;
-      creditsLeft = typeof u.remaining === "number" ? u.remaining : Math.max(0, limit - used);
+  if (res?.success && res.usage) {
+    const u = res.usage;
+    isGuest = Boolean(u.isGuest);
+    userPlan = u.plan || "free";
+    userEmail = u.userEmail || "";
+    const userName = u.userName || "";
+    const userImageUrl = u.userImageUrl || "";
+    const limit = u.limit ?? 20;
+    const used = u.generationCount || 0;
+    creditsLeft =
+      typeof u.remaining === "number"
+        ? u.remaining
+        : Math.max(0, limit - used);
 
-      if (isGuest) {
-        signedInEl?.classList.add("hidden");
-        guestEl?.classList.remove("hidden");
-        $("btn-sign-out")?.classList.add("hidden");
-      } else {
-        signedInEl?.classList.remove("hidden");
-        guestEl?.classList.add("hidden");
-        $("btn-sign-out")?.classList.remove("hidden");
-      }
-
-      if (planBadge) planBadge.textContent = userPlan === "pro" ? "Pro" : "Free";
-      if (creditsText) creditsText.textContent = `${creditsLeft} left`;
-      if (avatarImg && userImageUrl) {
-        avatarImg.src = userImageUrl;
-        avatarImg.classList.remove("hidden");
-        avatarLetter?.classList.add("hidden");
-      } else {
-        avatarImg?.classList.add("hidden");
-        avatarLetter?.classList.remove("hidden");
-        if (avatarLetter) {
-          const initialSource = userName || userEmail || (u.userId && !u.userId.startsWith("guest") ? u.userId.replace(/^user_/, "") : "D");
-          avatarLetter.textContent = (initialSource[0] || "D").toUpperCase();
-        }
-      }
-      if (menuEmail) {
-        menuEmail.textContent = userEmail || userName || (u.userId && !u.userId.startsWith("guest") ? `Account (${u.userId.slice(0, 12)}...)` : "OneReply Account");
-      }
-      if (menuPlan) menuPlan.textContent = (userPlan || "free").toUpperCase();
-      if (menuQuota) menuQuota.textContent = `${used} / ${limit} drafts used today · Resets at midnight UTC`;
-    } else {
-      isGuest = true;
+    if (isGuest) {
       signedInEl?.classList.add("hidden");
       guestEl?.classList.remove("hidden");
       $("btn-sign-out")?.classList.add("hidden");
-      if (creditsText) creditsText.textContent = "Sign in";
-      if (menuEmail) menuEmail.textContent = "Guest session";
-      if (menuPlan) menuPlan.textContent = "GUEST";
-      if (menuQuota) menuQuota.textContent = "Sign in or paste your Dashboard token to unlock 20 daily credits.";
+    } else {
+      signedInEl?.classList.remove("hidden");
+      guestEl?.classList.add("hidden");
+      $("btn-sign-out")?.classList.remove("hidden");
     }
 
-    // Refresh post notice overlay
-    renderPost(currentPost);
-  });
+    if (planBadge)
+      planBadge.textContent = userPlan === "pro" ? "Pro" : "Free";
+    if (creditsText) creditsText.textContent = `${creditsLeft} left`;
+    if (avatarImg && userImageUrl) {
+      avatarImg.src = userImageUrl;
+      avatarImg.classList.remove("hidden");
+      avatarLetter?.classList.add("hidden");
+    } else {
+      avatarImg?.classList.add("hidden");
+      avatarLetter?.classList.remove("hidden");
+      if (avatarLetter) {
+        const initialSource =
+          userName ||
+          userEmail ||
+          (u.userId && !u.userId.startsWith("guest")
+            ? u.userId.replace(/^user_/, "")
+            : "D");
+        avatarLetter.textContent = (initialSource[0] || "D").toUpperCase();
+      }
+    }
+    if (menuEmail) {
+      menuEmail.textContent =
+        userEmail ||
+        userName ||
+        (u.userId && !u.userId.startsWith("guest")
+          ? `Account (${u.userId.slice(0, 12)}...)`
+          : "OneReply Account");
+    }
+    if (menuPlan) menuPlan.textContent = (userPlan || "free").toUpperCase();
+    if (menuQuota)
+      menuQuota.textContent = `${used} / ${limit} drafts used today · Resets at midnight UTC`;
+  } else {
+    isGuest = true;
+    signedInEl?.classList.add("hidden");
+    guestEl?.classList.remove("hidden");
+    $("btn-sign-out")?.classList.add("hidden");
+    if (creditsText) creditsText.textContent = "Sign in";
+    if (menuEmail) menuEmail.textContent = "Guest session";
+    if (menuPlan) menuPlan.textContent = "GUEST";
+    if (menuQuota)
+      menuQuota.textContent = res?.error || "Sign in or paste your Dashboard token to unlock 20 daily credits.";
+  }
+
+  // Refresh post notice overlay
+  renderPost(currentPost, { skipAutoStart: !inlineDraftReady });
 }
 
 // -----------------------------------------------------------------------------
@@ -1896,8 +2219,15 @@ $("btnBackToReplyBottom")?.addEventListener("click", () => {
 });
 
 async function updateVoiceHeaderPill() {
-  const data = await chrome.storage?.local?.get(["voiceProfile", "voiceProfileMarkdown"]);
-  const profileStr = (data?.voiceProfile || data?.voiceProfileMarkdown || "").trim();
+  const data = await chrome.storage?.local?.get([
+    "voiceProfile",
+    "voiceProfileMarkdown",
+  ]);
+  const profileStr = (
+    data?.voiceProfile ||
+    data?.voiceProfileMarkdown ||
+    ""
+  ).trim();
   hasVoiceProfile = Boolean(profileStr);
 
   const dot = $("voice-dot");
@@ -1937,8 +2267,12 @@ function switchStudioTab(tabName) {
 }
 
 $("studioTabPosts")?.addEventListener("click", () => switchStudioTab("posts"));
-$("studioTabReplies")?.addEventListener("click", () => switchStudioTab("replies"));
-$("studioTabProfile")?.addEventListener("click", () => switchStudioTab("profile"));
+$("studioTabReplies")?.addEventListener("click", () =>
+  switchStudioTab("replies"),
+);
+$("studioTabProfile")?.addEventListener("click", () =>
+  switchStudioTab("profile"),
+);
 
 // Arrow-key navigation across the studio tablist
 $("seg-studio")?.addEventListener("keydown", (e) => {
@@ -2002,19 +2336,37 @@ async function navigateToXTab(subpath) {
 }
 
 $("btnNavPosts")?.addEventListener("click", () => navigateToXTab(""));
-$("btnNavReplies")?.addEventListener("click", () => navigateToXTab("/with_replies"));
+$("btnNavReplies")?.addEventListener("click", () =>
+  navigateToXTab("/with_replies"),
+);
 
 // Voice Studio Tab Guard & Status Checking
 async function checkProfileTabGuard() {
   const tab = await getActiveTab();
-  const stored = await chrome.storage.local.get(["adoptedPosts", "adoptedReplies", "ownerHandle"]);
+  const stored = await chrome.storage.local.get([
+    "adoptedPosts",
+    "adoptedReplies",
+    "ownerHandle",
+  ]);
   const hasPosts = (stored.adoptedPosts || []).length > 0;
   const hasReplies = (stored.adoptedReplies || []).length > 0;
-  const savedHandle = stored.ownerHandle ? `@${stored.ownerHandle.replace(/^@/, "")}` : "";
+  const savedHandle = stored.ownerHandle
+    ? `@${stored.ownerHandle.replace(/^@/, "")}`
+    : "";
 
   if (!tab?.url || !/^https?:\/\/(x|twitter)\.com\//.test(tab.url)) {
-    setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Open X Profile Posts to scan");
-    setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Switch to X Profile Replies to scan");
+    setTrackAGuard(
+      false,
+      hasPosts
+        ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}`
+        : "Open X Profile Posts to scan",
+    );
+    setTrackBGuard(
+      false,
+      hasReplies
+        ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}`
+        : "Switch to X Profile Replies to scan",
+    );
     return;
   }
 
@@ -2032,13 +2384,27 @@ async function checkProfileTabGuard() {
     }
 
     if (!info?.isProfile) {
-      setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Open X Profile Posts to scan");
-      setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Switch to X Profile Replies to scan");
+      setTrackAGuard(
+        false,
+        hasPosts
+          ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}`
+          : "Open X Profile Posts to scan",
+      );
+      setTrackBGuard(
+        false,
+        hasReplies
+          ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}`
+          : "Switch to X Profile Replies to scan",
+      );
       return;
     }
 
-    const profileHandle = String(info.username || "").replace(/^@/, "").toLowerCase();
-    const signedInHandle = String(info.loggedInHandle || "").replace(/^@/, "").toLowerCase();
+    const profileHandle = String(info.username || "")
+      .replace(/^@/, "")
+      .toLowerCase();
+    const signedInHandle = String(info.loggedInHandle || "")
+      .replace(/^@/, "")
+      .toLowerCase();
     if (!signedInHandle || profileHandle !== signedInHandle) {
       setTrackAGuard(false, "Open your own X Profile → Posts to scan");
       setTrackBGuard(false, "Open your own X Profile → Replies to scan");
@@ -2048,17 +2414,37 @@ async function checkProfileTabGuard() {
     if (info.activeTab === "posts") {
       setTrackAGuard(true, `Ready to scan @${info.username}'s posts`);
     } else {
-      setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved · @${info.username}` : "Open X Profile Posts tab to scan");
+      setTrackAGuard(
+        false,
+        hasPosts
+          ? `${stored.adoptedPosts.length} posts saved · @${info.username}`
+          : "Open X Profile Posts tab to scan",
+      );
     }
 
     if (info.activeTab === "replies") {
       setTrackBGuard(true, `Ready to scan @${info.username}'s replies`);
     } else {
-      setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved · @${info.username}` : "Switch to X Profile Replies tab to scan");
+      setTrackBGuard(
+        false,
+        hasReplies
+          ? `${stored.adoptedReplies.length} replies saved · @${info.username}`
+          : "Switch to X Profile Replies tab to scan",
+      );
     }
   } catch {
-    setTrackAGuard(false, hasPosts ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Open X Profile Posts to scan");
-    setTrackBGuard(false, hasReplies ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}` : "Switch to X Profile Replies to scan");
+    setTrackAGuard(
+      false,
+      hasPosts
+        ? `${stored.adoptedPosts.length} posts saved${savedHandle ? ` · ${savedHandle}` : ""}`
+        : "Open X Profile Posts to scan",
+    );
+    setTrackBGuard(
+      false,
+      hasReplies
+        ? `${stored.adoptedReplies.length} replies saved${savedHandle ? ` · ${savedHandle}` : ""}`
+        : "Switch to X Profile Replies to scan",
+    );
   }
 }
 
@@ -2086,10 +2472,15 @@ function setTrackBGuard(ready, message) {
 
 function updateVoiceFooter(postCount, replyCount, hasProfile) {
   if ($("voice-footer-label")) {
-    $("voice-footer-label").textContent = `${postCount} posts · ${replyCount} replies · ${hasProfile ? "Profile active" : (postCount + replyCount > 0 ? "Ready to build" : "No profile yet")}`;
+    $("voice-footer-label").textContent =
+      `${postCount} posts · ${replyCount} replies · ${hasProfile ? "Profile active" : postCount + replyCount > 0 ? "Ready to build" : "No profile yet"}`;
   }
   if ($("voice-footer-dot")) {
-    $("voice-footer-dot").style.background = hasProfile ? "var(--good)" : (postCount + replyCount > 0 ? "var(--warn)" : "var(--warn)");
+    $("voice-footer-dot").style.background = hasProfile
+      ? "var(--good)"
+      : postCount + replyCount > 0
+        ? "var(--warn)"
+        : "var(--warn)";
   }
 }
 
@@ -2109,18 +2500,26 @@ async function refreshVoiceStudio() {
 
   const posts = data.adoptedPosts || data.voicePosts || [];
   const replies = data.adoptedReplies || data.voiceReplies || [];
-  const handle = data.ownerHandle ? `@${data.ownerHandle.replace(/^@/, "")}` : "";
+  const handle = data.ownerHandle
+    ? `@${data.ownerHandle.replace(/^@/, "")}`
+    : "";
   const total = posts.length + replies.length;
   const hasProfile = Boolean(data.voiceProfile && data.voiceProfile.trim());
 
-  if ($("postsCountBadge")) $("postsCountBadge").textContent = `${posts.length} / 40`;
-  if ($("repliesCountBadge")) $("repliesCountBadge").textContent = `${replies.length} / 50`;
-  if ($("studioPostsCount")) $("studioPostsCount").textContent = String(posts.length);
-  if ($("studioRepliesCount")) $("studioRepliesCount").textContent = String(replies.length);
+  if ($("postsCountBadge"))
+    $("postsCountBadge").textContent = `${posts.length} / 40`;
+  if ($("repliesCountBadge"))
+    $("repliesCountBadge").textContent = `${replies.length} / 50`;
+  if ($("studioPostsCount"))
+    $("studioPostsCount").textContent = String(posts.length);
+  if ($("studioRepliesCount"))
+    $("studioRepliesCount").textContent = String(replies.length);
 
   // Sync Stats in Profile Tab
-  if ($("voice-stat-posts")) $("voice-stat-posts").textContent = String(posts.length);
-  if ($("voice-stat-replies")) $("voice-stat-replies").textContent = String(replies.length);
+  if ($("voice-stat-posts"))
+    $("voice-stat-posts").textContent = String(posts.length);
+  if ($("voice-stat-replies"))
+    $("voice-stat-replies").textContent = String(replies.length);
 
   updateVoiceFooter(posts.length, replies.length, hasProfile);
 
@@ -2135,14 +2534,16 @@ async function refreshVoiceStudio() {
   }
 
   if ($("postsScanStatus")) {
-    $("postsScanStatus").textContent = posts.length > 0
-      ? `Saved ${posts.length} posts${handle ? ` from ${handle}` : ""}.`
-      : "No posts adopted yet. Click 'Scan posts' to begin.";
+    $("postsScanStatus").textContent =
+      posts.length > 0
+        ? `Saved ${posts.length} posts${handle ? ` from ${handle}` : ""}.`
+        : "No posts adopted yet. Click 'Scan posts' to begin.";
   }
   if ($("repliesScanStatus")) {
-    $("repliesScanStatus").textContent = replies.length > 0
-      ? `Saved ${replies.length} replies${handle ? ` from ${handle}` : ""}.`
-      : "No replies adopted yet. Click 'Scan replies' to begin.";
+    $("repliesScanStatus").textContent =
+      replies.length > 0
+        ? `Saved ${replies.length} replies${handle ? ` from ${handle}` : ""}.`
+        : "No replies adopted yet. Click 'Scan replies' to begin.";
   }
 
   renderPostsPreview(posts, handle);
@@ -2150,11 +2551,14 @@ async function refreshVoiceStudio() {
 
   const buildBtn = $("btnBuildProfile");
   const buildStatus = $("buildProfileStatus");
-  if (buildBtn) buildBtn.disabled = total === 0 || isBuildingVoiceProfile || isEditingProfile;
+  if (buildBtn)
+    buildBtn.disabled =
+      total === 0 || isBuildingVoiceProfile || isEditingProfile;
   if (buildStatus && !isBuildingVoiceProfile && !buildStatus.dataset.result) {
-    buildStatus.textContent = total === 0
-      ? "Adopt at least one post or reply to synthesize your profile."
-      : `${total} samples ready for voice synthesis (${posts.length} posts + ${replies.length} replies).`;
+    buildStatus.textContent =
+      total === 0
+        ? "Adopt at least one post or reply to synthesize your profile."
+        : `${total} samples ready for voice synthesis (${posts.length} posts + ${replies.length} replies).`;
   }
 
   if (!isEditingProfile) updateProfileView(data.voiceProfile);
@@ -2162,34 +2566,67 @@ async function refreshVoiceStudio() {
   if ($("txtVoiceNotes")) {
     const notes = data.voiceNotes ?? data.customInstructions ?? "";
     $("txtVoiceNotes").value = notes;
-    if ($("customRulesCount")) $("customRulesCount").textContent = `${notes.length} / 5000`;
+    if ($("customRulesCount"))
+      $("customRulesCount").textContent = `${notes.length} / 5000`;
   }
 }
 
 async function syncVoiceFromCloud() {
   try {
-    const result = await new Promise((resolve) => chrome.runtime.sendMessage({ type: "SYNC_VOICE", action: "load" }, resolve));
+    const result = await new Promise((resolve) =>
+      chrome.runtime.sendMessage(
+        { type: "SYNC_VOICE", action: "load" },
+        resolve,
+      ),
+    );
     const cloud = result?.data;
     if (!result?.success || !cloud) return;
-    if (cloud.profileMarkdown || cloud.customGuidance) {
+    if (!cloud.profileMarkdown && !cloud.customGuidance) {
+      const local = await chrome.storage.local.get(["voiceProfile", "customInstructions"]);
+      if (local.voiceProfile || local.customInstructions) {
+        await syncVoiceToCloud();
+      }
+    } else {
       await chrome.storage.local.set({
-        ...(cloud.profileMarkdown ? { voiceProfile: cloud.profileMarkdown } : {}),
-        ...(cloud.customGuidance ? { customInstructions: cloud.customGuidance } : {}),
+        ...(cloud.profileMarkdown
+          ? { voiceProfile: cloud.profileMarkdown }
+          : {}),
+        ...(cloud.customGuidance
+          ? { customInstructions: cloud.customGuidance }
+          : {}),
       });
     }
-  } catch { /* Offline: keep the extension-local voice settings. */ }
+  } catch {
+    /* Offline: keep the extension-local voice settings. */
+  }
 }
 
 async function syncVoiceToCloud() {
   try {
-    const local = await chrome.storage.local.get(["voiceProfile", "customInstructions"]);
-    const result = await new Promise((resolve) => chrome.runtime.sendMessage({
-      type: "SYNC_VOICE", action: "save",
-      profileMarkdown: local.voiceProfile || "",
-      customGuidance: local.customInstructions || "",
-    }, resolve));
-    if (result?.error) showToast("Voice profile saved on this device. Sign in to sync it.");
-  } catch { showToast("Voice profile saved on this device. Cloud sync is unavailable."); }
+    const local = await chrome.storage.local.get([
+      "voiceProfile",
+      "customInstructions",
+    ]);
+    const result = await new Promise((resolve) =>
+      chrome.runtime.sendMessage(
+        {
+          type: "SYNC_VOICE",
+          action: "save",
+          profileMarkdown: local.voiceProfile || "",
+          customGuidance: local.customInstructions || "",
+        },
+        resolve,
+      ),
+    );
+    if (!result?.success) {
+      showToast(`Voice profile saved on this device. Cloud sync failed${result?.error ? `: ${String(result.error).slice(0, 120)}` : "."}`);
+      return false;
+    }
+    return true;
+  } catch {
+    showToast("Voice profile saved on this device. Cloud sync is unavailable.");
+    return false;
+  }
 }
 
 // Sample Preview Renderers & Management
@@ -2300,8 +2737,13 @@ $("btnTogglePostsPreview")?.addEventListener("click", () => {
   postsPreviewVisible = !postsPreviewVisible;
   $("postsPreviewList")?.classList.toggle("hidden", !postsPreviewVisible);
   if ($("btnTogglePostsPreview")) {
-    $("btnTogglePostsPreview").textContent = postsPreviewVisible ? "Hide samples" : "Show samples";
-    $("btnTogglePostsPreview").setAttribute("aria-expanded", String(postsPreviewVisible));
+    $("btnTogglePostsPreview").textContent = postsPreviewVisible
+      ? "Hide samples"
+      : "Show samples";
+    $("btnTogglePostsPreview").setAttribute(
+      "aria-expanded",
+      String(postsPreviewVisible),
+    );
   }
 });
 
@@ -2309,8 +2751,13 @@ $("btnToggleRepliesPreview")?.addEventListener("click", () => {
   repliesPreviewVisible = !repliesPreviewVisible;
   $("repliesPreviewList")?.classList.toggle("hidden", !repliesPreviewVisible);
   if ($("btnToggleRepliesPreview")) {
-    $("btnToggleRepliesPreview").textContent = repliesPreviewVisible ? "Hide samples" : "Show samples";
-    $("btnToggleRepliesPreview").setAttribute("aria-expanded", String(repliesPreviewVisible));
+    $("btnToggleRepliesPreview").textContent = repliesPreviewVisible
+      ? "Hide samples"
+      : "Show samples";
+    $("btnToggleRepliesPreview").setAttribute(
+      "aria-expanded",
+      String(repliesPreviewVisible),
+    );
   }
 });
 
@@ -2320,7 +2767,8 @@ $("btnScanPosts")?.addEventListener("click", async () => {
   if (!tab?.id) return;
 
   if (isScanningPosts) {
-    if ($("postsScanStatus")) $("postsScanStatus").textContent = "Stopping scan…";
+    if ($("postsScanStatus"))
+      $("postsScanStatus").textContent = "Stopping scan…";
     try {
       await chrome.tabs.sendMessage(tab.id, { type: "STOP_SCAN" });
     } catch {}
@@ -2333,7 +2781,8 @@ $("btnScanPosts")?.addEventListener("click", async () => {
     btn.textContent = "Stop scan";
     btn.classList.add("scanning");
   }
-  if ($("postsScanStatus")) $("postsScanStatus").textContent = "Scanning visible posts on X…";
+  if ($("postsScanStatus"))
+    $("postsScanStatus").textContent = "Scanning visible posts on X…";
 
   try {
     const response = await sendTabMessage(tab.id, {
@@ -2343,13 +2792,17 @@ $("btnScanPosts")?.addEventListener("click", async () => {
     });
 
     if (response?.error) {
-      if ($("postsScanStatus")) $("postsScanStatus").textContent = response.error;
+      if ($("postsScanStatus"))
+        $("postsScanStatus").textContent = response.error;
     } else if (response?.posts) {
       if (response.username) {
         await chrome.storage.local.set({ ownerHandle: response.username });
       }
 
-      const stored = await chrome.storage.local.get(["adoptedPosts", "voicePosts"]);
+      const stored = await chrome.storage.local.get([
+        "adoptedPosts",
+        "voicePosts",
+      ]);
       const currentList = stored.adoptedPosts || stored.voicePosts || [];
 
       const map = new Map();
@@ -2368,10 +2821,12 @@ $("btnScanPosts")?.addEventListener("click", async () => {
 
       postsPreviewVisible = true;
       $("postsPreviewList")?.classList.remove("hidden");
-      if ($("btnTogglePostsPreview")) $("btnTogglePostsPreview").textContent = "Hide";
+      if ($("btnTogglePostsPreview"))
+        $("btnTogglePostsPreview").textContent = "Hide";
     }
   } catch (err) {
-    if ($("postsScanStatus")) $("postsScanStatus").textContent = err.message || "Scan interrupted.";
+    if ($("postsScanStatus"))
+      $("postsScanStatus").textContent = err.message || "Scan interrupted.";
   } finally {
     isScanningPosts = false;
     if (btn) {
@@ -2393,7 +2848,8 @@ $("btnScanReplies")?.addEventListener("click", async () => {
   if (!tab?.id) return;
 
   if (isScanningReplies) {
-    if ($("repliesScanStatus")) $("repliesScanStatus").textContent = "Stopping scan…";
+    if ($("repliesScanStatus"))
+      $("repliesScanStatus").textContent = "Stopping scan…";
     try {
       await chrome.tabs.sendMessage(tab.id, { type: "STOP_SCAN" });
     } catch {}
@@ -2406,7 +2862,8 @@ $("btnScanReplies")?.addEventListener("click", async () => {
     btn.textContent = "Stop scan";
     btn.classList.add("scanning");
   }
-  if ($("repliesScanStatus")) $("repliesScanStatus").textContent = "Scanning replies on X…";
+  if ($("repliesScanStatus"))
+    $("repliesScanStatus").textContent = "Scanning replies on X…";
 
   try {
     const response = await sendTabMessage(tab.id, {
@@ -2416,13 +2873,17 @@ $("btnScanReplies")?.addEventListener("click", async () => {
     });
 
     if (response?.error) {
-      if ($("repliesScanStatus")) $("repliesScanStatus").textContent = response.error;
+      if ($("repliesScanStatus"))
+        $("repliesScanStatus").textContent = response.error;
     } else if (response?.posts) {
       if (response.username) {
         await chrome.storage.local.set({ ownerHandle: response.username });
       }
 
-      const stored = await chrome.storage.local.get(["adoptedReplies", "voiceReplies"]);
+      const stored = await chrome.storage.local.get([
+        "adoptedReplies",
+        "voiceReplies",
+      ]);
       const currentList = stored.adoptedReplies || stored.voiceReplies || [];
 
       const map = new Map();
@@ -2441,10 +2902,12 @@ $("btnScanReplies")?.addEventListener("click", async () => {
 
       repliesPreviewVisible = true;
       $("repliesPreviewList")?.classList.remove("hidden");
-      if ($("btnToggleRepliesPreview")) $("btnToggleRepliesPreview").textContent = "Hide";
+      if ($("btnToggleRepliesPreview"))
+        $("btnToggleRepliesPreview").textContent = "Hide";
     }
   } catch (err) {
-    if ($("repliesScanStatus")) $("repliesScanStatus").textContent = err.message || "Scan interrupted.";
+    if ($("repliesScanStatus"))
+      $("repliesScanStatus").textContent = err.message || "Scan interrupted.";
   } finally {
     isScanningReplies = false;
     if (btn) {
@@ -2482,7 +2945,9 @@ function renderMarkdownVoiceProfile(text) {
         html += "</div>";
         inList = false;
       }
-      const title = escapeHTML(line.replace(/^#+\s*/, "").replace(/^\*\*(.+)\*\*$/, "$1"));
+      const title = escapeHTML(
+        line.replace(/^#+\s*/, "").replace(/^\*\*(.+)\*\*$/, "$1"),
+      );
       html += `<div class="voice-profile-heading mt-1">${title}</div>`;
     } else if (line.startsWith("- ") || line.startsWith("* ")) {
       if (!inList) {
@@ -2496,7 +2961,9 @@ function renderMarkdownVoiceProfile(text) {
         html += "</div>";
         inList = false;
       }
-      const quote = escapeHTML(line.replace(/^>\s*/, "").replace(/^\*([^*]+)\*$/, "$1"));
+      const quote = escapeHTML(
+        line.replace(/^>\s*/, "").replace(/^\*([^*]+)\*$/, "$1"),
+      );
       html += `<blockquote class="voice-profile-quote">${quote}</blockquote>`;
     } else {
       if (inList) {
@@ -2529,8 +2996,10 @@ function updateProfileView(profileText) {
     }
     if (editBtn) editBtn.classList.remove("hidden");
     if (meta) {
-      meta.className = "badge-good px-2 py-0.5 text-[10px] font-medium shrink-0";
-      meta.innerHTML = '<span class="w-1 h-1 rounded-full" style="background: var(--good)"></span>Active';
+      meta.className =
+        "badge-good px-2 py-0.5 text-[10px] font-medium shrink-0";
+      meta.innerHTML =
+        '<span class="w-1 h-1 rounded-full" style="background: var(--good)"></span>Active';
     }
   } else {
     if (card) {
@@ -2547,7 +3016,8 @@ function updateProfileView(profileText) {
     }
     if (editBtn) editBtn.classList.add("hidden");
     if (meta) {
-      meta.className = "pill px-2 py-0.5 rounded-full text-[10px] font-medium t-muted shrink-0";
+      meta.className =
+        "pill px-2 py-0.5 rounded-full text-[10px] font-medium t-muted shrink-0";
       meta.textContent = "not built yet";
     }
   }
@@ -2599,7 +3069,10 @@ $("btnEditProfile")?.addEventListener("click", async () => {
 
   editBtn.disabled = cancelBtn.disabled = txt.readOnly = true;
   try {
-    await chrome.storage.local.set({ voiceProfile: profile, voiceProfileUpdatedAt: Date.now() });
+    await chrome.storage.local.set({
+      voiceProfile: profile,
+      voiceProfileUpdatedAt: Date.now(),
+    });
     isEditingProfile = false;
     updateProfileView(profile);
     buildBtn.disabled = buildWasDisabledBeforeEdit;
@@ -2623,14 +3096,16 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
   if (btn) {
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
-    btn.innerHTML = '<span class="voice-loading-spinner" aria-hidden="true"></span><span>Reading your examples…</span>';
+    btn.innerHTML =
+      '<span class="voice-loading-spinner" aria-hidden="true"></span><span>Reading your examples…</span>';
   }
   if (status) {
     delete status.dataset.result;
     status.style.removeProperty("color");
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    status.innerHTML = '<span class="voice-progress-track" aria-hidden="true"><span></span></span><span>Analyzing your replies, posts, and thinking notes. This can take a little while…</span>';
+    status.innerHTML =
+      '<span class="voice-progress-track" aria-hidden="true"><span></span></span><span>Analyzing your replies, posts, and thinking notes. This can take a little while…</span>';
     status.classList.add("voice-progress-status");
   }
 
@@ -2648,7 +3123,9 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
     const replies = data.adoptedReplies || data.voiceReplies || [];
 
     if (posts.length + replies.length === 0) {
-      throw new Error("Adopt posts or replies first before synthesizing profile.");
+      throw new Error(
+        "Adopt posts or replies first before synthesizing profile.",
+      );
     }
 
     const response = await new Promise((resolve, reject) => {
@@ -2660,7 +3137,8 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
           notes: data.voiceNotes ?? data.customInstructions ?? "",
         },
         (res) => {
-          if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+          if (chrome.runtime.lastError)
+            reject(new Error(chrome.runtime.lastError.message));
           else if (res?.error) reject(new Error(res.error));
           else resolve(res);
         },
@@ -2668,12 +3146,15 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
     });
 
     let profile = (response?.profile || "").trim();
-    const fenceMatch = profile.match(/^```(?:markdown)?\s*\n?([\s\S]*?)\n?```$/i);
+    const fenceMatch = profile.match(
+      /^```(?:markdown)?\s*\n?([\s\S]*?)\n?```$/i,
+    );
     if (fenceMatch) {
       profile = fenceMatch[1].trim();
     }
 
-    if (!profile) throw new Error("Voice synthesis returned an empty profile. Try again.");
+    if (!profile)
+      throw new Error("Voice synthesis returned an empty profile. Try again.");
 
     await chrome.storage.local.set({
       voiceProfile: profile,
@@ -2686,7 +3167,8 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
     updateVoiceFooter(posts.length, replies.length, true);
     if (status) {
       status.dataset.result = "success";
-      status.textContent = "Voice profile ready. Your writing and thinking patterns are included.";
+      status.textContent =
+        "Voice profile ready. Your writing and thinking patterns are included.";
       status.classList.remove("voice-progress-status");
     }
     showToast("Voice profile synthesized ✓");
@@ -2694,7 +3176,9 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
   } catch (err) {
     const message = err.message || "Failed to synthesize profile.";
     if (status) {
-      status.textContent = /fetch|network|failed to fetch|offline/i.test(message)
+      status.textContent = /fetch|network|failed to fetch|offline/i.test(
+        message,
+      )
         ? "Could not reach OneReply API. Check that the backend is running, then try again."
         : message;
       status.dataset.result = "error";
@@ -2706,14 +3190,18 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
     if (btn) {
       btn.disabled = false;
       btn.removeAttribute("aria-busy");
-      btn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 10V3L4 14h7v7l9-11h-7z" /></svg><span>Synthesize voice profile</span>';
+      btn.innerHTML =
+        '<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 10V3L4 14h7v7l9-11h-7z" /></svg><span>Synthesize voice profile</span>';
     }
   }
 });
 
 $("btnSaveRules")?.addEventListener("click", async () => {
   const notes = $("txtVoiceNotes") ? $("txtVoiceNotes").value : "";
-  await chrome.storage.local.set({ voiceNotes: notes, customInstructions: notes });
+  await chrome.storage.local.set({
+    voiceNotes: notes,
+    customInstructions: notes,
+  });
   await syncVoiceToCloud();
   const feedback = $("saveRulesFeedback");
   if (feedback) feedback.textContent = "Rules saved ✓";
@@ -2725,7 +3213,8 @@ $("btnSaveRules")?.addEventListener("click", async () => {
 
 $("txtVoiceNotes")?.addEventListener("input", () => {
   const len = $("txtVoiceNotes").value.length;
-  if ($("customRulesCount")) $("customRulesCount").textContent = `${len} / 5000`;
+  if ($("customRulesCount"))
+    $("customRulesCount").textContent = `${len} / 5000`;
 });
 
 // Reactive Tab change listeners for Voice Studio
@@ -2752,12 +3241,38 @@ chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo) => {
 // -----------------------------------------------------------------------------
 // 15. INITIALIZATION
 // -----------------------------------------------------------------------------
-function applySyncedPreferences(saved) {
+// Listen for background post context broadcast
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type === "INLINE_DRAFT_READY" && inlineDraftReady) {
+    getActiveTab().then((tab) => {
+      if (tab?.id !== sender.tab?.id) return;
+      if (isDrafting) showToast("A draft is already generating");
+      else refreshPost();
+    }).catch(() => {});
+  }
+  if (message?.type === "POST_CONTEXT") {
+    renderPost(message.post || null);
+  }
+  if (message?.type === "VOICE_UPDATED") {
+    if (!isEditingProfile) refreshVoiceStudio();
+  }
+  if (message?.type === "PREFERENCES_UPDATED" && message.preferences) {
+    const saved = message.preferences;
     params = {
-      style: ["Plain", "Sharp", "Expert"].includes(saved.style) ? saved.style : defaultParams.style,
-      length: ["Short", "Medium", "Full"].includes(saved.length) ? saved.length : defaultParams.length,
-      tone: ["Friendly", "Empathetic", "Witty", "Bold"].includes(saved.tone) ? saved.tone : defaultParams.tone,
-      approach: ["auto", "value_first", "contrarian", "question"].includes(saved.tactic) ? saved.tactic : defaultParams.approach,
+      style: ["Plain", "Sharp", "Expert"].includes(saved.style)
+        ? saved.style
+        : defaultParams.style,
+      length: ["Short", "Medium", "Full"].includes(saved.length)
+        ? saved.length
+        : defaultParams.length,
+      tone: ["Friendly", "Empathetic", "Witty", "Bold"].includes(saved.tone)
+        ? saved.tone
+        : defaultParams.tone,
+      approach: ["auto", "value_first", "contrarian", "question"].includes(
+        saved.tactic,
+      )
+        ? saved.tactic
+        : defaultParams.approach,
       features: {
         voice: saved.useMyVoice !== false,
         emojis: saved.allowEmoji !== false,
@@ -2765,28 +3280,20 @@ function applySyncedPreferences(saved) {
         context: saved.contextAware !== false,
         algo: Boolean(saved.algoMode),
         softPitch: saved.pitch === "soft",
-        autoStart: saved.autoStart === true,
       },
     };
-    chrome.storage.local.set({ [STORAGE_KEY]: params });
+    if (typeof saved.autoStart === "boolean") {
+      autoStartEnabled = saved.autoStart;
+      renderAutoStartButton();
+      chrome.storage?.local?.set?.({ oneReplyAutoStart: autoStartEnabled });
+    }
+    chrome.storage.local.set({ oneReplyDials: saved, [STORAGE_KEY]: params });
     renderParamsUI();
-}
-
-// Listen for background post context broadcast
-chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type === "POST_CONTEXT") {
-    renderPost(message.post || null);
-  }
-  if (message?.type === "PREFERENCES_UPDATED" && message.preferences) {
-    applySyncedPreferences(message.preferences);
   }
 });
 
 // Listen for storage changes (e.g. auth token synced from tab)
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.oneReplyDials?.newValue) {
-    applySyncedPreferences(changes.oneReplyDials.newValue);
-  }
   if (area === "local" && (changes.clerk_token || changes.authToken)) {
     updateUsageBadge();
   }
@@ -2801,19 +3308,23 @@ window.addEventListener("load", async () => {
   renderAngleSuggestions();
   await updateVoiceHeaderPill();
   await updateUsageBadge();
+  inlineDraftReady = true;
   await refreshPost();
   requestAnimationFrame(renderLoop);
 });
 
-function syncAutoStartButton() {
-  const btn = $("btn-toggle-autostart");
-  if (!btn) return;
-  const on = params.features.autoStart === true;
-  btn.textContent = on ? "On" : "Off";
-  btn.setAttribute("aria-pressed", String(on));
+const inlineToggle = $("btn-toggle-inline");
+function renderInlineToggle(enabled) {
+  if (!inlineToggle) return;
+  inlineToggle.setAttribute("aria-pressed", String(enabled));
+  inlineToggle.textContent = enabled ? "On" : "Off";
 }
-$("btn-toggle-autostart")?.addEventListener("click", async () => {
-  params.features.autoStart = !params.features.autoStart;
-  syncAutoStartButton();
-  await saveParams(`Auto-generate ${params.features.autoStart ? "on" : "off"} · Saved`);
+chrome.storage.local.get("oneReplyShowInline").then((data) => renderInlineToggle(data.oneReplyShowInline !== false));
+inlineToggle?.addEventListener("click", async () => {
+  const enabled = inlineToggle.getAttribute("aria-pressed") !== "true";
+  renderInlineToggle(enabled);
+  await chrome.storage.local.set({ oneReplyShowInline: enabled });
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.oneReplyShowInline) renderInlineToggle(changes.oneReplyShowInline.newValue !== false);
 });

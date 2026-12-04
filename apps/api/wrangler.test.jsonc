@@ -40,7 +40,8 @@
     "DODO_BRAND_ID": "brnd_0NtG6DXxFadwO5ohLFMp1",
     "DODO_CREATOR_PRODUCT_ID": "pdt_0NtG6J8XqrVSmcskldFGv",
     "DODO_BILLING_ENABLED": "true",
-    "DODO_CHECKOUT_APPROVED": "true"
+    "DODO_CHECKOUT_APPROVED": "true",
+    "LANGFUSE_LOG_CONTENT": "true"
   },
   "observability": {
     "enabled": true,

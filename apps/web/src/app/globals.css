@@ -732,7 +732,7 @@ html.light {
   [data-surface="field"] {
     --surface-face: var(--primitive-field-face);
     --surface-rim: var(--primitive-edge);
-    --surface-rim-top: var(--primitive-catchlight);
+    --surface-rim-top: var(--primitive-edge);
     --surface-depth: var(--primitive-shadow-drop);
   }
   [data-surface="fill"] {

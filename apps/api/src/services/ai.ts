@@ -13,6 +13,7 @@ export interface UnifiedGenerationResult {
   reasoning: string;
   provider: "groq" | "nvidia";
   model: string;
+  fallbackUsed?: boolean;
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 }
 
@@ -54,6 +55,7 @@ export async function executeGeneration(
   let rawOutput = "";
   let reasoning = "";
   let providerUsed: "groq" | "nvidia" = "groq";
+  let fallbackUsed = false;
   let usage: UnifiedGenerationResult["usage"];
 
   const groqModel = env.GROQ_MODEL || "qwen/qwen3.8-27b";
@@ -91,6 +93,7 @@ export async function executeGeneration(
         reasoning = nvidiaRes.reasoning;
         providerUsed = "nvidia";
         modelUsed = nvidiaRes.model;
+        fallbackUsed = true;
         usage = nvidiaRes.usage;
       } else {
         throw new AiProviderError("All configured AI providers failed.", "groq", groqModel, { cause: groqErr });
@@ -179,6 +182,7 @@ export async function executeGeneration(
     reasoning,
     provider: providerUsed,
     model: modelUsed,
+    fallbackUsed,
     usage,
   };
 }

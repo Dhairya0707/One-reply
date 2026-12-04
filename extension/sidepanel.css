@@ -1914,12 +1914,37 @@ video {
       .tag {
         display: inline-flex;
         align-items: center;
+        gap: 4px;
         padding: 2px 7px;
         border-radius: 6px;
+        border: 1px solid var(--border);
         background: var(--tag-bg);
         color: var(--tag-fg);
-        font-size: 10px;
+        font-size: 10.5px;
         font-weight: 500;
+        line-height: 1.3;
+      }
+      .context-thumb {
+        position: relative;
+        height: 22px;
+        padding: 0 7px;
+        gap: 4px;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--tag-bg);
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--tag-fg);
+        font-size: 10.5px;
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .context-thumb.hidden,
+      .context-thumb:empty {
+        display: none;
       }
 
       .pill {
@@ -3143,4 +3168,45 @@ html.light [role="radio"]:focus-visible {
   .toast {
     animation: none !important;
   }
+}
+.post-summary-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.post-summary-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.post-summary-tags:empty {
+  display: none;
+}
+
+.context-chevron {
+  transition: transform 160ms ease;
+}
+
+#btn-toggle-context[aria-expanded="true"] .context-chevron {
+  transform: rotate(180deg);
+}
+
+#btn-toggle-context[aria-expanded="true"] #context-media-thumb {
+  display: none;
+}
+
+.border-\[var\(--border\)\] {
+  border-color: var(--border);
+}
+
+.bg-\[var\(--soft-bg\)\] {
+  background-color: var(--soft-bg);
+}
+
+.focus\:border-\[var\(--accent\)\]:focus {
+  border-color: var(--accent);
 }

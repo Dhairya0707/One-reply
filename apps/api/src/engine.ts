@@ -228,7 +228,7 @@ export function assembleReplyPrompt({
 
   const threadContextBlock =
     contextAware && Array.isArray(threadComments) && threadComments.length > 0
-      ? `THREAD COMMENTS (${threadComments.length} existing replies - do NOT repeat their points):\n${threadComments.slice(0, 3).map((c) => `• ${c.handle}: "${c.text}"`).join("\n")}`
+      ? `THREAD COMMENTS (${threadComments.length} existing replies - do NOT repeat their points):\n${threadComments.slice(0, 10).map((c) => `• ${c.handle}: "${c.text}"`).join("\n")}`
       : "";
 
   const userTakeBlock =

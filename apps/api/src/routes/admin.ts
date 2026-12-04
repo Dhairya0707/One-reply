@@ -6,6 +6,7 @@ import { verifyToken } from "@clerk/backend";
 import type { Bindings, Variables } from "../types";
 import { adminAuth } from "../middleware/adminAuth";
 import { getUtcDateAndReset, resolveEntitlements } from "../services/entitlements";
+import { getAdminObservability } from "../services/adminObservability";
 import { isCheckoutAvailable } from "./billing";
 
 export const adminRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -109,6 +110,14 @@ adminRoute.get("/api/admin/overview", async (c) => {
       failedRequests: todayFailures?.failed_requests ?? 0,
     },
   });
+});
+
+adminRoute.get("/api/admin/observability", async (c) => {
+  const rawHours = Number.parseInt(c.req.query("hours") || "24", 10);
+  const windowHours = rawHours === 168 ? 168 : 24;
+  const probeGroq = c.req.query("probeGroq") === "1";
+  const payload = await getAdminObservability(c.env, windowHours, probeGroq);
+  return c.json(payload);
 });
 
 adminRoute.get("/api/admin/users", async (c) => {

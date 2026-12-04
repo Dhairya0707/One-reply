@@ -29,6 +29,9 @@ export interface Bindings {
   LANGFUSE_PUBLIC_KEY?: string;
   LANGFUSE_SECRET_KEY?: string;
   LANGFUSE_BASE_URL?: string;
+  LANGFUSE_LOG_CONTENT?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
   CLERK_WEBHOOK_SECRET?: string;
   ADMIN_BOOTSTRAP_USER_IDS?: string;
   RELEASE_VERSION?: string;

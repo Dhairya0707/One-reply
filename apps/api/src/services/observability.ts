@@ -45,6 +45,19 @@ export interface LangfuseAiMetadata {
   totalTokens?: number | null;
   environment?: string;
   release?: string;
+  userId?: string;
+  plan?: string;
+  fallbackUsed?: boolean;
+  errorMessage?: string;
+  metadata?: Record<string, string | number | boolean | null | undefined>;
+  input?: unknown;
+  output?: unknown;
+}
+
+function serializeTelemetryPayload(value: unknown, maxChars = 16000): string {
+  const raw = typeof value === "string" ? value : JSON.stringify(value);
+  if (raw.length <= maxChars) return raw;
+  return `${raw.slice(0, maxChars)}…[truncated]`;
 }
 
 export function emitLangfuseMetadata(
@@ -55,17 +68,37 @@ export function emitLangfuseMetadata(
   if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY) return;
   const baseUrl = (env.LANGFUSE_BASE_URL || "https://cloud.langfuse.com").replace(/\/$/, "");
   const auth = btoa(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`);
+  const logContent = env.LANGFUSE_LOG_CONTENT === "true";
   const startedAt = new Date(Date.now() - Math.max(0, meta.latencyMs)).toISOString();
   const endedAt = new Date().toISOString();
   const spanId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-  const common = {
+  const extraMetaEntries = Object.entries(meta.metadata || {})
+    .filter(([, v]) => v !== undefined && v !== null)
+    .map(([k, v]) => [`langfuse.trace.metadata.${k}`, String(v)] as const);
+
+  const common: Record<string, string> = {
     "langfuse.trace.name": `onereply.${meta.operation}`,
     "langfuse.trace.metadata.requestId": meta.requestId,
     "langfuse.trace.metadata.provider": meta.provider,
     "langfuse.trace.metadata.outcome": meta.outcome,
     "langfuse.environment": meta.environment || "production",
     ...(meta.release ? { "langfuse.release": meta.release } : {}),
+    ...(meta.plan ? { "langfuse.trace.metadata.plan": meta.plan } : {}),
+    ...(typeof meta.fallbackUsed === "boolean"
+      ? { "langfuse.trace.metadata.fallbackUsed": String(meta.fallbackUsed) }
+      : {}),
+    ...(logContent && meta.userId ? { "langfuse.user.id": meta.userId } : {}),
+    ...(logContent && meta.errorMessage
+      ? { "langfuse.trace.metadata.errorMessage": meta.errorMessage.slice(0, 500) }
+      : {}),
+    ...Object.fromEntries(extraMetaEntries),
   };
+
+  const serializedInput =
+    logContent && meta.input !== undefined ? serializeTelemetryPayload(meta.input) : null;
+  const serializedOutput =
+    logContent && meta.output !== undefined ? serializeTelemetryPayload(meta.output) : null;
+
   const rootId = spanId();
   const generationId = spanId();
   const observation = (id: string, name: string, type: string) => ({
@@ -81,32 +114,68 @@ export function emitLangfuseMetadata(
       ...Object.entries(common).map(([key, value]) => ({ key, value: { stringValue: String(value) } })),
     ],
     ...(meta.outcome === "succeeded" ? {} : {
-      status: { code: 2, message: meta.outcome },
+      status: { code: 2, message: meta.errorMessage || meta.outcome },
     }),
   });
-  const generationAttributes = [
+
+  const rootBase = observation(rootId, `onereply.${meta.operation}`, "span");
+  const rootSpan = {
+    ...rootBase,
+    attributes: [
+      ...rootBase.attributes,
+      ...(serializedInput !== null
+        ? [{ key: "langfuse.trace.input", value: { stringValue: serializedInput } }]
+        : []),
+      ...(serializedOutput !== null
+        ? [{ key: "langfuse.trace.output", value: { stringValue: serializedOutput } }]
+        : []),
+    ],
+  };
+
+  const hasUsage = meta.inputTokens != null || meta.outputTokens != null || meta.totalTokens != null;
+  const inputTokens = meta.inputTokens ?? 0;
+  const outputTokens = meta.outputTokens ?? 0;
+  const totalTokens = meta.totalTokens ?? inputTokens + outputTokens;
+
+  const generationAttributes: Array<{ key: string; value: { stringValue?: string; intValue?: number } }> = [
     { key: "gen_ai.system", value: { stringValue: meta.provider } },
     { key: "gen_ai.request.model", value: { stringValue: meta.model } },
     { key: "gen_ai.response.model", value: { stringValue: meta.model } },
-    { key: "langfuse.observation.usage_details", value: { stringValue: JSON.stringify({
-      input: meta.inputTokens ?? 0,
-      output: meta.outputTokens ?? 0,
-      total: meta.totalTokens ?? ((meta.inputTokens ?? 0) + (meta.outputTokens ?? 0)),
-    }) } },
+    ...(serializedInput !== null
+      ? [{ key: "langfuse.observation.input", value: { stringValue: serializedInput } }]
+      : []),
+    ...(serializedOutput !== null
+      ? [{ key: "langfuse.observation.output", value: { stringValue: serializedOutput } }]
+      : []),
   ];
-  if (meta.inputTokens == null && meta.outputTokens == null && meta.totalTokens == null) {
-    generationAttributes.pop();
+  if (hasUsage) {
+    generationAttributes.push(
+      { key: "gen_ai.usage.input_tokens", value: { intValue: inputTokens } },
+      { key: "gen_ai.usage.output_tokens", value: { intValue: outputTokens } },
+      {
+        key: "langfuse.observation.usage_details",
+        value: {
+          stringValue: JSON.stringify({
+            input: inputTokens,
+            output: outputTokens,
+            total: totalTokens,
+          }),
+        },
+      }
+    );
   }
+
+  const genBase = observation(generationId, "generate-response", "generation");
   const traces = {
     resourceSpans: [{
       scopeSpans: [{
         scope: { name: "onereply-api", version: meta.release || "unknown" },
         spans: [
-          observation(rootId, `onereply.${meta.operation}`, "span"),
+          rootSpan,
           {
-            ...observation(generationId, "generate-response", "generation"),
+            ...genBase,
             attributes: [
-              ...observation(generationId, "generate-response", "generation").attributes,
+              ...genBase.attributes,
               { key: "langfuse.observation.model.name", value: { stringValue: meta.model } },
               ...generationAttributes,
             ],

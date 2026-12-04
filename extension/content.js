@@ -7,6 +7,7 @@ import {
   logInsertionStage,
   LogStage,
 } from "./core/composer-insertion.js";
+import { startInlineButtons } from "./core/inline-buttons.js";
 import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
 (() => {
@@ -15,35 +16,66 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   }
   window.__ONE_REPLY_CONTENT_INITIALIZED__ = true;
 
+  // Guard callbacks during extension reloads: Chrome invalidates the old
+  // content-script context before the page itself is refreshed.
+  const safeSendMessage = (message, callback) => {
+    try {
+      if (!chrome?.runtime?.id) {
+        callback?.(null, "Extension context unavailable");
+        return false;
+      }
+      chrome.runtime.sendMessage(message, (response) => {
+        try {
+          const runtimeError = chrome.runtime?.lastError?.message;
+          if (runtimeError) {
+            callback?.(null, runtimeError);
+            return;
+          }
+          callback?.(response, null);
+        } catch (error) {
+          callback?.(null, error?.message || "Extension context unavailable");
+        }
+      });
+      return true;
+    } catch (error) {
+      callback?.(null, error?.message || "Extension context unavailable");
+      return false;
+    }
+  };
+
   // Web-to-Extension Authentication Synchronization Bridge
   const isXPage = /^(x|twitter)\.com$/i.test(window.location.hostname);
   if (!isXPage) {
     window.addEventListener("message", (event) => {
       if (event.source !== window || event.origin !== window.location.origin) return;
+      if (event.data?.type === "CHECK_ONEREPLY_EXTENSION") {
+        window.postMessage({ type: "ONEREPLY_EXTENSION_READY" }, window.location.origin);
+      }
       if (event.data?.type === "ONEREPLY_AUTH_SYNC" && event.data?.token) {
-        chrome.runtime.sendMessage(
+        safeSendMessage(
           {
             type: "SYNC_CLERK_TOKEN",
             token: event.data.token,
+            apiBase: event.data.apiBase,
             userEmail: event.data.userEmail || "",
             userName: event.data.userName || "",
             userImageUrl: event.data.userImageUrl || "",
           },
-          (res) => {
-            window.postMessage(
-              { type: "ONEREPLY_AUTH_SYNC_ACK", success: Boolean(res?.success) },
-              "*"
-            );
+          (res, error) => {
+            try { window.postMessage({ type: "ONEREPLY_AUTH_SYNC_ACK", success: Boolean(res?.success), error: error || res?.error }, window.location.origin); } catch {}
           }
         );
       }
       if (event.data?.type === "ONEREPLY_PREFERENCES_UPDATED") {
-        chrome.runtime.sendMessage({ type: "REFRESH_PREFERENCES" }, (res) => {
+        safeSendMessage({ type: "REFRESH_PREFERENCES" }, (res) => {
           window.postMessage({ type: "ONEREPLY_PREFERENCES_SYNC_ACK", success: Boolean(res?.success) }, window.location.origin);
         });
       }
+      if (event.data?.type === "ONEREPLY_VOICE_UPDATED") {
+        safeSendMessage({ type: "VOICE_UPDATED" });
+      }
       if (event.data?.type === "ONEREPLY_CLEAR_LOCAL_DATA") {
-        chrome.runtime.sendMessage({ type: "CLEAR_ONEREPLY_LOCAL_DATA" }, (res) => {
+        safeSendMessage({ type: "CLEAR_ONEREPLY_LOCAL_DATA" }, (res) => {
           window.postMessage({ type: "ONEREPLY_CLEAR_LOCAL_DATA_ACK", success: Boolean(res?.success) }, window.location.origin);
         });
       }
@@ -51,6 +83,10 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
     // Listen for extension requests to trigger a sync from web tab
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.type === "ONEREPLY_VOICE_SAVED") {
+        window.postMessage({ type: "ONEREPLY_VOICE_SAVED" }, window.location.origin);
+        sendResponse({ success: true });
+      }
       if (msg?.type === "ONEREPLY_PREFERENCES_SAVED") {
         window.postMessage({ type: "ONEREPLY_PREFERENCES_SAVED", preferences: msg.preferences }, window.location.origin);
         sendResponse({ success: true });
@@ -255,17 +291,27 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   };
 
   let contextSnapshot = null;
-  const getPost = () => {
+  let selectedInlinePost = null;
+  let inlineDraftRequested = false;
+  let selectedPath = location.pathname;
+  const getPost = (selectedArticle = null) => {
+    if (selectedPath !== location.pathname) { selectedInlinePost = null; inlineDraftRequested = false; selectedPath = location.pathname; }
+    if (!selectedArticle && selectedInlinePost) {
+      if (!selectedInlinePost.article.isConnected) return selectedInlinePost.post;
+      const link = selectedInlinePost.article.querySelector('a[href*="/status/"] time')?.closest("a");
+      if (link && link.getAttribute("href")?.includes(`/status/${selectedInlinePost.post.id}`)) selectedArticle = selectedInlinePost.article;
+      else return selectedInlinePost.post;
+    }
     const statusMatch = location.pathname.match(/\/status\/(\d+)/);
 
     // Only extract post context when viewing a specific post page.
     // On the home feed, profile pages, notifications, etc., there is no
     // single focal post to detect, so return null to avoid broadcasting
     // a random tweet from the timeline as the "current post".
-    if (!statusMatch) return null;
+    if (!statusMatch && !selectedArticle) return null;
 
-    let article = null;
-    if (statusMatch) {
+    let article = selectedArticle;
+    if (statusMatch && !article) {
       article = [...document.querySelectorAll("article")].find((a) =>
         a.querySelector(`a[href*="/status/${statusMatch[1]}"]`),
       );
@@ -288,7 +334,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     if (!article) return null;
 
     // 1. Post ID and Canonical Link
-    const link = article.querySelector('a[href*="/status/"]');
+    const link = article.querySelector('a[href*="/status/"] time')?.closest("a") || article.querySelector('a[href*="/status/"]');
     const href = link ? link.getAttribute("href") : "";
     const idMatch =
       (href && href.match(/\/status\/(\d+)/)) ||
@@ -347,8 +393,6 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
         })
         .filter(Boolean)
         .join("\n\n");
-    } else {
-      text = article.innerText.trim().slice(0, 1400);
     }
 
     let quoteContext = null;
@@ -524,7 +568,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     let parentContext = null;
     try {
       const sid = statusMatch ? statusMatch[1] : null;
-      if (sid && !article.closest('[role="dialog"]')) {
+      if (sid && id === sid && !article.closest('[role="dialog"]')) {
         const pageArticles = [...document.querySelectorAll('article[data-testid="tweet"], article')].filter(
           (a) => !a.closest('[role="dialog"]')
         );
@@ -563,14 +607,14 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     const threadComments = [];
     const contextArticles = [];
     try {
-      if (isContextAwarenessEnabled) {
+      if (isContextAwarenessEnabled && statusMatch && id === statusMatch[1]) {
         const allArticles = [...document.querySelectorAll('article[data-testid="tweet"], article')];
         const mainIndex = allArticles.indexOf(article);
         if (mainIndex !== -1) {
-          // Collect up to 5 genuine subsequent replies in the active thread (filtering ads)
-          const subsequentArticles = allArticles.slice(mainIndex + 1, mainIndex + 15);
+          // Collect up to 10 loaded replies, skipping promoted posts.
+          const subsequentArticles = allArticles.slice(mainIndex + 1, mainIndex + 51);
           for (const replyArticle of subsequentArticles) {
-            if (threadComments.length >= 3) break;
+            if (threadComments.length >= 10) break;
             if (isAdOrPromotedArticle(replyArticle)) continue;
 
             const replyUserEl = replyArticle.querySelector('[data-testid="User-Name"]');
@@ -675,6 +719,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   const isAdOrPromotedArticle = (art) => {
     if (!art) return true;
     if (art.querySelector('[data-testid="placementTracking"]')) return true;
+    if ([...art.querySelectorAll("span, a")].some((el) => /^(ad|promoted|sponsored)$/i.test((el.textContent || "").trim()))) return true;
     const txt = (art.innerText || "").slice(0, 300);
     return /\b(Promoted|Ad by|Sponsored)\b/i.test(txt);
   };
@@ -1086,7 +1131,10 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       return false;
     }
     if (message?.type === "GET_POST" || message?.type === "GET_CURRENT_POST") {
-      sendResponse({ post: getPost() });
+      const post = getPost();
+      const startDraft = Boolean(message.consumeInlineDraft && inlineDraftRequested && post);
+      if (startDraft) inlineDraftRequested = false;
+      sendResponse({ post, startDraft });
       return false;
     }
 
@@ -1111,13 +1159,28 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
         // 1. Locate active X reply composer (modal popup has priority over background inline)
         let { element: composer, type: composerType } = findActiveComposer(document);
 
+        // Do not insert into an unrelated open composer.
+        if (composer && targetPostId) {
+          const dialog = composer.closest('[role="dialog"]');
+          const matchesDialog = dialog?.querySelector(`a[href*="/status/${targetPostId}"] time`);
+          const matchesPage = !dialog && location.pathname.match(/\/status\/(\d+)/)?.[1] === targetPostId;
+          if (!matchesDialog && !matchesPage) {
+            sendResponse({ success: false, error: "Close the open reply composer, then try again." });
+            return;
+          }
+        }
+
         // 2. If no composer is mounted, locate the focal tweet and click its native reply button
         if (!composer) {
           let targetArticle = null;
           if (targetPostId) {
             targetArticle = [...document.querySelectorAll("article")].find((a) =>
-              a.querySelector(`a[href*="/status/${targetPostId}"]`),
+              a.querySelector(`a[href*="/status/${targetPostId}"] time`),
             );
+          }
+          if (!targetArticle && targetPostId) {
+            sendResponse({ success: false, error: "The selected post is no longer visible. Open it again to insert your reply." });
+            return;
           }
           if (!targetArticle) {
             const statusMatch = location.pathname.match(/\/status\/(\d+)/);
@@ -1265,20 +1328,30 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     }
   });
 
+  startInlineButtons({
+    onClick(article, done) {
+      const post = getPost(article);
+      if (!post?.id || !post.text) return done("Post context unavailable");
+      selectedInlinePost = { article, post };
+      selectedPath = location.pathname;
+      safeSendMessage({ type: "OPEN_INLINE_REPLY" }, (response, error) => {
+        if (error || !response?.success) return done(error || response?.error || "Could not open OneReply");
+        inlineDraftRequested = true;
+        safeSendMessage({ type: "INLINE_DRAFT_READY" });
+        done();
+      });
+    },
+  });
+
   // Automatically broadcast current post context on page changes
   let lastPostKey = "";
   const publishPostContext = () => {
     const post = getPost();
-    const key = post ? `${post.id || post.url}\n${post.text}` : "";
+    const key = post ? JSON.stringify([post.id || post.url, post.text, post.threadComments]) : "";
     if (key === lastPostKey) return;
     clearThreadContextHighlights();
     lastPostKey = key;
-    try {
-      chrome.runtime.sendMessage(
-        { type: "POST_CONTEXT", post },
-        () => void chrome.runtime.lastError,
-      );
-    } catch {}
+    safeSendMessage({ type: "POST_CONTEXT", post });
   };
 
   window.addEventListener("popstate", () => {

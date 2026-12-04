@@ -32,3 +32,12 @@ DODO_CREATOR_PRODUCT_ID=pdt_0NtG6J8XqrVSmcskldFGv
 # live purchases until the release checklist is approved.
 DODO_BILLING_ENABLED=true
 DODO_CHECKOUT_APPROVED=false
+
+# 5. Observability (Langfuse + optional Cloudflare Analytics for Admin Console)
+# LANGFUSE_PUBLIC_KEY=pk-lf-...
+# LANGFUSE_SECRET_KEY=sk-lf-...
+# LANGFUSE_BASE_URL=https://cloud.langfuse.com
+# Set to "true" to send request/reply bodies and userId to Langfuse; omit/false for metadata-only privacy mode.
+# LANGFUSE_LOG_CONTENT=true
+# CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
+# CLOUDFLARE_API_TOKEN=your_read_only_cloudflare_api_token

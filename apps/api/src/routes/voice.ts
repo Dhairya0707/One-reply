@@ -180,6 +180,7 @@ ${body.notes.trim() || "(None provided)"}`;
   let reasoning = "";
   let voiceUsage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined;
   let usedModel = c.env.NVIDIA_VOICE_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b";
+  let fallbackUsed = false;
   const startedMs = Date.now();
   try {
     if (c.env.NVIDIA_API_KEY) {
@@ -210,6 +211,7 @@ ${body.notes.trim() || "(None provided)"}`;
         reasoning = nv.reasoning;
         voiceUsage = nv.usage;
         usedModel = fallbackModel;
+        fallbackUsed = true;
         log("fallback_succeeded", { model: fallbackModel, durationMs: Date.now() - fallbackStartedAt });
       }
     } else {
@@ -230,6 +232,21 @@ ${body.notes.trim() || "(None provided)"}`;
       latencyMs: Date.now() - startedMs,
       environment: c.env.ENVIRONMENT,
       release: c.env.RELEASE_VERSION,
+      userId,
+      plan: effectivePlan,
+      fallbackUsed,
+      errorMessage: err instanceof Error ? err.message : "Voice synthesis error",
+      metadata: {
+        postsCount: body.posts.length,
+        repliesCount: body.replies.length,
+        notesChars: body.notes.length,
+      },
+      input: {
+        postsCount: body.posts.length,
+        repliesCount: body.replies.length,
+        notes: body.notes,
+        prompt,
+      },
     });
     throw err;
   }
@@ -237,6 +254,9 @@ ${body.notes.trim() || "(None provided)"}`;
   if (db) {
     await settleQuotaSuccess(db, requestId, userId, "voice_analysis", dateUtc, traceId);
   }
+
+  // Strip fences if any
+  profile = profile.replace(/^```[a-z]*\r?\n?/i, "").replace(/\r?\n?```$/i, "").trim();
 
   emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
     traceId,
@@ -248,13 +268,28 @@ ${body.notes.trim() || "(None provided)"}`;
     latencyMs: Date.now() - startedMs,
     environment: c.env.ENVIRONMENT,
     release: c.env.RELEASE_VERSION,
+    userId,
+    plan: effectivePlan,
+    fallbackUsed,
     inputTokens: voiceUsage?.prompt_tokens,
     outputTokens: voiceUsage?.completion_tokens,
     totalTokens: voiceUsage?.total_tokens,
+    metadata: {
+      postsCount: body.posts.length,
+      repliesCount: body.replies.length,
+      notesChars: body.notes.length,
+    },
+    input: {
+      postsCount: body.posts.length,
+      repliesCount: body.replies.length,
+      notes: body.notes,
+      prompt,
+    },
+    output: {
+      profile,
+      reasoning,
+    },
   });
-
-  // Strip fences if any
-  profile = profile.replace(/^```[a-z]*\r?\n?/i, "").replace(/\r?\n?```$/i, "").trim();
 
   return c.json({
     success: true,

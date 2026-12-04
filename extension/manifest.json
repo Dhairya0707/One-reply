@@ -14,7 +14,7 @@
     "https://x.com/*",
     "https://twitter.com/*",
     "https://*.twimg.com/*",
-    "http://localhost:8787/*",
+    "https://onereply-api-test.dhairyadarji7867.workers.dev/*",
     "http://localhost:3000/*"
   ],
   "background": {

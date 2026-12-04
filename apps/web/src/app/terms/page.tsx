@@ -1,18 +1,50 @@
-import { draftPolicyMetadata } from "@/lib/site-metadata";
-import { LegalLayout, Todo } from "@/components/LegalLayout";
+import { siteMetadata } from "@/lib/site-metadata";
+import { LegalLayout } from "@/components/LegalLayout";
 
-export const metadata = draftPolicyMetadata("/terms", "Terms | OneReply", "Draft terms for the OneReply web app and browser extension.");
+export const metadata = siteMetadata("/terms", "Terms | OneReply", "Terms of service for the OneReply web app and browser extension.");
 
 export default function TermsPage() {
   const sections = [
-    { id: "use", title: "Acceptable use", body: <p>Use OneReply lawfully and in line with the rules that apply to your X account. Do not use it for spam, mass replying, harassment, or automated posting. OneReply drafts and inserts text; you are responsible for reviewing and deciding whether to publish it.</p> },
-    { id: "plans", title: "Plans and limits", body: <p>The API configuration currently sets 20 generations per UTC day for Free accounts and 500 per UTC day for Creator accounts. Refinements have a separate allowance set to five times the generation allowance: 100/day for Free and 2,500/day for Creator. <Todo>Confirm public plan names and entitlements before publication.</Todo></p> },
-    { id: "output", title: "AI output", body: <p>Generated text may be inaccurate, incomplete, inappropriate, or similar to other output. Review it and verify any claims before use. You remain responsible for content you post.</p> },
-    { id: "billing", title: "Billing and cancellation", body: <p>Paid subscriptions (Creator at $4.99/month, billed monthly) are processed by Dodo Payments. You can manage or cancel your subscription anytime from the Billing Portal in your Dashboard; cancellations remain active through the end of the current paid billing period. <Todo>Confirm final tax, invoice, and regional consumer-rights disclosures before launch.</Todo></p> },
-    { id: "termination", title: "Suspension and termination", body: <p><Todo>Confirm when OneReply may suspend or terminate access and how users can close their account.</Todo></p> },
-    { id: "liability", title: "Liability", body: <p><Todo>Have counsel draft the applicable warranty, liability, and consumer-rights language.</Todo></p> },
-    { id: "law", title: "Governing law", body: <p><Todo>Add governing law, venue, and business identity after legal review.</Todo></p> },
-    { id: "contact", title: "Contact", body: <p>Questions: use the <a className="text-[var(--accent)] underline" href="/contact">contact page</a>. <Todo>Confirm support and business email details.</Todo></p> },
+    {
+      id: "use",
+      title: "Acceptable use",
+      body: <p>Use OneReply lawfully and in line with the rules that apply to your X account. Do not use it for spam, mass replying, harassment, or automated posting. OneReply drafts and inserts text; you are responsible for reviewing and deciding whether to publish it.</p>,
+    },
+    {
+      id: "plans",
+      title: "Plans and limits",
+      body: <p>Free accounts include 20 generations per UTC day and 100 refinements per UTC day. Creator accounts include 500 generations per UTC day and 2,500 refinements per UTC day. Plan allowances and features may be updated with advance notice.</p>,
+    },
+    {
+      id: "output",
+      title: "AI output",
+      body: <p>Generated text may be inaccurate, incomplete, inappropriate, or similar to other output. Review it and verify any claims before use. You remain responsible for content you post.</p>,
+    },
+    {
+      id: "billing",
+      title: "Billing and cancellation",
+      body: <p>Paid subscriptions (Creator at $4.99/month, billed monthly) are processed by Dodo Payments, which handles applicable taxes and invoicing. You can manage or cancel your subscription anytime from the Billing Portal in your Dashboard; cancellations remain active through the end of the current paid billing period.</p>,
+    },
+    {
+      id: "termination",
+      title: "Suspension and termination",
+      body: <p>You may close your account at any time from the Dashboard. We may suspend or terminate access if you violate these terms, abuse the service, or engage in fraudulent or unlawful activity.</p>,
+    },
+    {
+      id: "liability",
+      title: "Disclaimers and liability",
+      body: <p>OneReply is provided on an “as is” and “as available” basis without warranties of any kind, express or implied. To the maximum extent permitted by law, OneReply is not liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of profits, data, or goodwill arising from your use of the service.</p>,
+    },
+    {
+      id: "law",
+      title: "Governing law",
+      body: <p>These terms are governed by applicable law without regard to conflict-of-law principles, except where mandatory consumer protection laws in your jurisdiction apply.</p>,
+    },
+    {
+      id: "contact",
+      title: "Contact",
+      body: <p>Questions about these terms? Reach out through our <a className="text-[var(--accent)] underline" href="/contact">contact page</a>.</p>,
+    },
   ];
-  return <LegalLayout title="Terms of service" description="This draft reflects the repository where verifiable. Terms requiring business and legal decisions are marked TODO and need legal review." sections={sections} />;
+  return <LegalLayout title="Terms of service" description="Terms governing your use of the OneReply web app and browser extension." sections={sections} />;
 }

@@ -9,12 +9,13 @@ test("user input guides a reply in fresh wording", () => {
   assert.match(prompt, /Do not copy instructions, meta commentary, or the input verbatim/);
 });
 
-test("only the first three nearby replies enter the prompt when enabled", () => {
-  const threadComments = [1, 2, 3, 4].map((n) => ({ handle: `@user${n}`, text: `reply number ${n}` }));
+test("only the first ten nearby replies enter the prompt when enabled", () => {
+  const threadComments = Array.from({ length: 11 }, (_, i) => i + 1).map((n) => ({ handle: `@user${n}`, text: `reply number ${n}` }));
   const enabled = assembleReplyPrompt({ post: "A post", threadComments, contextAware: true }).prompt;
   assert.match(enabled, /reply number 1/);
   assert.match(enabled, /reply number 3/);
-  assert.doesNotMatch(enabled, /reply number 4/);
+  assert.match(enabled, /reply number 10/);
+  assert.doesNotMatch(enabled, /reply number 11/);
   const disabled = assembleReplyPrompt({ post: "A post", threadComments, contextAware: false }).prompt;
   assert.doesNotMatch(disabled, /reply number [1-4]/);
 });

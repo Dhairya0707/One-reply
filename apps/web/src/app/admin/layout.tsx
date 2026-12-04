@@ -14,6 +14,7 @@ import { adminFetch } from "@/lib/admin-api";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/observability", label: "Observability" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/plans", label: "Plans" },
   { href: "/admin/billing", label: "Billing" },

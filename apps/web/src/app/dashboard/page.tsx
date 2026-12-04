@@ -73,6 +73,7 @@ export default function DashboardPage() {
 
   // Voice Studio state
   const [profileMarkdown, setProfileMarkdown] = React.useState("");
+  const voiceDirtyRef = React.useRef(false);
   const [customGuidance, setCustomGuidance] = React.useState("");
   const [isSavingVoice, setIsSavingVoice] = React.useState(false);
   const [isSavingPrefs, setIsSavingPrefs] = React.useState(false);
@@ -114,6 +115,7 @@ export default function DashboardPage() {
         {
           type: "ONEREPLY_AUTH_SYNC",
           token,
+          apiBase: API_BASE,
           userEmail: user?.primaryEmailAddress?.emailAddress || "",
           userName: user?.fullName || user?.firstName || "",
           userImageUrl: user?.imageUrl || "",
@@ -128,6 +130,19 @@ export default function DashboardPage() {
   React.useEffect(() => {
     function handleMessage(event: MessageEvent) {
       if (event.source !== window || event.origin !== window.location.origin) return;
+      if (event.data?.type === "ONEREPLY_VOICE_SAVED" && !voiceDirtyRef.current) {
+        void (async () => {
+          const token = await getToken().catch(() => null);
+          if (!token) return;
+          const response = await fetch(`${API_BASE}/api/voice`, { headers: { Authorization: `Bearer ${token}` } });
+          if (!response.ok || voiceDirtyRef.current) return;
+          const voice = await response.json();
+          if (!voiceDirtyRef.current) {
+            setProfileMarkdown(voice.profileMarkdown || "");
+            setCustomGuidance(voice.customGuidance || "");
+          }
+        })().catch(() => {});
+      }
       if (event.data?.type === "ONEREPLY_PREFERENCES_SAVED" && event.data.preferences) {
         const prefs = event.data.preferences;
         setTone(prefs.tone);
@@ -155,6 +170,10 @@ export default function DashboardPage() {
           postAuthSync(sessionTokenRef.current);
         }
       }
+      if (event.data?.type === "ONEREPLY_AUTH_SYNC_ACK" && !event.data?.success) {
+        setIsExtensionSynced(false);
+        toast.add({ title: "Extension sync failed", description: event.data?.error || "Could not verify the extension session.", data: { variant: "warning" } });
+      }
       if (
         event.data?.type === "ONEREPLY_AUTH_SYNC_ACK" &&
         event.data?.success
@@ -175,7 +194,7 @@ export default function DashboardPage() {
     window.postMessage({ type: "CHECK_ONEREPLY_EXTENSION" }, "*");
 
     return () => window.removeEventListener("message", handleMessage);
-  }, [postAuthSync, toast]);
+  }, [postAuthSync, toast, getToken]);
 
   // Load initial account, usage, preferences & voice profile
   React.useEffect(() => {
@@ -456,6 +475,8 @@ export default function DashboardPage() {
         }),
       });
       if (!res.ok) throw new Error("Failed to save Voice Studio profile");
+      voiceDirtyRef.current = false;
+      window.postMessage({ type: "ONEREPLY_VOICE_UPDATED" }, window.location.origin);
       toast.add({
         title: "Voice Studio updated",
         description: "Your Markdown voice rules are live.",
@@ -814,7 +835,7 @@ export default function DashboardPage() {
                       minRows={6}
                       className="font-mono text-[13px]"
                       value={profileMarkdown}
-                      onChange={(e) => setProfileMarkdown(e.target.value)}
+                      onChange={(e) => { voiceDirtyRef.current = true; setProfileMarkdown(e.target.value); }}
                       placeholder={`# Style\n- Direct, concise, lowercase-friendly\n- Lead with a concrete observation\n\n# Never use\n- "Great post!", "Spot on", "Game changer"`}
                     />
                   </div>
@@ -831,7 +852,7 @@ export default function DashboardPage() {
                       textareaSize="sm"
                       minRows={2}
                       value={customGuidance}
-                      onChange={(e) => setCustomGuidance(e.target.value)}
+                      onChange={(e) => { voiceDirtyRef.current = true; setCustomGuidance(e.target.value); }}
                       placeholder="Optional: what you are building right now, topics you care about..."
                     />
                   </div>
@@ -967,12 +988,19 @@ export default function DashboardPage() {
                       label="Algo boost"
                       description="Bias toward replies that invite follow-up."
                     />
-                    <Switch checked={autoStart} onCheckedChange={setAutoStart} label="Auto-generate on open" description="Start a draft automatically when opening the side panel on a post. Save dials to sync this setting." />
                     <Switch
                       checked={softPitch}
                       onCheckedChange={setSoftPitch}
                       label="Soft pitch"
                       description="Subtly reference your work when relevant."
+                    />
+                  </div>
+                  <div className="pt-5 border-t border-[var(--border)]">
+                    <Switch
+                      checked={autoStart}
+                      onCheckedChange={setAutoStart}
+                      label="Auto-generate on open"
+                      description="Start a draft automatically when opening the side panel on a post. Save dials to sync this setting."
                     />
                   </div>
                 </CardContent>
