@@ -4,7 +4,7 @@ import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
-const EXCLUDED_PREFIXES = ["/admin", "/sign-in", "/sign-up", "/sso-callback", "/auth"];
+const EXCLUDED_PREFIXES = ["/admin", "/dashboard", "/onboarding", "/sign-in", "/sign-up", "/sso-callback", "/auth"];
 
 export function UmamiTracker() {
   const pathname = usePathname();

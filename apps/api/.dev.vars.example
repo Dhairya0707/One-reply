@@ -27,5 +27,8 @@ DODO_PAYMENTS_WEBHOOK_KEY=whsec_your_test_webhook_secret_here
 DODO_BUSINESS_ID=bus_0NlV5A464PeUfit7ZbkKc
 DODO_BRAND_ID=brnd_0NtG6DXxFadwO5ohLFMp1
 DODO_CREATOR_PRODUCT_ID=pdt_0NtG6J8XqrVSmcskldFGv
-# Leave disabled until sandbox acceptance and published policy pages are complete.
-DODO_BILLING_ENABLED=false
+# Billing stays enabled as requested; actual checkout needs complete provider
+# credentials/catalog settings and an explicit release approval. Never enable
+# live purchases until the release checklist is approved.
+DODO_BILLING_ENABLED=true
+DODO_CHECKOUT_APPROVED=false

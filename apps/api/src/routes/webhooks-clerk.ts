@@ -1,3 +1,4 @@
+import { requestAccountDeletion } from "../services/deletion";
 import { Hono } from "hono";
 import type { Bindings, Variables } from "../types";
 import { logStructured } from "../services/observability";
@@ -116,17 +117,8 @@ clerkWebhookRoute.post("/api/webhooks/clerk", async (c) => {
         .bind(userId, primary, Math.floor((payload.data?.created_at || Date.now()) / 1000))
         .run();
     } else if (userId && eventType === "user.deleted") {
-      await db
-        .prepare(
-          `UPDATE users
-           SET status = 'deleted',
-               deleted_at = unixepoch(),
-               email = NULL,
-               updated_at = unixepoch()
-           WHERE id = ?`
-        )
-        .bind(userId)
-        .run();
+      await db.prepare(`INSERT OR IGNORE INTO users(id,status,deleted_at) VALUES(?,'deleted',unixepoch())`).bind(userId).run();
+      await requestAccountDeletion(c.env,userId);
     }
 
     await db

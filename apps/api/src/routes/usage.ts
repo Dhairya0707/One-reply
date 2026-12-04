@@ -38,6 +38,8 @@ usageRoute.get("/api/usage", clerkAuth, async (c) => {
   const voice = entitlements.limits.voice_analysis;
 
   return c.json({
+    isGuest: userId.startsWith("guest_") || userId === "user_dev_guest",
+    userEmail: c.get("userEmail") || null,
     dateUtc: entitlements.dateUtc,
     generationCount: gen.used,
     refineCount: ref.used,

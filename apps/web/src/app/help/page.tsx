@@ -7,6 +7,15 @@ export const metadata = siteMetadata(
   "Install and troubleshoot the OneReply Chrome extension."
 );
 
+const storeListing = process.env.NEXT_PUBLIC_CHROME_WEB_STORE_URL;
+const validStoreListing = (() => {
+  if (!storeListing) return null;
+  try {
+    const url = new URL(storeListing);
+    return url.protocol === "https:" && ["chromewebstore.google.com", "chrome.google.com"].includes(url.hostname) ? url.toString() : null;
+  } catch { return null; }
+})();
+
 export default function HelpPage() {
   return (
     <InfoPage
@@ -17,8 +26,11 @@ export default function HelpPage() {
         <h2 className="text-heading text-lg text-[var(--fg)]">Install OneReply</h2>
         <ol className="mt-2 list-decimal space-y-2 pl-5">
           <li>
-            Install OneReply from the Chrome Web Store.{" "}
-            <strong>TODO: add verified listing URL.</strong>
+            {validStoreListing ? (
+              <a className="text-[var(--accent)] underline" href={validStoreListing}>Install OneReply from the Chrome Web Store</a>
+            ) : (
+              <span role="status">The Chrome Web Store listing is pending publication.</span>
+            )}
           </li>
           <li>
             Open a post on x.com or twitter.com. Click the OneReply toolbar button
@@ -35,6 +47,16 @@ export default function HelpPage() {
             composer. OneReply does not post for you.
           </li>
         </ol>
+      </section>
+
+      <section>
+        <h2 className="text-heading text-lg text-[var(--fg)]">Automatic drafting</h2>
+        <p className="mt-2">
+          In the side panel account menu, turn on <strong>Auto-generate on open</strong>
+          {" "}to start a draft when a newly opened X post is detected. It is off by
+          default. OneReply only prepares the draft; you review and choose whether
+          to insert or post it.
+        </p>
       </section>
 
       <section>

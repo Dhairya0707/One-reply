@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/index.ts";
+import { SqliteD1 } from "./helpers/sqlite-d1.mjs";
 
 // Helper to create a valid unexpired test Clerk JWT for testing
 function createTestClerkToken(userId = "user_test_12345", email = "test@onereply.app") {
@@ -18,77 +19,9 @@ function createTestClerkToken(userId = "user_test_12345", email = "test@onereply
 }
 
 // Mock D1 Database in-memory execution for unit tests
-class MockD1Database {
-  constructor() {
-    this.users = new Map();
-    this.preferences = new Map();
-    this.voiceProfiles = new Map();
-    this.dailyUsage = new Map();
-  }
-
-  prepare(query) {
-    const db = this;
-    return {
-      bind(...params) {
-        return {
-          async first() {
-            if (query.includes("SELECT plan FROM users")) {
-              const u = db.users.get(params[0]);
-              return u ? { plan: u.plan } : null;
-            }
-            if (query.includes("SELECT * FROM user_preferences")) {
-              return db.preferences.get(params[0]) || null;
-            }
-            if (query.includes("SELECT profile_markdown")) {
-              return db.voiceProfiles.get(params[0]) || null;
-            }
-            if (query.includes("SELECT generation_count")) {
-              const key = `${params[0]}_${params[1]}`;
-              return db.dailyUsage.get(key) || { generation_count: 0, refine_count: 0 };
-            }
-            return null;
-          },
-          async run() {
-            if (query.includes("INSERT INTO users")) {
-              db.users.set(params[0], { id: params[0], email: params[1], plan: "free" });
-            }
-            if (query.includes("INSERT INTO user_preferences")) {
-              db.preferences.set(params[0], {
-                user_id: params[0],
-                tone: params[1],
-                style: params[2],
-                length: params[3],
-                allow_emoji: params[4],
-                use_my_voice: params[5],
-                tactic: params[6],
-                pitch: params[7],
-                spin: params[8],
-                algo_mode: params[9],
-                human_tone: params[10],
-                context_aware: params[11],
-              });
-            }
-            if (query.includes("INSERT INTO daily_usage")) {
-              const key = `${params[0]}_${params[1]}`;
-              const prev = db.dailyUsage.get(key) || { generation_count: 0, refine_count: 0 };
-              if (query.includes("generation_count + 1")) {
-                prev.generation_count++;
-              }
-              if (query.includes("refine_count + 1")) {
-                prev.refine_count++;
-              }
-              db.dailyUsage.set(key, prev);
-            }
-            return { success: true };
-          },
-        };
-      },
-    };
-  }
-}
 
 const mockEnv = {
-  DB: new MockD1Database(),
+  DB: new SqliteD1(),
   ENVIRONMENT: "test",
   GROQ_API_KEYS: "gsk_mock_key_1,gsk_mock_key_2",
   NVIDIA_API_KEY: "nvapi_mock_key",
@@ -146,6 +79,7 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
       algoMode: true,
       humanTone: true,
       contextAware: true,
+      autoStart: true,
     };
 
     const putRes = await app.request(
@@ -177,6 +111,7 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
     assert.equal(data.allowEmoji, false);
     assert.equal(data.useMyVoice, false);
     assert.equal(data.algoMode, true);
+    assert.equal(data.autoStart, true);
   });
 
   it("GET /api/usage should return atomic daily quota and remaining count", async () => {

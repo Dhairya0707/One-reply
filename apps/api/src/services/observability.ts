@@ -55,59 +55,75 @@ export function emitLangfuseMetadata(
   if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY) return;
   const baseUrl = (env.LANGFUSE_BASE_URL || "https://cloud.langfuse.com").replace(/\/$/, "");
   const auth = btoa(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`);
-  const nowIso = new Date().toISOString();
-
-  const body = JSON.stringify({
-    batch: [
-      {
-        id: crypto.randomUUID(),
-        type: "trace-create",
-        timestamp: nowIso,
-        body: {
-          id: meta.traceId,
-          name: `onereply.${meta.operation}`,
-          environment: meta.environment || "production",
-          release: meta.release || "unknown",
-          metadata: {
-            requestId: meta.requestId,
-            provider: meta.provider,
-            model: meta.model,
-            outcome: meta.outcome,
-            latencyMs: meta.latencyMs,
-          },
-        },
-      },
-      {
-        id: crypto.randomUUID(),
-        type: "generation-create",
-        timestamp: nowIso,
-        body: {
-          id: crypto.randomUUID(),
-          traceId: meta.traceId,
-          name: `${meta.provider}:${meta.model}`,
-          model: meta.model,
-          usage:
-            meta.inputTokens != null || meta.outputTokens != null || meta.totalTokens != null
-              ? {
-                  input: meta.inputTokens ?? undefined,
-                  output: meta.outputTokens ?? undefined,
-                  total: meta.totalTokens ?? undefined,
-                }
-              : undefined,
-          level: meta.outcome === "succeeded" ? "DEFAULT" : "ERROR",
-          statusMessage: meta.outcome,
-        },
-      },
+  const startedAt = new Date(Date.now() - Math.max(0, meta.latencyMs)).toISOString();
+  const endedAt = new Date().toISOString();
+  const spanId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const common = {
+    "langfuse.trace.name": `onereply.${meta.operation}`,
+    "langfuse.trace.metadata.requestId": meta.requestId,
+    "langfuse.trace.metadata.provider": meta.provider,
+    "langfuse.trace.metadata.outcome": meta.outcome,
+    "langfuse.environment": meta.environment || "production",
+    ...(meta.release ? { "langfuse.release": meta.release } : {}),
+  };
+  const rootId = spanId();
+  const generationId = spanId();
+  const observation = (id: string, name: string, type: string) => ({
+    traceId: meta.traceId,
+    spanId: id,
+    parentSpanId: id === rootId ? undefined : rootId,
+    name,
+    kind: 1,
+    startTimeUnixNano: String(Date.parse(startedAt) * 1_000_000),
+    endTimeUnixNano: String(Date.parse(endedAt) * 1_000_000),
+    attributes: [
+      { key: "langfuse.observation.type", value: { stringValue: type } },
+      ...Object.entries(common).map(([key, value]) => ({ key, value: { stringValue: String(value) } })),
     ],
+    ...(meta.outcome === "succeeded" ? {} : {
+      status: { code: 2, message: meta.outcome },
+    }),
   });
+  const generationAttributes = [
+    { key: "gen_ai.system", value: { stringValue: meta.provider } },
+    { key: "gen_ai.request.model", value: { stringValue: meta.model } },
+    { key: "gen_ai.response.model", value: { stringValue: meta.model } },
+    { key: "langfuse.observation.usage_details", value: { stringValue: JSON.stringify({
+      input: meta.inputTokens ?? 0,
+      output: meta.outputTokens ?? 0,
+      total: meta.totalTokens ?? ((meta.inputTokens ?? 0) + (meta.outputTokens ?? 0)),
+    }) } },
+  ];
+  if (meta.inputTokens == null && meta.outputTokens == null && meta.totalTokens == null) {
+    generationAttributes.pop();
+  }
+  const traces = {
+    resourceSpans: [{
+      scopeSpans: [{
+        scope: { name: "onereply-api", version: meta.release || "unknown" },
+        spans: [
+          observation(rootId, `onereply.${meta.operation}`, "span"),
+          {
+            ...observation(generationId, "generate-response", "generation"),
+            attributes: [
+              ...observation(generationId, "generate-response", "generation").attributes,
+              { key: "langfuse.observation.model.name", value: { stringValue: meta.model } },
+              ...generationAttributes,
+            ],
+          },
+        ],
+      }],
+    }],
+  };
 
-  const task = fetch(`${baseUrl}/api/public/ingestion`, {
+  const task = fetch(`${baseUrl}/api/public/otel/v1/traces`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Basic ${auth}`,
+      "x-langfuse-ingestion-version": "4",
     },
-    body,
+    body: JSON.stringify(traces),
     signal: AbortSignal.timeout(4000),
   }).catch(() => {
     // Best-effort telemetry; never throw

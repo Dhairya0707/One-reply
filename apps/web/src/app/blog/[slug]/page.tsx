@@ -18,7 +18,11 @@ async function loadArticle(slug: string) {
 }
 export async function generateStaticParams() {
   const files = await fs.readdir(contentDir).catch(() => [] as string[]);
-  return files.filter((file) => file.endsWith(".mdx")).map((file) => ({ slug: file.replace(/\.mdx$/, "") }));
+  const published = await Promise.all(files.filter((file) => file.endsWith(".mdx")).map(async (file) => {
+    const source = await fs.readFile(path.join(contentDir, file), "utf8").catch(() => "");
+    return matter(source).data.draft === true ? null : { slug: file.replace(/\.mdx$/, "") };
+  }));
+  return published.filter((item): item is { slug: string } => item !== null);
 }
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params; const post = await loadArticle(slug); if (!post) return {};
@@ -27,10 +31,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title, description: post.frontmatter.description, alternates: { canonical: `/blog/${slug}` }, robots: post.frontmatter.draft ? { index: false, follow: false } : undefined, openGraph: { title, description: post.frontmatter.description, type: "article", url: `/blog/${slug}`, images: [image] }, twitter: { card: "summary_large_image", title, description: post.frontmatter.description, images: [image] } };
 }
 export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params; const post = await loadArticle(slug); if (!post) notFound();
+  const { slug } = await params; const post = await loadArticle(slug); if (!post || post.frontmatter.draft) notFound();
   const date = post.frontmatter.date || "";
   const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  const articleSchema = { "@context": "https://schema.org", "@type": "Article", headline: post.frontmatter.title, description: post.frontmatter.description, datePublished: date, author: { "@type": "Person", name: post.frontmatter.author || "TODO" }, publisher: { "@type": "Organization", name: "OneReply", url: base }, mainEntityOfPage: `${base}/blog/${slug}`, image: `${base}/blog/${slug}/opengraph-image` };
-  const author = post.frontmatter.author || "TODO: approved author name";
-  return <InfoPage eyebrow="Writing notes" title={post.frontmatter.title || "Article"} intro={post.frontmatter.description}><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema).replace(/</g, "\\u003c") }} /><div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--muted-foreground)]"><span>By {author}</span>{date && <time dateTime={date}>{date}</time>}</div><article className="prose prose-invert max-w-none text-[var(--muted-strong)]">{post.content}</article></InfoPage>;
+  const author = post.frontmatter.author;
+  const articleSchema = { "@context": "https://schema.org", "@type": "Article", headline: post.frontmatter.title, description: post.frontmatter.description, datePublished: date, ...(author ? { author: { "@type": "Person", name: author } } : {}), publisher: { "@type": "Organization", name: "OneReply", url: base }, mainEntityOfPage: `${base}/blog/${slug}`, image: `${base}/blog/${slug}/opengraph-image` };
+  return <InfoPage eyebrow="Writing notes" title={post.frontmatter.title || "Article"} intro={post.frontmatter.description}><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema).replace(/</g, "\\u003c") }} /><div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--muted-foreground)]">{author && <span>By {author}</span>}{date && <time dateTime={date}>{date}</time>}</div><article className="prose prose-invert max-w-none text-[var(--muted-strong)]">{post.content}</article></InfoPage>;
 }

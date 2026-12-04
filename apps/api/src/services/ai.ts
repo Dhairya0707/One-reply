@@ -12,6 +12,20 @@ export interface UnifiedGenerationResult {
   freshness: number;
   reasoning: string;
   provider: "groq" | "nvidia";
+  model: string;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+}
+
+export class AiProviderError extends Error {
+  constructor(
+    message: string,
+    public readonly provider: "groq" | "nvidia",
+    public readonly model: string,
+    options?: ErrorOptions
+  ) {
+    super(message, options);
+    this.name = "AiProviderError";
+  }
 }
 
 /**
@@ -40,9 +54,11 @@ export async function executeGeneration(
   let rawOutput = "";
   let reasoning = "";
   let providerUsed: "groq" | "nvidia" = "groq";
+  let usage: UnifiedGenerationResult["usage"];
 
   const groqModel = env.GROQ_MODEL || "qwen/qwen3.8-27b";
   const nvidiaModel = env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+  let modelUsed = groqModel;
 
   if (groqPool.hasKeys()) {
     try {
@@ -57,6 +73,8 @@ export async function executeGeneration(
       rawOutput = groqRes.text;
       reasoning = groqRes.reasoning;
       providerUsed = "groq";
+      modelUsed = groqRes.model;
+      usage = groqRes.usage;
     } catch (groqErr) {
       console.warn("Groq provider failed; evaluating fallback.");
       if (env.NVIDIA_API_KEY) {
@@ -72,8 +90,10 @@ export async function executeGeneration(
         rawOutput = nvidiaRes.text;
         reasoning = nvidiaRes.reasoning;
         providerUsed = "nvidia";
+        modelUsed = nvidiaRes.model;
+        usage = nvidiaRes.usage;
       } else {
-        throw groqErr;
+        throw new AiProviderError("All configured AI providers failed.", "groq", groqModel, { cause: groqErr });
       }
     }
   } else if (env.NVIDIA_API_KEY) {
@@ -89,8 +109,10 @@ export async function executeGeneration(
     rawOutput = nvidiaRes.text;
     reasoning = nvidiaRes.reasoning;
     providerUsed = "nvidia";
+    modelUsed = nvidiaRes.model;
+    usage = nvidiaRes.usage;
   } else {
-    throw new Error("No AI providers configured on backend.");
+    throw new AiProviderError("No AI providers configured on backend.", "groq", groqModel);
   }
 
   // Parse structured single-pass output
@@ -156,6 +178,8 @@ export async function executeGeneration(
     freshness,
     reasoning,
     provider: providerUsed,
+    model: modelUsed,
+    usage,
   };
 }
 

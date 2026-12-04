@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { Bindings, Variables } from "./types";
 import { healthRoute } from "./routes/health";
@@ -19,6 +20,7 @@ const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 // 0. Request ID & Trace Context
 app.use("*", async (c, next) => {
+  const start = Date.now();
   const requestId = generateRequestId();
   const traceId = extractTraceId(c.req.header("traceparent")) ?? crypto.randomUUID().replace(/-/g, "");
   c.set("requestId", requestId);
@@ -26,6 +28,44 @@ app.use("*", async (c, next) => {
   try { c.set("executionCtx", c.executionCtx); } catch { /* Hono request unit tests have no Worker execution context. */ }
   await next();
   c.header("X-Request-Id", requestId);
+  if (c.res.status >= 400) {
+    logStructured(c.res.status >= 500 ? "error" : "warn", "api_request_completed", {
+      requestId,
+      traceId,
+      method: c.req.method,
+      path: c.req.path,
+      status: c.res.status,
+      durationMs: Date.now() - start,
+      environment: c.env.ENVIRONMENT || "production",
+    });
+  }
+});
+
+app.use("*", bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: "Request body is too large" }, 413) }));
+
+// Cloudflare's per-location limiter is an abuse guard; daily user quotas remain
+// the authoritative limit for generation and other paid operations.
+app.use("*", async (c, next) => {
+  if (c.req.method === "OPTIONS" || c.req.path === "/health") return next();
+  const limiter = c.env.API_IP_LIMITER;
+  if (!limiter) {
+    if (c.env.ENVIRONMENT === "production") {
+      return c.json({ error: "Request protection is temporarily unavailable" }, 503);
+    }
+    return next();
+  }
+  const address = c.req.header("CF-Connecting-IP");
+  if (!address) return c.json({ error: "Request protection is temporarily unavailable" }, 503);
+  try {
+    const result = await limiter.limit({ key: address });
+    if (!result.success) {
+      c.header("Retry-After", "60");
+      return c.json({ error: "Too many requests. Please try again shortly." }, 429);
+    }
+  } catch {
+    return c.json({ error: "Request protection is temporarily unavailable" }, 503);
+  }
+  return next();
 });
 
 // 1. CORS Configuration for Chrome Extension and Web Dashboard
@@ -59,6 +99,9 @@ app.onError((err, c) => {
     method: c.req.method,
     path: c.req.path,
     errorName: err.name || "Error",
+    // Provider errors can include user prompt/output fragments. Keep production
+    // logs to the error class and request ID; detailed messages are local-only.
+    errorMessage: isDev ? (err.message || null) : undefined,
     environment: c.env.ENVIRONMENT || "production",
   });
   return c.json(
@@ -87,6 +130,36 @@ app.route("/", dodoWebhookRoute);
 
 const worker = {
   fetch: app.fetch.bind(app),
+  async scheduled(_event: ScheduledController, env: Bindings) {
+    const { processAccountDeletion } = await import("./services/deletion");
+    const jobs = await env.DB.prepare(`SELECT user_id FROM account_deletions WHERE status='pending' AND next_attempt_at<=unixepoch() AND lease_until<unixepoch() LIMIT 20`).all<{user_id:string}>();
+    for (const job of jobs.results) await processAccountDeletion(env,job.user_id);
+
+    const { processDodoWebhookEvent } = await import("./routes/dodoWebhook");
+    const pending = await env.DB.prepare(`SELECT event_id FROM webhook_events WHERE source='dodo'
+      AND status IN ('received','failed','processing') AND next_attempt_at<=unixepoch()
+      AND lease_until<unixepoch() ORDER BY received_at LIMIT 20`).all<{event_id:string}>();
+    for (const row of pending.results) {
+      if (env.BILLING_EVENTS) {
+        try { await env.BILLING_EVENTS.send({ webhookEventId: row.event_id }); }
+        catch (error) {
+          console.error("Dodo webhook recovery enqueue failed", {
+            webhookEventId: row.event_id,
+            errorName: error instanceof Error ? error.name : "UnknownError",
+            reason: "recovery_enqueue_failed",
+          });
+        }
+      } else {
+        try { await processDodoWebhookEvent(env,row.event_id); }
+        catch {
+          await env.DB.prepare(`UPDATE webhook_events SET status='failed',attempts=attempts+1,last_error='projection_failed',
+            next_attempt_at=unixepoch()+MIN(900,5*(1 << MIN(attempts,7))),lease_until=0,lease_token=NULL
+            WHERE source='dodo' AND event_id=? AND status='processing'`)
+            .bind(row.event_id).run().catch(() => undefined);
+        }
+      }
+    }
+  },
   async queue(batch: MessageBatch<{ webhookEventId: string }>, env: Bindings) {
     const { processDodoWebhookEvent } = await import("./routes/dodoWebhook");
     for (const message of batch.messages) {
@@ -97,9 +170,11 @@ const worker = {
         console.error("Dodo webhook projection failed", {
           webhookEventId: message.body.webhookEventId,
           errorName: error instanceof Error ? error.name : "UnknownError",
-          reason: error instanceof Error ? error.message : "unknown_projection_error",
+          reason: "projection_failed",
         });
-        await env.DB.prepare(`UPDATE webhook_events SET status='failed',attempts=attempts+1,last_error='projection_failed',next_attempt_at=unixepoch()+5 WHERE source='dodo' AND event_id=?`)
+        await env.DB.prepare(`UPDATE webhook_events SET status='failed',attempts=attempts+1,last_error='projection_failed',
+          next_attempt_at=unixepoch()+MIN(900,5*(1 << MIN(attempts,7))),lease_until=0,lease_token=NULL
+          WHERE source='dodo' AND event_id=? AND status='processing'`)
           .bind(message.body.webhookEventId).run().catch(() => undefined);
         message.retry({ delaySeconds: 5 });
       }

@@ -245,7 +245,7 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
       if (token.startsWith("onereply_ext_") && existingUser) {
         const minIat = Number(existingUser.ext_token_min_iat || 0);
         const tokenIat = extensionTokenIat || 0;
-        if (minIat > 0 && tokenIat > 0 && tokenIat < minIat) {
+        if (minIat > 0 && tokenIat < minIat) {
           return c.json({ error: "Extension session revoked. Please reconnect.", code: "SESSION_REVOKED" }, 401);
         }
       }

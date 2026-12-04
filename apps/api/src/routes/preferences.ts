@@ -18,6 +18,7 @@ const preferencesSchema = z.object({
   algoMode: z.boolean().optional().default(false),
   humanTone: z.boolean().optional().default(false),
   contextAware: z.boolean().optional().default(true),
+  autoStart: z.boolean().optional().default(false),
 });
 
 preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
@@ -37,6 +38,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
       algoMode: false,
       humanTone: false,
       contextAware: true,
+      autoStart: false,
     });
   }
 
@@ -58,6 +60,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
       algoMode: false,
       humanTone: false,
       contextAware: true,
+      autoStart: false,
     });
   }
 
@@ -73,6 +76,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
     algoMode: Boolean(row.algo_mode),
     humanTone: Boolean(row.human_tone),
     contextAware: Boolean(row.context_aware),
+    autoStart: Boolean(row.auto_start),
   };
 
   return c.json(prefs);
@@ -89,8 +93,8 @@ preferencesRoute.put("/api/preferences", clerkAuth, zValidator("json", preferenc
     await db
       .prepare(
         `INSERT INTO user_preferences (
-          user_id, tone, style, length, allow_emoji, use_my_voice, tactic, pitch, spin, algo_mode, human_tone, context_aware, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
+          user_id, tone, style, length, allow_emoji, use_my_voice, tactic, pitch, spin, algo_mode, human_tone, context_aware, auto_start, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
         ON CONFLICT(user_id) DO UPDATE SET
           tone = excluded.tone,
           style = excluded.style,
@@ -103,6 +107,7 @@ preferencesRoute.put("/api/preferences", clerkAuth, zValidator("json", preferenc
           algo_mode = excluded.algo_mode,
           human_tone = excluded.human_tone,
           context_aware = excluded.context_aware,
+          auto_start = excluded.auto_start,
           updated_at = unixepoch()`
       )
       .bind(
@@ -117,7 +122,8 @@ preferencesRoute.put("/api/preferences", clerkAuth, zValidator("json", preferenc
         body.spin,
         body.algoMode ? 1 : 0,
         body.humanTone ? 1 : 0,
-        body.contextAware ? 1 : 0
+        body.contextAware ? 1 : 0,
+        body.autoStart ? 1 : 0
       )
       .run();
   }

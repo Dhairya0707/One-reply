@@ -43,71 +43,30 @@ export async function reserveQuota(
   const nowSec = Math.floor(Date.now() / 1000);
   const expiresAt = nowSec + (input.reservationTtlSec ?? 120);
 
-  const stmts = [
-    db
-      .prepare("INSERT OR IGNORE INTO daily_usage (user_id, date_utc) VALUES (?, ?)")
-      .bind(input.userId, input.dateUtc),
-    db
-      .prepare(
-        `UPDATE daily_usage
-         SET ${reservedCol} = ${reservedCol} + 1
-         WHERE user_id = ? AND date_utc = ?
-           AND (${countCol} + ${reservedCol}) < ?`
-      )
-      .bind(input.userId, input.dateUtc, input.effectiveLimit),
-  ];
-
-  if (typeof db.batch === "function") {
-    const batchResults = await db.batch(stmts);
-    const updateChanges = batchResults[1]?.meta?.changes ?? 0;
-    if (updateChanges === 0) {
+  // D1 batches are transactional: reservation and request ownership commit together.
+  try {
+    const results = await db.batch([
+      db.prepare("INSERT OR IGNORE INTO daily_usage (user_id, date_utc) VALUES (?, ?)")
+        .bind(input.userId, input.dateUtc),
+      db.prepare(`UPDATE daily_usage SET ${reservedCol} = ${reservedCol} + 1
+        WHERE user_id = ? AND date_utc = ? AND (${countCol} + ${reservedCol}) < ?`)
+        .bind(input.userId, input.dateUtc, input.effectiveLimit),
+      db.prepare(`INSERT INTO usage_requests (
+        request_id,user_id,operation,admitted_date_utc,policy_version,status,
+        reservation_expires_at,backend_trace_id,created_at
+      ) SELECT ?,?,?,?,?,'reserved',?,?,? WHERE changes() = 1`)
+        .bind(input.requestId,input.userId,input.operation,input.dateUtc,input.policyVersion,
+          expiresAt,input.backendTraceId ?? null,nowSec),
+    ]);
+    if ((results[2]?.meta?.changes ?? 0) === 0) {
       return { admitted: false, duplicate: false, reason: "quota_exceeded" };
     }
-  } else {
-    // Minimal unit-test mock fallback
-    await stmts[0].run();
-    await stmts[1].run();
-  }
-
-  try {
-    const requestInsert = await db
-      .prepare(
-        `INSERT INTO usage_requests (
-          request_id, user_id, operation, admitted_date_utc, policy_version,
-          status, reservation_expires_at, backend_trace_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, 'reserved', ?, ?, ?)`
-      )
-      .bind(
-        input.requestId,
-        input.userId,
-        input.operation,
-        input.dateUtc,
-        input.policyVersion,
-        expiresAt,
-        input.backendTraceId ?? null,
-        nowSec
-      )
-      .run();
-    if ((requestInsert.meta?.changes ?? 0) === 0) {
-      await db.prepare(
-        `UPDATE daily_usage SET ${reservedCol} = MAX(0, ${reservedCol} - 1)
-         WHERE user_id = ? AND date_utc = ?`
-      ).bind(input.userId, input.dateUtc).run();
-      const existing = await db.prepare("SELECT status FROM usage_requests WHERE request_id = ?")
-        .bind(input.requestId).first<{ status: string }>();
-      return { admitted: false, duplicate: true, status: existing?.status || "unknown" };
-    }
-  } catch (err) {
-    // Roll back reservation if inserting usage_requests failed
-    await db
-      .prepare(
-        `UPDATE daily_usage
-         SET ${reservedCol} = MAX(0, ${reservedCol} - 1)
-         WHERE user_id = ? AND date_utc = ?`
-      )
-      .bind(input.userId, input.dateUtc)
-      .run();
-    throw err;
+  } catch (error) {
+    // A concurrent admission with the same ID rolls back this entire batch.
+    const duplicate = await db.prepare("SELECT status FROM usage_requests WHERE request_id = ?")
+      .bind(input.requestId).first<{status:string}>();
+    if (duplicate) return { admitted:false, duplicate:true, status:duplicate.status };
+    throw error;
   }
 
   return { admitted: true, duplicate: false, status: "reserved" };
@@ -124,24 +83,18 @@ export async function settleQuotaSuccess(
   const { countCol, reservedCol } = columnPair(operation);
   const nowSec = Math.floor(Date.now() / 1000);
 
-  const statements = [
-    db.prepare(
-      `UPDATE usage_requests
-       SET status = 'succeeded',
-           settled_at = ?,
-           langfuse_trace_id = COALESCE(?, langfuse_trace_id)
-       WHERE request_id = ? AND status = 'reserved'`
-    )
-    .bind(nowSec, langfuseTraceId ?? null, requestId),
-    db.prepare(
-        `UPDATE daily_usage
-         SET ${countCol} = ${countCol} + 1,
-             ${reservedCol} = MAX(0, ${reservedCol} - 1)
-         WHERE user_id = ? AND date_utc = ?`
-      ).bind(userId, dateUtc),
-  ];
-  if (typeof db.batch === "function") await db.batch(statements);
-  else for (const statement of statements) await statement.run();
+  await db.batch([
+    db.prepare(`UPDATE daily_usage SET ${countCol} = ${countCol} + 1,
+        ${reservedCol} = MAX(0, ${reservedCol} - 1)
+      WHERE user_id = ? AND date_utc = ? AND EXISTS (
+        SELECT 1 FROM usage_requests WHERE request_id = ? AND user_id = ?
+          AND operation = ? AND admitted_date_utc = ? AND status = 'reserved')`)
+      .bind(userId,dateUtc,requestId,userId,operation,dateUtc),
+    db.prepare(`UPDATE usage_requests SET status='succeeded',settled_at=?,
+        langfuse_trace_id=COALESCE(?,langfuse_trace_id)
+      WHERE request_id=? AND user_id=? AND operation=? AND admitted_date_utc=? AND status='reserved'`)
+      .bind(nowSec,langfuseTraceId ?? null,requestId,userId,operation,dateUtc),
+  ]);
 }
 
 export async function releaseQuotaFailure(
@@ -155,23 +108,16 @@ export async function releaseQuotaFailure(
   const { reservedCol } = columnPair(operation);
   const nowSec = Math.floor(Date.now() / 1000);
 
-  const statements = [
-    db.prepare(
-      `UPDATE usage_requests
-       SET status = 'failed',
-           failure_category = ?,
-           settled_at = ?
-       WHERE request_id = ? AND status = 'reserved'`
-    )
-    .bind(failureCategory, nowSec, requestId),
-    db.prepare(
-        `UPDATE daily_usage
-         SET ${reservedCol} = MAX(0, ${reservedCol} - 1)
-         WHERE user_id = ? AND date_utc = ?`
-      ).bind(userId, dateUtc),
-  ];
-  if (typeof db.batch === "function") await db.batch(statements);
-  else for (const statement of statements) await statement.run();
+  await db.batch([
+    db.prepare(`UPDATE daily_usage SET ${reservedCol}=MAX(0,${reservedCol}-1)
+      WHERE user_id=? AND date_utc=? AND EXISTS (
+        SELECT 1 FROM usage_requests WHERE request_id=? AND user_id=?
+          AND operation=? AND admitted_date_utc=? AND status='reserved')`)
+      .bind(userId,dateUtc,requestId,userId,operation,dateUtc),
+    db.prepare(`UPDATE usage_requests SET status='failed',failure_category=?,settled_at=?
+      WHERE request_id=? AND user_id=? AND operation=? AND admitted_date_utc=? AND status='reserved'`)
+      .bind(failureCategory,nowSec,requestId,userId,operation,dateUtc),
+  ]);
 }
 
 export interface AiAttemptRecord {

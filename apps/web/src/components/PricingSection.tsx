@@ -7,9 +7,6 @@ import { SignedIn, SignedOut, SignUpButton } from "@clerk/nextjs";
 import {
   ArrowUpRight,
   Check,
-  Cpu,
-  Headphones,
-  Layers,
   PanelRight,
   ShieldCheck,
   SlidersHorizontal,
@@ -71,30 +68,13 @@ const PLANS: PlanTier[] = [
       { label: "500 reply drafts per day", Icon: Zap },
       { label: "Custom Voice Studio profile", Icon: Sparkles },
       { label: "1-tap draft refinements", Icon: Wand2 },
-      { label: "Priority support", Icon: Headphones },
+
     ],
     ctaLabel: "Start Creator",
     href: "/dashboard?tab=billing",
     recommended: true,
     badge: "Most popular",
     inheritedLabel: "Everything in Free",
-  },
-  {
-    id: "legend",
-    name: "Legend",
-    price: "Coming Soon",
-    period: "",
-    description: "High-volume reply workflows and custom model routing.",
-    includesLabel: "Planned for Legend",
-    features: [
-      { label: "Higher generation limits", Icon: Zap },
-      { label: "Multiple personal voice profiles", Icon: Layers },
-      { label: "Advanced personalization", Icon: SlidersHorizontal },
-      { label: "Premium model access", Icon: Cpu },
-    ],
-    ctaLabel: "Coming soon",
-    disabled: true,
-    badge: "Waitlist",
   },
 ];
 
@@ -150,12 +130,13 @@ export function PricingSection() {
           className="text-body mt-3 text-[var(--muted-foreground)]"
           style={{ textWrap: "balance" }}
         >
-          Free accounts are configured for 20 generations a day. Pro accounts
-          are configured for 500. Billing is not connected in the app yet.
+          Free accounts include 20 generations a day. Creator accounts include
+          500. Daily limits reset at midnight UTC. Creator checkout is available
+          after billing has been configured for your account.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+      <div className="mx-auto grid max-w-[900px] grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
         {PLANS.map((plan) => (
           <div
             key={plan.id}

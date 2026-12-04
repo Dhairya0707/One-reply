@@ -6,7 +6,9 @@ extension/node_modules/
 dist/
 extension/dist/
 .next/
+.next*/
 apps/*/.next/
+apps/*/.next*/
 .wrangler/
 apps/*/.wrangler/
 
@@ -48,3 +50,6 @@ demo/
 apps/web/.next-phase5-check/
 docs/production-migration/phase-5-verification.md
 docs/working/screenshots/
+
+# Isolated readiness build outputs
+apps/web/.next-readiness/

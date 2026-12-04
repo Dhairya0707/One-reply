@@ -2,6 +2,12 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "onereply-api-test",
   "main": "src/index.ts",
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "ratelimits": [{
+    "name": "API_IP_LIMITER",
+    "namespace_id": "20261204102",
+    "simple": { "limit": 120, "period": 60 }
+  }],
   "compatibility_date": "2026-12-03",
   "compatibility_flags": ["nodejs_compat"],
   "d1_databases": [
@@ -33,10 +39,23 @@
     "DODO_BUSINESS_ID": "bus_0NlV5A464PeUfit7ZbkKc",
     "DODO_BRAND_ID": "brnd_0NtG6DXxFadwO5ohLFMp1",
     "DODO_CREATOR_PRODUCT_ID": "pdt_0NtG6J8XqrVSmcskldFGv",
-    "DODO_BILLING_ENABLED": "true"
+    "DODO_BILLING_ENABLED": "true",
+    "DODO_CHECKOUT_APPROVED": "true"
   },
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true
+    }
   }
 }

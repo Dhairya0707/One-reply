@@ -12,7 +12,7 @@ export function LegalLayout({ title, description, sections }: { title: string; d
         <Link href="/" className="text-sm text-[var(--muted-foreground)] hover:text-[var(--fg)]">← OneReply home</Link>
         <p className="mt-8 text-xs font-semibold uppercase tracking-[.16em] text-[var(--accent)]">Draft · needs legal review</p>
         <h1 className="mt-3 text-title text-[clamp(1.85rem,3.6vw,2.6rem)] text-[var(--fg)]">{title}</h1>
-        <p className="mt-3 text-[15px] text-[var(--muted-foreground)]">Last updated: November 30, 2026</p>
+        <p className="mt-3 text-[15px] text-[var(--muted-foreground)]">Draft updated: December 4, 2026</p>
         <p className="mt-5 text-[15px] leading-relaxed text-[var(--muted-strong)]">{description}</p>
         <nav aria-label="On this page" className="mt-8 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <h2 className="text-sm font-semibold text-[var(--fg)]">On this page</h2>
@@ -30,5 +30,13 @@ export function LegalLayout({ title, description, sections }: { title: string; d
 }
 
 export function Todo({ children }: { children: React.ReactNode }) {
-  return <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-300">TODO: {children}</span>;
+  return (
+    <span
+      role="note"
+      className="my-1 inline-flex flex-wrap items-baseline gap-x-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[0.9em] text-[var(--muted-foreground)]"
+    >
+      <strong className="font-semibold text-[var(--fg)]">Before publication:</strong>
+      {children}
+    </span>
+  );
 }

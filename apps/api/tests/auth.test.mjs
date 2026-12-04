@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/index.ts";
+import { SqliteD1 } from "./helpers/sqlite-d1.mjs";
 import { signExtensionToken, verifyExtensionToken } from "../src/middleware/auth.ts";
 
 // Helper to create a valid unexpired test Clerk JWT for testing
@@ -18,44 +19,9 @@ function createTestClerkToken(userId = "user_test_12345", email = "test@onereply
   return `${b64(header)}.${b64(payload)}.mock_signature`;
 }
 
-class MockD1Database {
-  constructor() {
-    this.users = new Map();
-    this.dailyUsage = new Map();
-  }
-
-  prepare(query) {
-    const db = this;
-    return {
-      bind(...params) {
-        return {
-          async first() {
-            if (query.includes("SELECT plan FROM users")) {
-              const u = db.users.get(params[0]);
-              return u ? { plan: u.plan } : null;
-            }
-            if (query.includes("SELECT created_at FROM users")) {
-              return { created_at: Math.floor(Date.now() / 1000) };
-            }
-            if (query.includes("SELECT generation_count")) {
-              return { generation_count: 5, refine_count: 2 };
-            }
-            return null;
-          },
-          async run() {
-            if (query.includes("INSERT INTO users")) {
-              db.users.set(params[0], { id: params[0], email: params[1], plan: "free" });
-            }
-            return { success: true };
-          },
-        };
-      },
-    };
-  }
-}
 
 const mockEnv = {
-  DB: new MockD1Database(),
+  DB: new SqliteD1(),
   ENVIRONMENT: "test",
   CLERK_SECRET_KEY: "test_secret_key_for_hmac_123",
   FREE_DAILY_LIMIT: "20",
@@ -147,6 +113,7 @@ describe("OneReply Extension Long-Lived Token & Auth Suite", () => {
       90 * 24 * 60 * 60
     );
 
+    await mockEnv.DB.prepare("INSERT INTO daily_usage(user_id,date_utc,generation_count,refine_count) VALUES(?,?,5,2)").bind("user_extension_user_1",new Date().toISOString().slice(0,10)).run();
     const res = await app.request(
       "/api/usage",
       {

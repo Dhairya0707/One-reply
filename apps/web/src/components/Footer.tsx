@@ -141,7 +141,7 @@ export function Footer() {
           {/* 3. Right Side: Maker & Disclaimers */}
           <div className="lg:col-span-3 space-y-1.5 text-[12.5px] leading-relaxed text-[var(--muted-foreground)] lg:text-right">
             <p className="text-[var(--fg)] font-medium">
-              Built by an indie maker in India - 2026
+              An independent reply-drafting tool
             </p>
             <p>© 2026 OneReply. All rights reserved.</p>
             <p>OneReply is not affiliated with X Corp.</p>

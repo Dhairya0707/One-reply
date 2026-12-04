@@ -4,9 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
-    "lint": "next lint"
+    "typecheck": "tsc --noEmit",
+    "seo:metadata": "node scripts/metadata-check.mjs",
+    "seo:sitemap": "node scripts/sitemap-check.mjs",
+    "seo:links": "node scripts/broken-links-check.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -17,8 +20,8 @@
     "geist": "^1.9.2",
     "gray-matter": "^4.0.3",
     "lucide-react": "^0.475.0",
-    "next": "^15.2.3",
-    "next-mdx-remote": "^5.0.0",
+    "next": "16.5.0",
+    "next-mdx-remote": "6.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwind-merge": "^3.7.1"
@@ -31,5 +34,6 @@
     "postcss": "^8.5.2",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3"
-  }
+  },
+  "packageManager": "pnpm@11.29.0"
 }

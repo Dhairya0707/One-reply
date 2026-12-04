@@ -8,15 +8,21 @@ import { createClerkClient } from "@clerk/backend";
 
 export const billingRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
-function config(c: { env: Bindings }) {
-  if (c.env.DODO_BILLING_ENABLED !== "true") throw new Error("Billing is not enabled");
+export function isCheckoutAvailable(env: Bindings): boolean {
+  return env.DODO_BILLING_ENABLED === "true"
+    && env.DODO_CHECKOUT_APPROVED === "true"
+    && Boolean(env.DODO_PAYMENTS_API_KEY && env.DODO_CREATOR_PRODUCT_ID && env.DODO_BUSINESS_ID && env.DODO_BRAND_ID);
+}
+
+function config(c: { env: Bindings }, purchase = false) {
+  if (purchase && !isCheckoutAvailable(c.env)) throw new Error("Creator checkout is not approved or fully configured");
   if (!c.env.DODO_PAYMENTS_API_KEY || !c.env.DODO_CREATOR_PRODUCT_ID || !c.env.DODO_BUSINESS_ID || !c.env.DODO_BRAND_ID) {
     throw new Error("Dodo billing configuration is incomplete");
   }
   const environment = c.env.DODO_PAYMENTS_ENVIRONMENT || "test_mode";
   if (environment === "live_mode" && c.env.ENVIRONMENT !== "production") throw new Error("Live Dodo billing is blocked outside production");
   return { environment, businessId: c.env.DODO_BUSINESS_ID, brandId: c.env.DODO_BRAND_ID, productId: c.env.DODO_CREATOR_PRODUCT_ID,
-    client: new DodoPayments({ bearerToken: c.env.DODO_PAYMENTS_API_KEY, environment }) };
+    client: new DodoPayments({ bearerToken: c.env.DODO_PAYMENTS_API_KEY, environment, timeout: 15000, maxRetries: 0 }) };
 }
 
 billingRoute.use("/api/billing/*", billingAuth);
@@ -37,7 +43,7 @@ billingRoute.get("/api/billing/subscription", async (c) => {
     return c.json({ error: "Billing status is temporarily unavailable", requestId: c.get("requestId") }, 503);
   }
   const usableSubscription = subscription && ["active", "past_due", "cancelled", "expired"].includes(String(subscription.status)) ? subscription : null;
-  return c.json({ entitlements, subscription: usableSubscription ?? null, checkoutEnabled: c.env.DODO_BILLING_ENABLED === "true" });
+  return c.json({ entitlements, subscription: usableSubscription ?? null, checkoutEnabled: isCheckoutAvailable(c.env) });
 });
 
 const checkoutSchema = z.object({ idempotencyKey: z.string().uuid() });
@@ -46,16 +52,19 @@ billingRoute.post("/api/billing/checkout", async (c) => {
   if (!parsed.success) return c.json({ error: "A valid idempotencyKey is required" }, 400);
   if (c.get("userStatus") === "suspended") return c.json({ error: "Account is suspended" }, 403);
   let cfg;
-  try { cfg = config(c); } catch (error) { return c.json({ error: (error as Error).message }, 503); }
+  try { cfg = config(c, true); } catch (error) { return c.json({ error: (error as Error).message }, 503); }
   const userId = c.get("userId"); const db = c.env.DB;
   const key = parsed.data.idempotencyKey;
+  const purchaseKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${userId}:${key}`));
+  const attemptId = Array.from(new Uint8Array(purchaseKey), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const clerkUser = await createClerkClient({ secretKey: c.env.CLERK_SECRET_KEY! }).users.getUser(userId);
-  const email = clerkUser.emailAddresses.find((item) => item.id === clerkUser.primaryEmailAddressId)?.emailAddress;
+  const primaryEmail = clerkUser.emailAddresses.find((item) => item.id === clerkUser.primaryEmailAddressId);
+  const email = primaryEmail?.verification?.status === "verified" ? primaryEmail.emailAddress : null;
   if (!email) return c.json({ error: "A verified email address is required for billing" }, 400);
   const displayName = [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") || email;
   const prior = await db.prepare(`SELECT id, checkout_url, status FROM checkout_attempts
     WHERE user_id = ? AND id = ? AND environment=? AND business_id=? AND product_id=?`)
-    .bind(userId,key,cfg.environment,cfg.businessId,cfg.productId).first<{ id: string; checkout_url: string | null; status: string }>();
+    .bind(userId,attemptId,cfg.environment,cfg.businessId,cfg.productId).first<{ id: string; checkout_url: string | null; status: string }>();
   if (prior?.checkout_url && prior.status === "pending") return c.json({ attemptId: prior.id, checkoutUrl: prior.checkout_url });
   if (prior) return c.json({ error: "This checkout attempt is still being reconciled. Refresh billing status before retrying.", attemptId: prior.id }, 202);
   const active = await db.prepare(`SELECT subscription_id FROM subscriptions WHERE user_id = ? AND environment=? AND business_id=? AND product_id=? AND status IN ('active','past_due','on_hold','paused') AND (current_period_end IS NULL OR current_period_end > datetime('now')) LIMIT 1`)
@@ -68,10 +77,10 @@ billingRoute.post("/api/billing/checkout", async (c) => {
   if (unresolved?.status === "pending" && unresolved.checkout_url) return c.json({ attemptId: unresolved.id, checkoutUrl: unresolved.checkout_url });
   if (unresolved) return c.json({ error: "A previous checkout is still being reconciled. Refresh billing status before trying again.", attemptId: unresolved.id }, 202);
   const now = Math.floor(Date.now() / 1000);
-  const purchaseKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${userId}:${key}`));
-  const attemptId = Array.from(new Uint8Array(purchaseKey), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const claim = await db.prepare(`INSERT OR IGNORE INTO checkout_attempts (id,user_id,environment,business_id,product_id,status,created_at,updated_at)
-    VALUES (?,?,?,?,?,'creating',?,?)`).bind(attemptId,userId,cfg.environment,cfg.businessId,cfg.productId,now,now).run();
+    SELECT ?,?,?,?,?,'creating',?,? WHERE NOT EXISTS (
+      SELECT 1 FROM checkout_attempts WHERE user_id=? AND environment=? AND business_id=? AND product_id=?
+        AND status IN ('creating','pending','unknown'))`).bind(attemptId,userId,cfg.environment,cfg.businessId,cfg.productId,now,now,userId,cfg.environment,cfg.businessId,cfg.productId).run();
   if (!claim.meta?.changes) {
     const existing = await db.prepare("SELECT status,checkout_url FROM checkout_attempts WHERE id=? AND user_id=?").bind(attemptId,userId).first<{status:string;checkout_url:string|null}>();
     if (existing?.checkout_url && existing.status === "pending") return c.json({ attemptId, checkoutUrl: existing.checkout_url });
@@ -91,11 +100,11 @@ billingRoute.post("/api/billing/checkout", async (c) => {
     const checkoutUrl = result.checkout_url;
     if (!checkoutUrl) throw new Error("Checkout URL missing");
     await db.prepare(`UPDATE checkout_attempts SET checkout_url=?,session_id=?,status='pending',updated_at=? WHERE id=? AND user_id=? AND status='creating'`)
-      .bind(checkoutUrl,result.session_id,now+1_000,attemptId,userId).run();
+      .bind(checkoutUrl,result.session_id,Math.floor(Date.now() / 1000),attemptId,userId).run();
     return c.json({ attemptId, checkoutUrl }, 201);
   } catch (err: any) {
-    console.error("Dodo checkout error:", err?.status || "unknown", err?.message || String(err));
-    await db.prepare(`UPDATE checkout_attempts SET status='unknown',updated_at=? WHERE id=? AND user_id=?`).bind(now+1_000,attemptId,userId).run();
+    console.error("Dodo checkout failed", { requestId: c.get("requestId"), status: typeof err?.status === "number" ? err.status : null });
+    await db.prepare(`UPDATE checkout_attempts SET status='unknown',updated_at=? WHERE id=? AND user_id=?`).bind(Math.floor(Date.now() / 1000),attemptId,userId).run();
     return c.json({ error: "Checkout result is being reconciled. Do not start another checkout yet.", attemptId }, 202);
   }
 });

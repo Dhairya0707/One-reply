@@ -3,7 +3,7 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
-import { executeGeneration } from "../services/ai";
+import { AiProviderError, executeGeneration } from "../services/ai";
 import { assembleReplyPrompt } from "../engine";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
 import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure } from "../services/accounting";
@@ -195,12 +195,12 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     if (db) {
       await releaseQuotaFailure(db, requestId, userId, "generation", dateUtc, "provider_error");
     }
-    emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+    emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
       traceId,
       requestId,
       operation: "generation",
-      provider: "groq",
-      model: c.env.GROQ_MODEL || "unknown",
+      provider: err instanceof AiProviderError ? err.provider : "unknown",
+      model: err instanceof AiProviderError ? err.model : "unknown",
       outcome: "failed",
       latencyMs: Date.now() - startedMs,
       environment: c.env.ENVIRONMENT,
@@ -222,16 +222,19 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     }
   }
 
-  emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+  emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
     traceId,
     requestId,
     operation: "generation",
     provider: result.provider || "groq",
-    model: c.env.GROQ_MODEL || "unknown",
+    model: result.model,
     outcome: "succeeded",
     latencyMs: Date.now() - startedMs,
     environment: c.env.ENVIRONMENT,
     release: c.env.RELEASE_VERSION,
+    inputTokens: result.usage?.prompt_tokens,
+    outputTokens: result.usage?.completion_tokens,
+    totalTokens: result.usage?.total_tokens,
   });
 
   return c.json({

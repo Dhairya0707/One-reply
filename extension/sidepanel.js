@@ -444,10 +444,11 @@ const defaultParams = {
     context: true,
     algo: false,
     softPitch: false,
+    autoStart: false,
   },
 };
 
-let params = { ...defaultParams };
+let params = structuredClone(defaultParams);
 
 function preferenceAccountId(token) {
   try {
@@ -467,7 +468,12 @@ async function loadSavedParams() {
       if (cloud?.success && cloud.data) {
         if (data?.pendingPreferences?.accountId && data.pendingPreferences.accountId === preferenceAccountId(data.clerk_token || data.authToken || data.token || "")) {
           saved = data.pendingPreferences.preferences;
-          showToast("Offline settings are still on this device. Apply them again to sync.");
+          const synced = await chrome.runtime.sendMessage({ type: "SYNC_PREFERENCES", action: "save", preferences: saved });
+          if (synced?.success) {
+            await chrome.storage.local.remove("pendingPreferences");
+          } else {
+            showToast("Offline settings are still on this device. Apply them again to sync.");
+          }
         } else saved = cloud.data;
         await chrome.storage.local.set({ oneReplyDials: saved });
       }
@@ -486,15 +492,17 @@ async function loadSavedParams() {
         context: typeof saved.contextAware === "boolean" ? saved.contextAware : (saved.features?.context !== false),
         algo: typeof saved.algoMode === "boolean" ? saved.algoMode : Boolean(saved.features?.algo),
         softPitch: (saved.pitch === "soft" || Boolean(saved.features?.softPitch)),
+        autoStart: typeof saved.autoStart === "boolean" ? saved.autoStart : Boolean(saved.features?.autoStart),
       },
     };
     await chrome.storage.local.set({ [STORAGE_KEY]: params });
+    syncAutoStartButton();
   } catch {
-    params = { ...defaultParams };
+    params = structuredClone(defaultParams);
   }
 }
 
-async function saveParams() {
+async function saveParams(successMessage = "") {
   try {
     await chrome.storage?.local?.set({
       [STORAGE_KEY]: params,
@@ -509,6 +517,7 @@ async function saveParams() {
         contextAware: params.features.context,
         algoMode: params.features.algo,
         pitch: params.features.softPitch ? "soft" : "off",
+        autoStart: Boolean(params.features.autoStart),
       },
     });
 
@@ -519,6 +528,7 @@ async function saveParams() {
       useMyVoice: params.features.voice, algoMode: params.features.algo,
       humanTone: params.features.human, contextAware: params.features.context,
       pitch: params.features.softPitch ? "soft" : "off",
+      autoStart: Boolean(params.features.autoStart),
     };
     const auth = await chrome.storage.local.get(["clerk_token", "authToken", "token"]);
     const accountId = preferenceAccountId(auth.clerk_token || auth.authToken || auth.token || "");
@@ -528,14 +538,21 @@ async function saveParams() {
       action: "save",
       preferences,
     });
-    if (!result?.success) showToast("Settings saved on this device. Cloud sync failed.");
+    if (!result?.success) {
+      const reason = result?.error ? `: ${String(result.error).slice(0, 120)}` : ".";
+      showToast(`Settings saved on this device. Cloud sync failed${reason}`);
+    }
     else {
       const current = await chrome.storage.local.get("pendingPreferences");
       if (JSON.stringify(current.pendingPreferences) === JSON.stringify({ accountId, preferences })) {
         await chrome.storage.local.remove("pendingPreferences");
       }
+      if (successMessage) showToast(successMessage);
     }
-  } catch { showToast("Settings saved on this device. Cloud sync failed."); }
+  } catch (error) {
+    const reason = error instanceof Error ? `: ${error.message.slice(0, 120)}` : ".";
+    showToast(`Settings saved on this device. Cloud sync failed${reason}`);
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -987,7 +1004,7 @@ function renderPost(post) {
     if (draftTextarea) draftTextarea.classList.remove("opacity-0");
 
     // Auto-generate draft if this is a newly opened post
-    if (newPostId && newPostId !== lastDraftedPostId && !draftTextarea?.value.trim()) {
+    if (params.features.autoStart === true && newPostId && newPostId !== lastDraftedPostId && !draftTextarea?.value.trim()) {
       lastDraftedPostId = newPostId;
       generateReply();
     }
@@ -1450,6 +1467,7 @@ function isParamsModified() {
 }
 
 function renderParamsUI() {
+  syncAutoStartButton();
   const modified = isParamsModified();
   const toneDisplayMap = {
     Friendly: "Casual",
@@ -1507,10 +1525,10 @@ function renderParamsUI() {
   });
 
   // Feature toggle pills
-  const activeCount = Object.values(params.features).filter(Boolean).length;
+  const activeCount = Object.entries(params.features).filter(([key, value]) => key !== "autoStart" && value).length;
   if ($("options-count")) $("options-count").textContent = `${activeCount} of 6 active`;
 
-  document.querySelectorAll(".feat-toggle").forEach((btn) => {
+  document.querySelectorAll(".feat-toggle[data-feat]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(Boolean(params.features[btn.dataset.feat])));
   });
 }
@@ -1599,7 +1617,7 @@ document.querySelectorAll("#pill-approach .choice-pill").forEach((btn) => {
   });
 });
 
-document.querySelectorAll(".feat-toggle").forEach((btn) => {
+document.querySelectorAll(".feat-toggle[data-feat]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const feat = btn.dataset.feat;
     params.features[feat] = !params.features[feat];
@@ -1608,7 +1626,9 @@ document.querySelectorAll(".feat-toggle").forEach((btn) => {
 });
 
 $("btn-reset-params")?.addEventListener("click", () => {
+  const autoStart = params.features.autoStart;
   params = JSON.parse(JSON.stringify(defaultParams));
+  params.features.autoStart = autoStart;
   saveParams();
   renderParamsUI();
   showToast("Reset to default settings");
@@ -2732,13 +2752,7 @@ chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo) => {
 // -----------------------------------------------------------------------------
 // 15. INITIALIZATION
 // -----------------------------------------------------------------------------
-// Listen for background post context broadcast
-chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type === "POST_CONTEXT") {
-    renderPost(message.post || null);
-  }
-  if (message?.type === "PREFERENCES_UPDATED" && message.preferences) {
-    const saved = message.preferences;
+function applySyncedPreferences(saved) {
     params = {
       style: ["Plain", "Sharp", "Expert"].includes(saved.style) ? saved.style : defaultParams.style,
       length: ["Short", "Medium", "Full"].includes(saved.length) ? saved.length : defaultParams.length,
@@ -2751,15 +2765,28 @@ chrome.runtime.onMessage.addListener((message) => {
         context: saved.contextAware !== false,
         algo: Boolean(saved.algoMode),
         softPitch: saved.pitch === "soft",
+        autoStart: saved.autoStart === true,
       },
     };
-    chrome.storage.local.set({ oneReplyDials: saved, [STORAGE_KEY]: params });
+    chrome.storage.local.set({ [STORAGE_KEY]: params });
     renderParamsUI();
+}
+
+// Listen for background post context broadcast
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === "POST_CONTEXT") {
+    renderPost(message.post || null);
+  }
+  if (message?.type === "PREFERENCES_UPDATED" && message.preferences) {
+    applySyncedPreferences(message.preferences);
   }
 });
 
 // Listen for storage changes (e.g. auth token synced from tab)
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.oneReplyDials?.newValue) {
+    applySyncedPreferences(changes.oneReplyDials.newValue);
+  }
   if (area === "local" && (changes.clerk_token || changes.authToken)) {
     updateUsageBadge();
   }
@@ -2776,4 +2803,17 @@ window.addEventListener("load", async () => {
   await updateUsageBadge();
   await refreshPost();
   requestAnimationFrame(renderLoop);
+});
+
+function syncAutoStartButton() {
+  const btn = $("btn-toggle-autostart");
+  if (!btn) return;
+  const on = params.features.autoStart === true;
+  btn.textContent = on ? "On" : "Off";
+  btn.setAttribute("aria-pressed", String(on));
+}
+$("btn-toggle-autostart")?.addEventListener("click", async () => {
+  params.features.autoStart = !params.features.autoStart;
+  syncAutoStartButton();
+  await saveParams(`Auto-generate ${params.features.autoStart ? "on" : "off"} · Saved`);
 });

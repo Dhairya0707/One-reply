@@ -45,30 +45,36 @@ dodoWebhookRoute.post("/api/webhooks/dodo", async (c) => {
   }
   if (c.env.BILLING_EVENTS) {
     await c.env.BILLING_EVENTS.send({ webhookEventId: eventId });
-  } else if (c.env.ENVIRONMENT !== "production") {
-    try { await processDodoWebhookEvent(c.env, eventId); }
-    catch { return c.json({ error: "Webhook projection failed" }, 503); }
-  } else {
-    return c.json({ error: "Billing event queue is not configured" }, 503);
   }
+  // The D1 inbox is the durable acceptance boundary. When a queue binding is
+  // unavailable the five-minute scheduled drainer will process this row.
   return c.json({ received: true }, 202);
 });
 
 export async function processDodoWebhookEvent(env: Bindings, eventId: string) {
   const db = env.DB;
-  const row = await db.prepare(`SELECT payload_json, status FROM webhook_events WHERE source='dodo' AND event_id=?`)
-    .bind(eventId).first<{payload_json:string|null;status:string}>();
-  if (!row || row.status === "processed" || row.status === "ignored") return;
-  if (!row.payload_json) throw new Error("Webhook payload is missing");
+  const leaseToken = crypto.randomUUID();
+  const claim = await db.prepare(`UPDATE webhook_events SET status='processing',lease_until=unixepoch()+120,lease_token=?
+    WHERE source='dodo' AND event_id=? AND status NOT IN ('processed','ignored')
+      AND next_attempt_at<=unixepoch() AND lease_until<unixepoch()`)
+    .bind(leaseToken,eventId).run();
+  if ((claim.meta?.changes ?? 0) !== 1) return;
+  const row = await db.prepare(`SELECT payload_json FROM webhook_events WHERE source='dodo' AND event_id=? AND lease_token=?`)
+    .bind(eventId,leaseToken).first<{payload_json:string|null}>();
+  if (!row?.payload_json) throw new Error("Webhook payload is missing");
+  const markIgnored = async (reason: string) => {
+    await db.prepare(`UPDATE webhook_events SET status='ignored',processed_at=unixepoch(),last_error=?,lease_until=0,lease_token=NULL
+      WHERE source='dodo' AND event_id=? AND lease_token=?`).bind(reason,eventId,leaseToken).run();
+  };
   const event = JSON.parse(row.payload_json);
   const businessId = event.business_id;
   if (businessId !== env.DODO_BUSINESS_ID) {
-    await db.prepare(`UPDATE webhook_events SET status='ignored',processed_at=unixepoch(),last_error='business_mismatch' WHERE source='dodo' AND event_id=?`).bind(eventId).run();
+    await markIgnored('business_mismatch');
     return;
   }
   const data = event.data;
   if (!data?.subscription_id || data.brand_id !== env.DODO_BRAND_ID || data.product_id !== env.DODO_CREATOR_PRODUCT_ID) {
-    await db.prepare(`UPDATE webhook_events SET status='ignored',processed_at=unixepoch(),last_error='catalog_mismatch' WHERE source='dodo' AND event_id=?`).bind(eventId).run();
+    await markIgnored('catalog_mismatch');
     return;
   }
   const customerId = data.customer?.customer_id || data.customer_id;
@@ -86,7 +92,7 @@ export async function processDodoWebhookEvent(env: Bindings, eventId: string) {
     // and existing Clerk user together are the ownership proof in that case.
     // If a matching attempt does exist, still reject any metadata/user conflict.
     if (attempt && attempt.user_id !== metadataUserId) throw new Error("Checkout attempt owner does not match subscription metadata");
-    const userExists = await db.prepare(`SELECT id FROM users WHERE id=? AND status!='deleted'`).bind(metadataUserId).first<{id:string}>();
+    const userExists = await db.prepare(`SELECT id FROM users WHERE id=?`).bind(metadataUserId).first<{id:string}>();
     if (!userExists) throw new Error("Checkout user is unavailable");
     await db.prepare(`INSERT OR IGNORE INTO billing_customers(user_id,environment,business_id,customer_id) VALUES(?,?,?,?)`)
       .bind(metadataUserId,env.DODO_PAYMENTS_ENVIRONMENT,businessId,customerId).run();
@@ -94,6 +100,20 @@ export async function processDodoWebhookEvent(env: Bindings, eventId: string) {
       .bind(env.DODO_PAYMENTS_ENVIRONMENT,businessId,customerId).first<{user_id:string}>();
   }
   if (!mapped || !data?.subscription_id || !customerId) throw new Error("Subscription customer mapping is not ready");
+  const owner = await db.prepare("SELECT status FROM users WHERE id=?").bind(mapped.user_id).first<{status:string}>();
+  if (owner?.status === "deleted") {
+    if (!env.DODO_PAYMENTS_API_KEY || !env.DODO_PAYMENTS_ENVIRONMENT) throw new Error("Deleted account billing cleanup is unavailable");
+    const client = new DodoPayments({bearerToken:env.DODO_PAYMENTS_API_KEY,environment:env.DODO_PAYMENTS_ENVIRONMENT,timeout:15000,maxRetries:0});
+    if (!["cancelled","expired","failed"].includes(data.status)) {
+      await client.subscriptions.update(data.subscription_id,{status:"cancelled"});
+    }
+    await db.batch([
+      db.prepare(`UPDATE checkout_attempts SET status='succeeded',updated_at=unixepoch() WHERE id=? AND user_id=?`).bind(data.metadata?.onereply_checkout_attempt_id || "",mapped.user_id),
+      db.prepare(`INSERT INTO account_deletions(user_id) VALUES(?) ON CONFLICT(user_id) DO UPDATE SET status='pending',next_attempt_at=0,completed_at=NULL`).bind(mapped.user_id),
+      db.prepare(`UPDATE webhook_events SET status='processed',processed_at=unixepoch(),last_error=NULL,lease_until=0,lease_token=NULL WHERE source='dodo' AND event_id=? AND lease_token=?`).bind(eventId,leaseToken),
+    ]);
+    return;
+  }
   const existing = await db.prepare(`SELECT user_id, customer_id, product_id, provider_updated_at FROM subscriptions WHERE environment=? AND business_id=? AND subscription_id=?`)
     .bind(env.DODO_PAYMENTS_ENVIRONMENT,businessId,data.subscription_id).first<{user_id:string;customer_id:string;product_id:string;provider_updated_at:string|null}>();
   if (existing && (existing.user_id !== mapped.user_id || existing.customer_id !== customerId || existing.product_id !== data.product_id)) {
@@ -102,7 +122,7 @@ export async function processDodoWebhookEvent(env: Bindings, eventId: string) {
   const eventTime = Date.parse(event.timestamp || "");
   const providerTime = Number.isFinite(eventTime) ? eventTime : Date.now();
   if (existing?.provider_updated_at && (Date.parse(existing.provider_updated_at) || 0) > providerTime) {
-    await db.prepare(`UPDATE webhook_events SET status='processed',processed_at=unixepoch(),last_error='stale_event_ignored' WHERE source='dodo' AND event_id=?`).bind(eventId).run();
+    await db.prepare(`UPDATE webhook_events SET status='processed',processed_at=unixepoch(),last_error='stale_event_ignored',lease_until=0,lease_token=NULL WHERE source='dodo' AND event_id=? AND lease_token=?`).bind(eventId,leaseToken).run();
     return;
   }
   await db.batch([
@@ -118,6 +138,6 @@ export async function processDodoWebhookEvent(env: Bindings, eventId: string) {
       .bind(env.DODO_PAYMENTS_ENVIRONMENT,businessId,data.subscription_id,mapped.user_id,customerId,data.product_id,data.status,data.cancel_at_next_billing_date?1:0,data.previous_billing_date || null,data.next_billing_date || null,data.past_due_ends_at || null,eventId,event.timestamp || null),
     db.prepare(`UPDATE checkout_attempts SET status='succeeded',updated_at=unixepoch() WHERE id=? AND user_id=? AND environment=? AND business_id=?`)
       .bind(data.metadata?.onereply_checkout_attempt_id || "",mapped.user_id,env.DODO_PAYMENTS_ENVIRONMENT,businessId),
-    db.prepare(`UPDATE webhook_events SET status='processed',processed_at=unixepoch(),last_error=NULL WHERE source='dodo' AND event_id=?`).bind(eventId),
+    db.prepare(`UPDATE webhook_events SET status='processed',processed_at=unixepoch(),last_error=NULL,lease_until=0,lease_token=NULL WHERE source='dodo' AND event_id=? AND lease_token=?`).bind(eventId,leaseToken),
   ]);
 }

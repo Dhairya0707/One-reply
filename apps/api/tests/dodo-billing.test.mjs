@@ -102,8 +102,8 @@ class ProjectionD1 {
     return { bind(...args) { return {
       sql,
       async first() {
-        if (sql.includes("SELECT payload_json, status FROM webhook_events")) {
-          return { payload_json: JSON.stringify(db.event), status: "failed" };
+        if (sql.includes("SELECT payload_json FROM webhook_events")) {
+          return { payload_json: JSON.stringify(db.event) };
         }
         if (sql.includes("SELECT user_id FROM billing_customers")) return db.customerOwner;
         if (sql.includes("SELECT user_id FROM checkout_attempts")) return null;
@@ -113,6 +113,7 @@ class ProjectionD1 {
       },
       async run() {
         db.statements.push({ sql, args });
+        if (sql.includes("UPDATE webhook_events SET status='processing'")) return { meta: { changes: 1 } };
         if (sql.includes("INSERT OR IGNORE INTO billing_customers")) {
           db.customerOwner = { user_id: args[0] };
           return { meta: { changes: 1 } };
@@ -156,5 +157,17 @@ describe("Dodo subscription projection", () => {
     assert.ok(testEnv.DB.customerOwner, "the Dodo customer should be linked to the verified Clerk user");
     assert.ok(testEnv.DB.statements.some(({ sql }) => sql.includes("INSERT INTO subscriptions")), "the subscription should be projected");
     assert.ok(testEnv.DB.statements.some(({ sql }) => sql.includes("UPDATE checkout_attempts SET status='succeeded'")), "the matching attempt update should be harmless when no local row exists");
+  });
+
+  it("does not project an event when another worker already holds its lease", async () => {
+    const event = { business_id: "bus_test", data: {} };
+    const testEnv = { ...env, DB: new ProjectionD1(event) };
+    testEnv.DB.prepare = (sql) => ({ bind() { return {
+      async run() { return { meta: { changes: 0 } }; },
+      async first() { return null; },
+    }; } });
+
+    await processDodoWebhookEvent(testEnv, "evt_claimed");
+    assert.equal(testEnv.DB.statements.length, 0);
   });
 });

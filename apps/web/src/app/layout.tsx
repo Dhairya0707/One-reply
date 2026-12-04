@@ -1,23 +1,25 @@
 import type { Metadata } from "next";
-import { Caveat, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { ClerkProvider } from "@clerk/nextjs";
 import { AuroraShaderBackground } from "@/components/AuroraShaderBackground";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { UmamiTracker } from "@/components/UmamiTracker";
 import "./globals.css";
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
-  display: "swap",
+const jetbrainsMono = localFont({
+  src: [
+    { path: "./fonts/jetbrains-mono-400.ttf", weight: "400" },
+    { path: "./fonts/jetbrains-mono-500.ttf", weight: "500" },
+    { path: "./fonts/jetbrains-mono-600.ttf", weight: "600" },
+  ],
+  variable: "--font-mono", display: "swap",
 });
-
-const caveat = Caveat({
-  subsets: ["latin"],
-  weight: ["500", "600"],
-  variable: "--font-handwriting",
-  display: "swap",
+const caveat = localFont({
+  src: [
+    { path: "./fonts/caveat-500.ttf", weight: "500" },
+    { path: "./fonts/caveat-600.ttf", weight: "600" },
+  ],
+  variable: "--font-handwriting", display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -94,7 +96,7 @@ export default function RootLayout({
             rel="stylesheet"
           />
         </head>
-        <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-950 relative overflow-x-hidden">
+        <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] font-sans antialiased selection:bg-indigo-200 selection:text-indigo-950 relative overflow-x-hidden">
           <ThemeProvider>
             <AuroraShaderBackground />
             <UmamiTracker />

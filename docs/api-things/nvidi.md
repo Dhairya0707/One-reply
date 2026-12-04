@@ -17,7 +17,7 @@ payload=$(cat <<'JSON'
 JSON
 )
 
-printf 'header = "Authorization: Bearer %s"\n' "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" | \
+printf 'header = "Authorization: Bearer %s"\n' "NVIDIA_API_KEY_REDACTED" | \
 curl --fail-with-body --config - -sS -N \
  --request POST \
  --url "$invoke_url" \
@@ -44,7 +44,7 @@ JSON
 curl -sS -N \
  --request POST \
  --url "$invoke_url" \
-  --header "Authorization: Bearer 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" \
+  --header "Authorization: Bearer NVIDIA_API_KEY_REDACTED" \
   --header "Accept: application/json" \
   --header "Content-Type: application/json" \
   --data "$payload"

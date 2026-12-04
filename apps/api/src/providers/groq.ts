@@ -21,6 +21,7 @@ export interface GroqCallResult {
   usage?: any;
   provider: "groq";
   keyIndexUsed: number;
+  model: string;
 }
 
 interface KeyHealth {
@@ -159,6 +160,7 @@ class GroqKeyPool {
           usage: data.usage,
           provider: "groq",
           keyIndexUsed: index,
+          model: data.model || model,
         };
       } catch (err: any) {
         lastError = err;

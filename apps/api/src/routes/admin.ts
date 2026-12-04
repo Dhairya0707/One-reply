@@ -6,6 +6,7 @@ import { verifyToken } from "@clerk/backend";
 import type { Bindings, Variables } from "../types";
 import { adminAuth } from "../middleware/adminAuth";
 import { getUtcDateAndReset, resolveEntitlements } from "../services/entitlements";
+import { isCheckoutAvailable } from "./billing";
 
 export const adminRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
@@ -569,7 +570,7 @@ adminRoute.get("/api/admin/billing", async (c) => {
   }
 
   return c.json({
-    billingEnabled: (c.env as unknown as Record<string, unknown>).DODO_BILLING_ENABLED === "true",
+    billingEnabled: isCheckoutAvailable(c.env),
     subscriptions,
     webhookEvents,
   });

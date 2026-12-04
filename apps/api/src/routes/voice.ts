@@ -178,6 +178,7 @@ ${body.notes.trim() || "(None provided)"}`;
 
   let profile = "";
   let reasoning = "";
+  let voiceUsage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined;
   let usedModel = c.env.NVIDIA_VOICE_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b";
   const startedMs = Date.now();
   try {
@@ -194,6 +195,7 @@ ${body.notes.trim() || "(None provided)"}`;
         );
         profile = nv.text;
         reasoning = nv.reasoning;
+        voiceUsage = nv.usage;
         usedModel = primaryModel;
         log("primary_succeeded", { model: primaryModel, durationMs: Date.now() - primaryStartedAt });
       } catch {
@@ -206,6 +208,7 @@ ${body.notes.trim() || "(None provided)"}`;
         );
         profile = nv.text;
         reasoning = nv.reasoning;
+        voiceUsage = nv.usage;
         usedModel = fallbackModel;
         log("fallback_succeeded", { model: fallbackModel, durationMs: Date.now() - fallbackStartedAt });
       }
@@ -217,7 +220,7 @@ ${body.notes.trim() || "(None provided)"}`;
     if (db) {
       await releaseQuotaFailure(db, requestId, userId, "voice_analysis", dateUtc, "provider_error");
     }
-    emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+    emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
       traceId,
       requestId,
       operation: "voice_analysis",
@@ -235,7 +238,7 @@ ${body.notes.trim() || "(None provided)"}`;
     await settleQuotaSuccess(db, requestId, userId, "voice_analysis", dateUtc, traceId);
   }
 
-  emitLangfuseMetadata(c.env, c.executionCtx?.waitUntil?.bind(c.executionCtx), {
+  emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
     traceId,
     requestId,
     operation: "voice_analysis",
@@ -245,6 +248,9 @@ ${body.notes.trim() || "(None provided)"}`;
     latencyMs: Date.now() - startedMs,
     environment: c.env.ENVIRONMENT,
     release: c.env.RELEASE_VERSION,
+    inputTokens: voiceUsage?.prompt_tokens,
+    outputTokens: voiceUsage?.completion_tokens,
+    totalTokens: voiceUsage?.total_tokens,
   });
 
   // Strip fences if any

@@ -23,7 +23,9 @@ export interface Bindings {
   DODO_BRAND_ID?: string;
   DODO_CREATOR_PRODUCT_ID?: string;
   DODO_BILLING_ENABLED?: string;
+  DODO_CHECKOUT_APPROVED?: string;
   BILLING_EVENTS?: Queue<{ webhookEventId: string }>;
+  API_IP_LIMITER?: RateLimit;
   LANGFUSE_PUBLIC_KEY?: string;
   LANGFUSE_SECRET_KEY?: string;
   LANGFUSE_BASE_URL?: string;
@@ -64,6 +66,7 @@ export interface UserPreferences {
   algoMode: boolean;
   humanTone: boolean;
   contextAware: boolean;
+  autoStart: boolean;
 }
 
 export interface VoiceProfile {

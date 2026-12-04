@@ -1,3 +1,5 @@
+> Historical review. Findings and test counts below are not current release evidence. See `docs/production-readiness/README.md` for the December 4, 2026 baseline and ongoing checks.
+
 # OneReply — Code Review & Weakness Report
 
 **Repo:** `One-reply-dm` (branch `expriement/ui`, compared against `main`)

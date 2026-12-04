@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     algo_mode INTEGER NOT NULL DEFAULT 0,
     human_tone INTEGER NOT NULL DEFAULT 0,
     context_aware INTEGER NOT NULL DEFAULT 1,
+    auto_start INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
@@ -235,6 +236,9 @@ ALTER TABLE webhook_events ADD COLUMN resource_id TEXT;
 ALTER TABLE webhook_events ADD COLUMN payload_json TEXT;
 ALTER TABLE webhook_events ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT (unixepoch());
 CREATE INDEX IF NOT EXISTS idx_webhook_events_retry ON webhook_events(status, next_attempt_at);
+ALTER TABLE webhook_events ADD COLUMN lease_until INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE webhook_events ADD COLUMN lease_token TEXT;
+CREATE INDEX IF NOT EXISTS idx_webhook_events_drain ON webhook_events(source,status,next_attempt_at,lease_until,received_at);
 
 CREATE TABLE IF NOT EXISTS billing_customers (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -280,3 +284,15 @@ CREATE TABLE IF NOT EXISTS checkout_attempts (
     expires_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_checkout_attempts_user ON checkout_attempts(user_id, created_at DESC);
+-- Keep a tombstone and durable provider cleanup job. Do not hard-delete paid users.
+CREATE TABLE IF NOT EXISTS account_deletions (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  lease_until INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  completed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_deletions_retry ON account_deletions(status,next_attempt_at);

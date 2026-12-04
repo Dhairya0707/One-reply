@@ -18,6 +18,7 @@ export interface NvidiaCallResult {
   reasoning: string;
   usage?: any;
   provider: "nvidia";
+  model: string;
 }
 
 export async function callNvidia(
@@ -78,6 +79,7 @@ export async function callNvidia(
         reasoning,
         usage: data.usage,
         provider: "nvidia",
+        model: data.model || model,
       };
     } catch (err: any) {
       lastError = err;

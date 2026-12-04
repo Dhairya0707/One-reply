@@ -1,3 +1,4 @@
+import { HTTPException } from "hono/http-exception";
 import type { Bindings, OperationType } from "../types.js";
 
 export type PlanKey = "free" | "pro";
@@ -104,17 +105,24 @@ export async function resolveEntitlements(
         ? "deleted"
         : "active";
 
+  const strict = env?.ENVIRONMENT !== "development" && env?.ENVIRONMENT !== "test";
+  const unavailable = () => { throw new HTTPException(503, { message: "Account access is temporarily unavailable" }); };
+  const scope = [env?.DODO_PAYMENTS_ENVIRONMENT, env?.DODO_BUSINESS_ID, env?.DODO_CREATOR_PRODUCT_ID];
+  const hasScope = scope.some(Boolean);
+  if ((hasScope || env?.DODO_BILLING_ENABLED === "true") && !scope.every(Boolean)) unavailable();
   let subscribed = false;
   try {
-    if (!env?.DODO_PAYMENTS_ENVIRONMENT || !env.DODO_BUSINESS_ID || !env.DODO_CREATOR_PRODUCT_ID) throw new Error("Dodo subscription scope is not configured");
+    if (hasScope) {
     const paid = await db.prepare(`SELECT 1 AS present FROM subscriptions WHERE user_id=?
       AND environment=? AND business_id=? AND product_id=?
-      AND ((status='active' AND (current_period_end IS NULL OR current_period_end > datetime('now')))
-        OR (status IN ('cancelled','expired') AND current_period_end IS NOT NULL AND current_period_end > datetime('now'))
-        OR (status='past_due' AND past_due_ends_at IS NOT NULL AND past_due_ends_at > datetime('now')))
-      LIMIT 1`).bind(userId,env.DODO_PAYMENTS_ENVIRONMENT,env.DODO_BUSINESS_ID,env.DODO_CREATOR_PRODUCT_ID).first<{present:number}>();
+      AND ((status='active' AND (current_period_end IS NULL OR julianday(current_period_end) > julianday(?)))
+        OR (status IN ('cancelled','expired') AND current_period_end IS NOT NULL AND julianday(current_period_end) > julianday(?))
+        OR (status='past_due' AND past_due_ends_at IS NOT NULL AND julianday(past_due_ends_at) > julianday(?)))
+      LIMIT 1`).bind(userId,env!.DODO_PAYMENTS_ENVIRONMENT!,env!.DODO_BUSINESS_ID!,env!.DODO_CREATOR_PRODUCT_ID!,new Date(nowMs).toISOString(),new Date(nowMs).toISOString(),new Date(nowMs).toISOString()).first<{present:number}>();
     subscribed = !!paid;
+    }
   } catch {
+    if (strict) unavailable();
     // Pre-billing test database compatibility. Production migration must be applied before billing is enabled.
   }
   const basePlan: PlanKey = userRow?.plan === "pro" || subscribed ? "pro" : "free";
@@ -152,6 +160,7 @@ export async function resolveEntitlements(
       };
     }
   } catch {
+    if (strict) unavailable();
     // Table may not exist in minimal unit-test mocks
   }
 
@@ -202,6 +211,7 @@ export async function resolveEntitlements(
       };
     }
   } catch {
+    if (strict) unavailable();
     // Fallback to defaults in minimal unit-test mocks
   }
 
@@ -221,6 +231,7 @@ export async function resolveEntitlements(
       .bind(userId, nowSec)
       .first();
   } catch {
+    if (strict) unavailable();
     // Ignore in minimal mocks
   }
 
@@ -250,6 +261,7 @@ export async function resolveEntitlements(
       }
     }
   } catch {
+    if (strict) unavailable();
     // Ignore in minimal mocks
   }
 

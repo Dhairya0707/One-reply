@@ -541,8 +541,9 @@ export const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(
         className={cn(
           "flex-1 outline-none",
           "transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
-          "data-[state=inactive]:pointer-events-none data-[state=inactive]:absolute data-[state=inactive]:inset-x-0 data-[state=inactive]:opacity-0 data-[state=inactive]:translate-y-1",
-          "data-[state=active]:relative data-[state=active]:opacity-100 data-[state=active]:translate-y-0",
+          "data-[starting-style]:opacity-0 data-[starting-style]:translate-y-1",
+          "data-[ending-style]:opacity-0 data-[ending-style]:pointer-events-none",
+          "motion-reduce:transform-none",
           "focus-visible:ring-2 focus-visible:ring-[var(--primitive-ring)] focus-visible:ring-offset-2",
           className,
         )}

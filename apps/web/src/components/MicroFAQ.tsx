@@ -27,7 +27,7 @@ const FAQS: FAQItem[] = [
   },
   {
     q: "What happens if I exceed my daily generation quota?",
-    a: "Free accounts are configured for 20 generations per UTC day, reset at midnight UTC. Creator accounts are configured for 500 per UTC day. Billing is not connected yet, so a Creator subscription cannot currently be purchased in the app.",
+    a: "Free accounts are configured for 20 generations per UTC day, reset at midnight UTC. Creator accounts are configured for 500 per UTC day. Creator checkout is available only when enabled in your dashboard.",
   },
   {
     q: "Can I customize specific vocabulary or banned words?",

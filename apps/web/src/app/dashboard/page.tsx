@@ -69,6 +69,7 @@ export default function DashboardPage() {
   const [useMyVoice, setUseMyVoice] = React.useState(true);
   const [contextAware, setContextAware] = React.useState(true);
   const [softPitch, setSoftPitch] = React.useState(false);
+  const [autoStart, setAutoStart] = React.useState(false);
 
   // Voice Studio state
   const [profileMarkdown, setProfileMarkdown] = React.useState("");
@@ -139,6 +140,7 @@ export default function DashboardPage() {
         setHumanTone(prefs.humanTone);
         setContextAware(prefs.contextAware);
         setSoftPitch(prefs.pitch === "soft");
+        setAutoStart(prefs.autoStart === true);
       }
       if (event.data?.type === "ONEREPLY_EXTENSION_READY") {
         setIsExtensionDetected(true);
@@ -257,6 +259,7 @@ export default function DashboardPage() {
           if (typeof prefs.contextAware === "boolean")
             setContextAware(prefs.contextAware);
           if (typeof prefs.useMyVoice === "boolean") setUseMyVoice(prefs.useMyVoice);
+          setAutoStart(prefs.autoStart === true);
         }
 
         if (voiceRes.ok) {
@@ -399,13 +402,29 @@ export default function DashboardPage() {
           tactic: approach,
           pitch: softPitch ? "soft" : "off",
           spin: "steady",
+          autoStart,
         }),
       });
       if (!res.ok) throw new Error("Failed to save dial preferences");
-      window.postMessage({ type: "ONEREPLY_PREFERENCES_UPDATED" }, window.location.origin);
+      const extensionSynced = await new Promise<boolean>((resolve) => {
+        const finish = (success: boolean) => {
+          window.clearTimeout(timer);
+          window.removeEventListener("message", onSync);
+          resolve(success);
+        };
+        const onSync = (event: MessageEvent) => {
+          if (event.source !== window || event.origin !== window.location.origin) return;
+          if (event.data?.type === "ONEREPLY_PREFERENCES_SYNC_ACK") finish(event.data.success === true);
+        };
+        const timer = window.setTimeout(() => finish(false), 4000);
+        window.addEventListener("message", onSync);
+        window.postMessage({ type: "ONEREPLY_PREFERENCES_UPDATED" }, window.location.origin);
+      });
       toast.add({
         title: "Dials saved",
-        description: "Synced with your Chrome Side Panel.",
+        description: extensionSynced
+          ? "Synced with your Chrome Side Panel."
+          : "Saved to your account. Reconnect or reload the extension to sync the side panel.",
         data: { variant: "success" },
       });
     } catch (err: unknown) {
@@ -493,6 +512,9 @@ export default function DashboardPage() {
       const token = await getToken();
       const response = await fetch(`${API_BASE}/api/me`, { method: "DELETE", headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!response.ok) throw new Error("Account deletion could not be completed. Contact support.");
+      if (response.status === 202) {
+        window.alert("Account access is revoked. Subscription cancellation and account cleanup are processing; temporary provider failures will be retried automatically.");
+      }
       window.postMessage({ type: "ONEREPLY_CLEAR_LOCAL_DATA" }, window.location.origin);
       await signOut({ redirectUrl: "/" });
     } catch (error) {
@@ -622,6 +644,7 @@ export default function DashboardPage() {
             </TabsList>
           </div>
 
+          <div className="relative [&>[role=tabpanel][data-ending-style]]:absolute [&>[role=tabpanel][data-ending-style]]:inset-x-0 [&>[role=tabpanel][data-ending-style]]:top-0">
           {/* Overview Tab */}
           <TabsContent value="overview" className="space-y-5 pt-2">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -944,6 +967,7 @@ export default function DashboardPage() {
                       label="Algo boost"
                       description="Bias toward replies that invite follow-up."
                     />
+                    <Switch checked={autoStart} onCheckedChange={setAutoStart} label="Auto-generate on open" description="Start a draft automatically when opening the side panel on a post. Save dials to sync this setting." />
                     <Switch
                       checked={softPitch}
                       onCheckedChange={setSoftPitch}
@@ -1023,6 +1047,7 @@ export default function DashboardPage() {
               </div>
             </div>
           </TabsContent>
+          </div>
         </Tabs>
         </SignedIn>
       </main>
