@@ -19,3 +19,11 @@ test("only the first ten nearby replies enter the prompt when enabled", () => {
   const disabled = assembleReplyPrompt({ post: "A post", threadComments, contextAware: false }).prompt;
   assert.doesNotMatch(disabled, /reply number [1-4]/);
 });
+
+test("image and thread context support answering a question rather than distracting from it", () => {
+  const { prompt } = assembleReplyPrompt({ post: "Where do you deploy your projects?", hasImage: true, threadComments: [{ handle: "@a", text: "Vercel" }], contextAware: true });
+  assert.match(prompt, /prioritize the author's actual question/);
+  assert.match(prompt, /answering the author and preserving the user's position comes first/);
+  assert.match(prompt, /do not invent personal facts/);
+  assert.match(prompt, /Do not replace the answer with a joke/);
+});

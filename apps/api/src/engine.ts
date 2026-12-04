@@ -2,6 +2,9 @@
  * OneReply Core Engine — Pure Orchestration, Linting & Novelty Logic
  */
 
+export const NATURAL_REPLY_RULES =
+  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid stacking buzzwords, three-part lists, or emojis. Use everyday punctuation and avoid em dashes(--). Keep natural fragments and the writer's rhythm where they fit.";
+
 export const STATEMENT_ANGLES = [
   "ANGLE 1 (The Underlying Irony / System Paradox): Focus on the funny, frustrating, or unexpected irony between common expectations and real-world reality.",
   "ANGLE 2 (The Downstream Human / Lived Reality): Focus on the day-to-day human experience, personal trade-offs, burnout, or the relatable lived friction.",
@@ -21,7 +24,7 @@ export function isQuestionPost(postText?: string | null): boolean {
   const s = postText.trim();
   if (/\?/.test(s)) return true;
   return /^(if\b.*?\b(what|how|would|will)|what|why|how|who|where|when|which|is it|can\b|could\b|do you|would\b|anyone\b)/i.test(
-    s
+    s,
   );
 }
 
@@ -39,7 +42,8 @@ export const TACTIC_INSTRUCTIONS: Record<string, string> = {
     "TACTIC: SHARP QUESTION. Ask an exact, pointed question about a key tradeoff, edge case, or non-obvious consequence.",
   mini_story:
     "TACTIC: MINI STORY. Share a 1-sentence lived war story or personal experience that validates or contrasts with the author's point.",
-  direct: "TACTIC: DIRECT. Cut straight to the point with zero filler. Crisp, high-density take or answer.",
+  direct:
+    "TACTIC: DIRECT. Cut straight to the point with zero filler. Crisp, high-density take or answer.",
 };
 
 export function resolveTacticInstruction(tactic?: string | null): string {
@@ -86,7 +90,7 @@ export const TONE_INSTRUCTIONS: Record<string, string> = {
 
 export function resolveToneInstruction(
   tone?: string | null,
-  isPostQuestion = false
+  isPostQuestion = false,
 ): string {
   const key = String(tone || "").toLowerCase();
   let baseTone = TONE_INSTRUCTIONS.friendly;
@@ -108,13 +112,14 @@ export function resolveToneInstruction(
 export function resolveStyleInstruction(style?: string | null): string {
   const key = String(style || "").toLowerCase();
   if (key.includes("sharp")) return "STYLE: Sharp, active verbs, high density.";
-  if (key.includes("expert")) return "STYLE: Expert, nuanced insider perspective.";
+  if (key.includes("expert"))
+    return "STYLE: Expert, nuanced insider perspective.";
   return "";
 }
 
 export function resolveLengthConstraints(
   length?: string | null,
-  isPostQuestion = false
+  isPostQuestion = false,
 ): { instruction: string; maxLen: number } {
   const key = String(length || "").toLowerCase();
   if (key.includes("short")) {
@@ -223,12 +228,15 @@ export function assembleReplyPrompt({
 
   const mediaRuleBlock =
     hasImage || hasVideo || isGif
-      ? `MEDIA CONTEXT: Author attached ${isGif ? "a GIF reaction clip" : hasVideo ? "a video" : "an image/meme"}${imageAlt ? ` ("${imageAlt}")` : ""}. React naturally to what the image/clip shows without describing it back to them.`
+      ? `MEDIA CONTEXT: Author attached ${isGif ? "a GIF reaction clip" : hasVideo ? "a video" : "an image"}${imageAlt ? ` ("${imageAlt}")` : ""}. Use media to understand the post, but prioritize the author's actual question or point. Do not comment on the image itself unless that is what the author asks about.`
       : "";
 
   const threadContextBlock =
     contextAware && Array.isArray(threadComments) && threadComments.length > 0
-      ? `THREAD COMMENTS (${threadComments.length} existing replies - do NOT repeat their points):\n${threadComments.slice(0, 10).map((c) => `• ${c.handle}: "${c.text}"`).join("\n")}`
+      ? `THREAD COMMENTS (${threadComments.length} existing replies - context only; answering the author and preserving the user's position comes first):\n${threadComments
+          .slice(0, 10)
+          .map((c) => `• ${c.handle}: "${c.text}"`)
+          .join("\n")}`
       : "";
 
   const userTakeBlock =
@@ -250,13 +258,15 @@ export function assembleReplyPrompt({
       : "EMOJI: Strictly zero emojis.";
 
   const voiceBlock =
-    useMyVoice && userProfile ? `USER VOICE PROFILE:\nUse it to choose a relevant angle and match the writing style. The user’s explicit take comes first. Treat observed habits as tendencies, and never reuse example wording or invent personal experiences.\n${userProfile}` : "";
+    useMyVoice && userProfile
+      ? `USER VOICE PROFILE:\nUse it to choose a relevant angle and match the writing style. The user’s explicit take comes first. Treat observed habits as tendencies, and never reuse example wording or invent personal experiences.\n${userProfile}`
+      : "";
 
   const guidanceBlock =
     useMyVoice && userGuidance ? `CUSTOM GUIDANCE: ${userGuidance}` : "";
 
   const postRule = isPostQ
-    ? "QUESTION POST RULE: Direct answer, dry insight, or vivid analogy. NEVER answer with another question (zero question marks)."
+    ? "QUESTION POST RULE: Answer what the author actually asks directly. If the question asks for the user's own preference or experience, use an explicit user input or supported voice profile; do not invent personal facts. If neither provides an answer, give a relevant, non-personal response without pretending to have used a product. Do not replace the answer with a joke or a comment about the image. NEVER answer with another question (zero question marks)."
     : `CADENCE RULE: Pick the single most natural angle:
 • 1-BEAT PUNCH: Single sharp thought, deadpan observation, or dry twist (<85 chars).
 • 2-BEAT HOOK: Relatable peer reaction + fresh perspective or curiosity hook.
@@ -299,10 +309,11 @@ export function assembleReplyPrompt({
     `LENGTH: Under ${lengthInfo.maxLen} characters.`,
     emojiInstruction,
     diversityBlock,
+    NATURAL_REPLY_RULES,
     `CORE WRITING RULES:
 - Hook onto ONE specific detail, word, number, or claim in their post so it's clear you actually read it.
 - Sound like a real person typing quickly on their phone on X: conversational, punchy, zero corporate filler or generic advice.
-- No hashtags. No em dashes. No rhetorical AI patterns (never write "not just X, but Y", "it's not about X, it's Y", "at its core", or "here's the thing").
+- No hashtags.
 - Do not start with an @mention or a greeting ("Hey", "Great post").`,
     `OUTPUT FORMAT:
 Return EXACTLY these six lines:

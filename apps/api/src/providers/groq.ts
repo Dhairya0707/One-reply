@@ -13,6 +13,7 @@ export interface GroqCallOptions {
   maxTokens?: number;
   temperature?: number;
   topP?: number;
+  reasoningEffort?: "low";
 }
 
 export interface GroqCallResult {
@@ -189,6 +190,7 @@ class GroqKeyPool {
       stream: false,
       temperature: options.temperature ?? 0.7,
       top_p: options.topP ?? 0.95,
+      ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort, include_reasoning: false } : {}),
     };
 
     let lastError: any = null;

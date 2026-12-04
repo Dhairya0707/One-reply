@@ -9,6 +9,7 @@
 # Provide either a single key or comma-separated list of up to 5 keys for rotation:
 GROQ_API_KEY=gsk_your_groq_api_key_here
 # GROQ_API_KEYS=gsk_key1,gsk_key2,gsk_key3
+ENHANCEMENT_GROQ_MODEL=openai/gpt-oss-20b
 
 # 2. Fallback AI Provider: NVIDIA NIM Key
 NVIDIA_API_KEY=nvapi-your_nvidia_api_key_here

@@ -34,6 +34,7 @@
   },
   "vars": {
     "ENVIRONMENT": "test",
+    "ENHANCEMENT_GROQ_MODEL": "openai/gpt-oss-20b",
     "ALLOW_GUEST_ACCESS": "false",
     "DODO_PAYMENTS_ENVIRONMENT": "test_mode",
     "DODO_BUSINESS_ID": "bus_0NlV5A464PeUfit7ZbkKc",

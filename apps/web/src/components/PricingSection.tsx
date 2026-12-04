@@ -7,6 +7,8 @@ import { SignedIn, SignedOut, SignUpButton } from "@clerk/nextjs";
 import {
   ArrowUpRight,
   Check,
+  Cpu,
+  Layers,
   PanelRight,
   ShieldCheck,
   SlidersHorizontal,
@@ -49,7 +51,7 @@ const PLANS: PlanTier[] = [
     description: "Try OneReply in your daily X workflow with no card required.",
     includesLabel: "Free includes",
     features: [
-      { label: "20 reply drafts per day (resets UTC)", Icon: Zap },
+      { label: "20 AI actions per day (resets UTC)", Icon: Zap },
       { label: "Chrome side panel with thread context", Icon: PanelRight },
       { label: "Deterministic anti-AI linter", Icon: ShieldCheck },
       { label: "Basic tone and length presets", Icon: SlidersHorizontal },
@@ -65,7 +67,7 @@ const PLANS: PlanTier[] = [
     description: "Built for builders and creators replying consistently every day.",
     includesLabel: "Creator includes",
     features: [
-      { label: "500 reply drafts per day", Icon: Zap },
+      { label: "500 AI actions per day", Icon: Zap },
       { label: "Custom Voice Studio profile", Icon: Sparkles },
       { label: "1-tap draft refinements", Icon: Wand2 },
 
@@ -75,6 +77,22 @@ const PLANS: PlanTier[] = [
     recommended: true,
     badge: "Most popular",
     inheritedLabel: "Everything in Free",
+  },
+  {
+    id: "legend",
+    name: "Legend",
+    price: "Coming soon",
+    period: "",
+    description: "A future plan for high-volume reply workflows.",
+    includesLabel: "Planned for Legend",
+    features: [
+      { label: "Higher generation limits", Icon: Zap },
+      { label: "Multiple personal voice profiles", Icon: Layers },
+      { label: "Advanced personalization", Icon: SlidersHorizontal },
+      { label: "Premium model access", Icon: Cpu },
+    ],
+    ctaLabel: "Coming soon",
+    disabled: true,
   },
 ];
 
@@ -136,7 +154,7 @@ export function PricingSection() {
         </p>
       </div>
 
-      <div className="mx-auto grid max-w-[900px] grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
+      <div className="mx-auto grid max-w-[1160px] grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
         {PLANS.map((plan) => (
           <div
             key={plan.id}

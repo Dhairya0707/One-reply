@@ -8,6 +8,7 @@ import {
   LogStage,
 } from "./core/composer-insertion.js";
 import { startInlineButtons } from "./core/inline-buttons.js";
+import { startComposerEnhance } from "./core/composer-enhance.js";
 import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
 (() => {
@@ -16,29 +17,29 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   }
   window.__ONE_REPLY_CONTENT_INITIALIZED__ = true;
 
+  const contextAvailable = () => {
+    try { return Boolean(chrome.runtime?.id); } catch { return false; }
+  };
+
   // Guard callbacks during extension reloads: Chrome invalidates the old
   // content-script context before the page itself is refreshed.
   const safeSendMessage = (message, callback) => {
     try {
-      if (!chrome?.runtime?.id) {
-        callback?.(null, "Extension context unavailable");
+      if (!contextAvailable()) {
+        callback?.(null, "Refresh this page to reconnect OneReply");
         return false;
       }
       chrome.runtime.sendMessage(message, (response) => {
-        try {
-          const runtimeError = chrome.runtime?.lastError?.message;
-          if (runtimeError) {
-            callback?.(null, runtimeError);
-            return;
-          }
-          callback?.(response, null);
-        } catch (error) {
-          callback?.(null, error?.message || "Extension context unavailable");
-        }
+        let runtimeError;
+        try { runtimeError = chrome.runtime?.lastError?.message; }
+        catch { runtimeError = "Refresh this page to reconnect OneReply"; }
+        callback?.(runtimeError ? null : response, runtimeError || null);
       });
       return true;
     } catch (error) {
-      callback?.(null, error?.message || "Extension context unavailable");
+      callback?.(null, /context invalidated/i.test(error?.message || "")
+        ? "Refresh this X page to reconnect OneReply"
+        : error?.message || "Refresh this X page to reconnect OneReply");
       return false;
     }
   };
@@ -49,7 +50,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     window.addEventListener("message", (event) => {
       if (event.source !== window || event.origin !== window.location.origin) return;
       if (event.data?.type === "CHECK_ONEREPLY_EXTENSION") {
-        window.postMessage({ type: "ONEREPLY_EXTENSION_READY" }, window.location.origin);
+        if (contextAvailable()) window.postMessage({ type: "ONEREPLY_EXTENSION_READY" }, window.location.origin);
       }
       if (event.data?.type === "ONEREPLY_AUTH_SYNC" && event.data?.token) {
         safeSendMessage(
@@ -537,7 +538,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     }
 
     const imageAlts = [
-      ...article.querySelectorAll('[data-testid="tweetPhoto"] img, img[alt]'),
+      ...article.querySelectorAll('[data-testid="tweetPhoto"] img[alt]'),
     ]
       .map((img) => img.getAttribute("alt"))
       .filter(
@@ -549,15 +550,12 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       );
     const imageAlt = imageAlts.join("; ") || null;
 
-    const images = [...article.querySelectorAll("img")]
+    const images = [...article.querySelectorAll('[data-testid="tweetPhoto"] img, img[src*="pbs.twimg.com/media/"]')]
       .map((img) => img.currentSrc || img.src)
       .filter(
         (src) =>
           src &&
-          (src.includes("pbs.twimg.com/media/") ||
-            (!src.includes("profile_images") &&
-              !src.includes("emoji") &&
-              !src.includes("svg"))),
+          src.includes("pbs.twimg.com/media/"),
       );
 
     if (videoPoster && !images.includes(videoPoster)) {
@@ -1327,6 +1325,14 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       return true; // Keep channel open for async response
     }
   });
+
+  if (isXPage) startComposerEnhance({ send: safeSendMessage, openPanel: () => safeSendMessage({ type: "OPEN_INLINE_REPLY" }), getPostContext: (composer) => {
+    if (composer.closest('[role="dialog"]')) return null;
+    const id = location.pathname.match(/^\/[^/]+\/status\/(\d+)/)?.[1];
+    if (!id) return null;
+    const article = [...document.querySelectorAll('article[data-testid="tweet"]')].find(a => [...a.querySelectorAll('a[href*="/status/"] time')].some(t => t.closest('article') === a && t.closest('a')?.pathname.match(/\/status\/(\d+)/)?.[1] === id));
+    return article ? (getPost(article)?.text?.slice(0, 4000) || null) : null;
+  } });
 
   startInlineButtons({
     onClick(article, done) {

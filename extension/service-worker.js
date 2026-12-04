@@ -124,6 +124,7 @@ function parseTokenPayload(token) {
       "ANALYZE_VOICE",
       "GENERATE_REPLY",
       "REFINE_REPLY",
+      "ENHANCE_DRAFT",
       "GET_USAGE",
       "SAVE_MANUAL_TOKEN",
       "SYNC_PREFERENCES",
@@ -187,12 +188,30 @@ function parseTokenPayload(token) {
       return;
     }
 
+    if (message.type === "ENHANCE_DRAFT") {
+      const res = await fetch(`${apiBase}/api/enhance`, {
+        method: "POST", headers: { ...headers, "Idempotency-Key": message.requestId },
+        body: JSON.stringify({ draft: message.draft, action: message.action, post: message.post || null }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 429 || res.status === 403) chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
+        const error = res.status === 401 ? "Sign in to OneReply to enhance your draft." : (data.error || "Could not enhance this draft. Try again.");
+        sendResponse({ error, status: res.status });
+        return;
+      }
+      chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
+      sendResponse({ text: data.text, usage: data.usage });
+      return;
+    }
+
     // 2. Generate Reply Draft
     if (message.type === "GENERATE_REPLY") {
-      const focalImage =
+      const focalImage = message.imageUrl || (
         message.images && Array.isArray(message.images) && message.images.length > 0
           ? message.images[0]
-          : null;
+          : null);
 
       const payload = {
         post: message.post || "",
@@ -261,10 +280,10 @@ function parseTokenPayload(token) {
 
     // 3. Refine Draft Action
     if (message.type === "REFINE_REPLY") {
-      const focalImage =
+      const focalImage = message.imageUrl || (
         message.images && Array.isArray(message.images) && message.images.length > 0
           ? message.images[0]
-          : null;
+          : null);
 
       const payload = {
         draft: message.draft || "",

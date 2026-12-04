@@ -11,6 +11,10 @@ apps/*/.next/
 apps/*/.next*/
 .wrangler/
 apps/*/.wrangler/
+.open-next/
+apps/*/.open-next/
+.pnpm-store/
+.DS_Store
 
 # Environment files
 .env

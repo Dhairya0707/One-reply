@@ -178,8 +178,12 @@ export function dispatchPasteEvent(composer, textToInsert, mode = "cursor") {
     // Select all content within editor bounds via browser editing command.
     // This updates Draft.js SelectionState to cover all blocks WITHOUT destroying
     // the parent <div data-contents="true"> container.
-    if (typeof document !== "undefined" && document.execCommand) {
-      document.execCommand("selectAll", false, null);
+    if (typeof document !== "undefined") {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(composer);
+      selection.removeAllRanges();
+      selection.addRange(range);
     }
   }
 
@@ -219,14 +223,17 @@ export function dispatchPasteEvent(composer, textToInsert, mode = "cursor") {
  * @param {number} maxWaitMs - Max milliseconds to wait for React render (default 180ms)
  * @returns {Promise<boolean>} True if verified in DOM
  */
-export async function verifyComposerContent(composer, textToInsert, maxWaitMs = 180) {
+export async function verifyComposerContent(composer, textToInsert, maxWaitMs = 180, exact = false) {
   if (!composer || !textToInsert) return false;
   const targetSnippet = textToInsert.trim().slice(0, 30);
+  const readText = () => (exact
+    ? composer.innerText ?? composer.textContent ?? ""
+    : composer.textContent || composer.innerText || "").trim();
   const start = Date.now();
 
   while (Date.now() - start < maxWaitMs) {
-    const text = (composer.textContent || composer.innerText || "").trim();
-    if (text.includes(targetSnippet)) {
+    const text = readText();
+    if (exact ? text === textToInsert.trim() : text.includes(targetSnippet)) {
       return true;
     }
     // Yield to let React re-render
@@ -239,6 +246,6 @@ export async function verifyComposerContent(composer, textToInsert, maxWaitMs = 
     });
   }
 
-  const finalCheck = (composer.textContent || composer.innerText || "").trim();
-  return finalCheck.includes(targetSnippet);
+  const finalCheck = readText();
+  return exact ? finalCheck === textToInsert.trim() : finalCheck.includes(targetSnippet);
 }

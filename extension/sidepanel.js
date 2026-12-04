@@ -1491,10 +1491,7 @@ async function generateReply(customAngle = null) {
     if (res?.usage && typeof res.usage.remaining === "number") {
       creditsLeft = res.usage.remaining;
       updateCreditsUI();
-      const menuQuota = $("account-menu-quota");
-      if (menuQuota) {
-        menuQuota.textContent = `${res.usage.generationCount} / ${res.usage.limit} drafts used today · Resets at midnight UTC`;
-      }
+      updateUsageBadge();
     } else if (creditsLeft > 0) {
       creditsLeft--;
       updateCreditsUI();
@@ -1506,6 +1503,7 @@ async function generateReply(customAngle = null) {
 // 9. DRAFT REFINEMENT ENGINE
 // -----------------------------------------------------------------------------
 function refineDraft(mode) {
+  if (isDrafting) return;
   if (isGuest || !currentPost) {
     showToast("Active post & sign-in required");
     return;
@@ -1518,8 +1516,32 @@ function refineDraft(mode) {
 
   isDrafting = true;
   setShaderState("generating");
+  const startTime = performance.now();
   const timingEl = $("draft-timing");
+  const draftingOverlay = $("drafting-overlay");
+  const polarityLayer = $("polarity-text-layer");
+  const insertBtn = $("insert-btn");
+  const refineChips = [...document.querySelectorAll("[data-refine]")];
+  const activeChip = refineChips.find((b) => b.dataset.refine === mode);
+
+  // Hold the refine controls until the streamed preview settles, otherwise a
+  // second refinement can read a half-written draft out of the textarea.
+  const finishRefine = () => {
+    isDrafting = false;
+    refineChips.forEach((b) => {
+      b.disabled = false;
+      b.classList.remove("is-loading");
+    });
+  };
+
   if (timingEl) timingEl.textContent = "Refining...";
+  if (draftingOverlay) draftingOverlay.classList.remove("hidden");
+  if (draftTextarea) draftTextarea.classList.add("opacity-0");
+  if (insertBtn) insertBtn.disabled = true;
+  refineChips.forEach((b) => {
+    b.disabled = true;
+    b.classList.toggle("is-loading", b === activeChip);
+  });
 
   const payload = {
     draft: currentDraft,
@@ -1527,6 +1549,11 @@ function refineDraft(mode) {
     post: currentPost.text,
     postAuthor: currentPost.authorName,
     authorHandle: currentPost.authorHandle,
+    hasImage: Boolean(currentPost.hasImage),
+    hasVideo: Boolean(currentPost.hasVideo),
+    isGif: Boolean(currentPost.isGif),
+    imageAlt: currentPost.imageAlt || null,
+    imageUrl: currentPost.images?.[0] || currentPost.videoPoster || null,
     length: params.length,
     allowEmoji: params.features.emojis,
     useMyVoice: params.features.voice,
@@ -1537,22 +1564,74 @@ function refineDraft(mode) {
   };
 
   chrome.runtime.sendMessage({ type: "REFINE_REPLY", ...payload }, (res) => {
-    isDrafting = false;
     setShaderState("settled");
-    if (timingEl) timingEl.textContent = "Ready";
+    if (draftingOverlay) draftingOverlay.classList.add("hidden");
+    if (insertBtn) insertBtn.disabled = false;
 
     if (res?.error) {
+      if (timingEl) timingEl.textContent = "Failed";
+      if (draftTextarea) draftTextarea.classList.remove("opacity-0");
+      finishRefine();
       showToast(res.error);
       return;
     }
 
+    const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+    if (timingEl) timingEl.textContent = `${elapsed}s`;
+
     const newText = res?.text || "";
-    if (draftTextarea && newText) {
-      draftTextarea.value = newText;
-      updateCharMetrics();
-      commitDraftToHistory(newText);
-      showToast(`Refined: ${mode}`);
+    if (!newText) {
+      if (draftTextarea) draftTextarea.classList.remove("opacity-0");
+      finishRefine();
+      return;
     }
+
+    if (polarityLayer) {
+      polarityLayer.classList.remove("hidden");
+      polarityLayer.innerHTML = "";
+      if (draftTextarea) draftTextarea.value = "";
+
+      const words = newText.split(" ");
+      let idx = 0;
+      const streamId = setInterval(() => {
+        if (idx < words.length) {
+          const word = words[idx];
+          const poleClass = idx % 2 === 0 ? "polarity-north" : "polarity-south";
+          const span = document.createElement("span");
+          span.className = `polarity-token ${poleClass}`;
+          span.textContent = (idx === 0 ? "" : " ") + word;
+          polarityLayer.appendChild(span);
+
+          if (draftTextarea) {
+            draftTextarea.value += (idx === 0 ? "" : " ") + word;
+          }
+          idx++;
+          updateCharMetrics();
+        } else {
+          clearInterval(streamId);
+          activeTimers = activeTimers.filter((id) => id !== streamId);
+          setTimeout(() => {
+            polarityLayer.classList.add("hidden");
+            if (draftTextarea) {
+              draftTextarea.value = newText;
+              draftTextarea.classList.remove("opacity-0");
+            }
+            finishRefine();
+          }, 350);
+        }
+      }, 35);
+      activeTimers.push(streamId);
+    } else if (draftTextarea) {
+      draftTextarea.value = newText;
+      draftTextarea.classList.remove("opacity-0");
+      updateCharMetrics();
+      finishRefine();
+    } else {
+      finishRefine();
+    }
+
+    commitDraftToHistory(newText);
+    showToast(`Refined: ${mode}`);
   });
 }
 
@@ -2157,7 +2236,12 @@ async function updateUsageBadge() {
     }
     if (menuPlan) menuPlan.textContent = (userPlan || "free").toUpperCase();
     if (menuQuota)
-      menuQuota.textContent = `${used} / ${limit} drafts used today · Resets at midnight UTC`;
+      menuQuota.textContent = [
+        `${used} / ${limit} AI actions used`,
+        u.limits?.refine ? `${u.limits.refine.used} / ${u.limits.refine.effectiveLimit} draft refinements used` : null,
+        u.limits?.voice_analysis ? `${u.limits.voice_analysis.used} / ${u.limits.voice_analysis.effectiveLimit} voice processing used` : null,
+        "Resets at midnight UTC",
+      ].filter(Boolean).join(" · ");
   } else {
     isGuest = true;
     signedInEl?.classList.add("hidden");
@@ -3243,6 +3327,7 @@ chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo) => {
 // -----------------------------------------------------------------------------
 // Listen for background post context broadcast
 chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type === "ONEREPLY_USAGE_CHANGED") updateUsageBadge();
   if (message?.type === "INLINE_DRAFT_READY" && inlineDraftReady) {
     getActiveTab().then((tab) => {
       if (tab?.id !== sender.tab?.id) return;

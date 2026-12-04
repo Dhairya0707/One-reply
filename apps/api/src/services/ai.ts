@@ -47,6 +47,10 @@ export async function executeGeneration(
     isPostQuestion?: boolean;
     allowQuestion?: boolean;
     previousDrafts?: string[];
+    preserveDraft?: boolean;
+    groqModel?: string;
+    temperature?: number;
+    reasoningEffort?: "low";
   }
 ): Promise<UnifiedGenerationResult> {
   // Initialize Groq pool if needed
@@ -58,7 +62,7 @@ export async function executeGeneration(
   let fallbackUsed = false;
   let usage: UnifiedGenerationResult["usage"];
 
-  const groqModel = env.GROQ_MODEL || "qwen/qwen3.8-27b";
+  const groqModel = options.groqModel || env.GROQ_MODEL || "qwen/qwen3.8-27b";
   const nvidiaModel = env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
   let modelUsed = groqModel;
 
@@ -69,6 +73,8 @@ export async function executeGeneration(
           prompt: options.prompt,
           imageUrl: options.imageUrl,
           maxTokens: 400,
+          temperature: options.temperature,
+          reasoningEffort: options.reasoningEffort,
         },
         groqModel
       );
@@ -116,6 +122,14 @@ export async function executeGeneration(
     usage = nvidiaRes.usage;
   } else {
     throw new AiProviderError("No AI providers configured on backend.", "groq", groqModel);
+  }
+
+  // Editing a user's draft must not run the generation linter, which can remove
+  // punctuation, questions, or paragraphs the author intentionally included.
+  if (options.preserveDraft) {
+    const text = rawOutput.trim();
+    if (!text) throw new AiProviderError("The provider returned an empty result.", providerUsed, modelUsed);
+    return { text, takeaway: "", intent: "", mood: "", fit: "", vibe: "", freshness: 0, reasoning: "", provider: providerUsed, model: modelUsed, fallbackUsed, usage };
   }
 
   // Parse structured single-pass output

@@ -9,6 +9,7 @@ import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure } from "../servic
 import { emitLangfuseMetadata } from "../services/observability";
 import {
   isQuestionPost,
+  NATURAL_REPLY_RULES,
   resolveLengthConstraints,
 } from "../engine";
 
@@ -205,6 +206,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     body.algoMode ? "ALGO BOOST: High-contrast opener. Zero hashtags or links." : "",
     `LENGTH: Under ${lengthInfo.maxLen} characters.`,
     body.allowEmoji ? "EMOJI: Use an emoji only if it fits the conversation and the user's voice." : "EMOJI: Strictly zero emojis.",
+    NATURAL_REPLY_RULES,
     `RULES:
 - Keep it natural, punchy, and grounded on X.
 - No hashtags. No em dashes. No generic praise or corporate filler.

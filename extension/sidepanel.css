@@ -2300,6 +2300,34 @@ video {
       .refine-chip:active {
         transform: scale(0.96);
       }
+      .refine-chip:disabled {
+        opacity: 0.52;
+        cursor: default;
+        pointer-events: none;
+      }
+      .refine-chip.is-loading {
+        opacity: 1;
+        border-color: var(--accent);
+        background: var(--selected-bg);
+        color: var(--accent);
+        padding-left: 24px;
+      }
+      .refine-chip.is-loading::before {
+        content: "";
+        position: absolute;
+        left: 9px;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        margin-top: -5px;
+        border-radius: 999px;
+        border: 1.5px solid currentColor;
+        border-top-color: transparent;
+        animation: refine-spin 0.65s linear infinite;
+      }
+      @keyframes refine-spin {
+        to { transform: rotate(360deg); }
+      }
 
       .approach {
         border: 1px solid var(--border);

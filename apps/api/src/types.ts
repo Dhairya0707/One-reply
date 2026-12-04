@@ -10,6 +10,7 @@ export interface Bindings {
   GROQ_API_KEYS?: string; // Comma-separated list of up to 5 Groq keys
   GROQ_API_KEY?: string;
   GROQ_MODEL?: string;
+  ENHANCEMENT_GROQ_MODEL?: string;
   NVIDIA_API_KEY?: string;
   NVIDIA_MODEL?: string;
   NVIDIA_VOICE_MODEL?: string;

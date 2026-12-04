@@ -19,7 +19,6 @@ import { Badge } from "@/components/wensity/badge";
 import { Button } from "@/components/wensity/button";
 import { Kbd } from "@/components/wensity/kbd";
 import { Separator } from "@/components/wensity/separator";
-import { TextBlurReveal } from "@/components/wensity/text-blur-reveal";
 import { TextShimmer } from "@/components/wensity/text-shimmer";
 import { cn } from "@/lib/utils";
 import { useShortcutLabels } from "@/lib/platform";
@@ -703,25 +702,8 @@ export function HeroSection() {
 
         {/* Display Headline */}
         <h1 className="text-display mx-auto max-w-[920px] sm:-mx-[110px] text-[clamp(2.45rem,1.45rem+3vw,4.1rem)] font-bold leading-[0.98] tracking-[-0.03em] [text-wrap:balance] text-[var(--fg)]">
-          <TextBlurReveal
-            as="span"
-            text="Your thoughts. Your voice."
-            animateBy="words"
-            direction="bottom"
-            delay={65}
-            stepDuration={0.28}
-            className="inline-flex flex-wrap justify-center text-[var(--fg)]"
-          />
-          <TextBlurReveal
-            as="span"
-            text="Better replies on X."
-            animateBy="words"
-            effect="flip"
-            direction="bottom"
-            delay={75}
-            stepDuration={0.3}
-            className="mt-1 inline-flex flex-wrap justify-center text-[var(--accent)] [perspective:800px]"
-          />
+          <span className="block text-[var(--fg)]">Your thoughts. Your voice.</span>
+          <span className="mt-1 block text-[var(--accent)]">Better replies on X.</span>
         </h1>
 
         {/* Subhead -> h1ToSub: 16px mobile, 26px desktop */}
@@ -785,7 +767,7 @@ export function HeroSection() {
           <Separator orientation="vertical" className="hidden sm:block h-4" />
 
           <span className="font-medium text-[var(--muted-strong)]">
-            20 free replies/day
+            20 free AI actions/day
           </span>
 
           <Separator orientation="vertical" className="hidden sm:block h-4" />
