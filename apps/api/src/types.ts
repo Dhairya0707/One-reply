@@ -19,8 +19,11 @@ export interface Bindings {
   DODO_PAYMENTS_API_KEY?: string;
   DODO_PAYMENTS_WEBHOOK_KEY?: string;
   DODO_PAYMENTS_ENVIRONMENT?: "test_mode" | "live_mode";
+  DODO_BUSINESS_ID?: string;
+  DODO_BRAND_ID?: string;
   DODO_CREATOR_PRODUCT_ID?: string;
-  DODO_CREATOR_PRODUCT_PRICE_ID?: string;
+  DODO_BILLING_ENABLED?: string;
+  BILLING_EVENTS?: Queue<{ webhookEventId: string }>;
   LANGFUSE_PUBLIC_KEY?: string;
   LANGFUSE_SECRET_KEY?: string;
   LANGFUSE_BASE_URL?: string;
@@ -40,7 +43,7 @@ export interface Variables {
   requestId?: string;
   traceId?: string;
   adminRole?: "owner" | "support";
-  executionCtx?: ExecutionContext;
+  executionCtx?: { waitUntil(promise: Promise<unknown>): void };
 }
 
 export interface AuthenticatedUser {

@@ -3,6 +3,7 @@ import { Caveat, JetBrains_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { AuroraShaderBackground } from "@/components/AuroraShaderBackground";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { UmamiTracker } from "@/components/UmamiTracker";
 import "./globals.css";
 
 const jetbrainsMono = JetBrains_Mono({
@@ -93,9 +94,10 @@ export default function RootLayout({
             rel="stylesheet"
           />
         </head>
-        <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-200 relative overflow-x-hidden">
+        <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-950 relative overflow-x-hidden">
           <ThemeProvider>
             <AuroraShaderBackground />
+            <UmamiTracker />
             {children}
           </ThemeProvider>
         </body>

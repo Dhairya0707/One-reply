@@ -74,7 +74,7 @@ const PLANS: PlanTier[] = [
       { label: "Priority support", Icon: Headphones },
     ],
     ctaLabel: "Start Creator",
-    href: "/sign-up?plan=creator",
+    href: "/dashboard?tab=billing",
     recommended: true,
     badge: "Most popular",
     inheritedLabel: "Everything in Free",

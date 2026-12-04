@@ -1,0 +1,31 @@
+# ==============================================================================
+# OneReply Cloudflare Workers API — Environment Secrets (.dev.vars)
+# ==============================================================================
+# Place this file at: apps/api/.dev.vars
+# Wrangler loads this automatically during `wrangler dev`.
+# For production deployment, set these using: `npx wrangler secret put <NAME>`
+
+# 1. Primary AI Provider: Groq LPU Key Pool
+# Provide either a single key or comma-separated list of up to 5 keys for rotation:
+GROQ_API_KEY=gsk_your_groq_api_key_here
+# GROQ_API_KEYS=gsk_key1,gsk_key2,gsk_key3
+
+# 2. Fallback AI Provider: NVIDIA NIM Key
+NVIDIA_API_KEY=nvapi-your_nvidia_api_key_here
+
+# 3. Environment & Clerk
+ENVIRONMENT=development
+WEB_APP_ORIGIN=http://localhost:3000
+# Set the exact Chrome extension origin when testing a stable unpacked ID.
+# EXTENSION_ORIGIN=chrome-extension://your-extension-id
+# CLERK_SECRET_KEY=sk_test_...
+
+# 4. Dodo Payments: keep credentials local and use test mode during implementation.
+DODO_PAYMENTS_ENVIRONMENT=test_mode
+DODO_PAYMENTS_API_KEY=dodo_test_your_key_here
+DODO_PAYMENTS_WEBHOOK_KEY=whsec_your_test_webhook_secret_here
+DODO_BUSINESS_ID=bus_0NlV5A464PeUfit7ZbkKc
+DODO_BRAND_ID=brnd_0NtG6DXxFadwO5ohLFMp1
+DODO_CREATOR_PRODUCT_ID=pdt_0NtG6J8XqrVSmcskldFGv
+# Leave disabled until sandbox acceptance and published policy pages are complete.
+DODO_BILLING_ENABLED=false

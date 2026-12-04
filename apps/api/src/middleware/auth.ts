@@ -62,7 +62,7 @@ export async function signExtensionToken(
 export async function verifyExtensionToken(
   token: string,
   secret: string
-): Promise<{ sub: string; email: string | null; plan: string; exp: number } | null> {
+): Promise<{ sub: string; email: string | null; plan: string; iat: number; exp: number } | null> {
   if (!secret || secret.includes("dummy")) return null;
   if (!token.startsWith("onereply_ext_")) return null;
 

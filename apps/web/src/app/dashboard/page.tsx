@@ -87,6 +87,12 @@ export default function DashboardPage() {
   const [voiceSummary, setVoiceSummary] = React.useState<{ used: number; limit: number } | null>(null);
   const [isLoadingUsage, setIsLoadingUsage] = React.useState<boolean>(true);
   const [apiWarning, setApiWarning] = React.useState<string>("");
+  const [billing, setBilling] = React.useState<any>(null);
+  const [billingLoading, setBillingLoading] = React.useState(false);
+  const [billingBusy, setBillingBusy] = React.useState<"checkout" | "portal" | null>(null);
+  const [billingError, setBillingError] = React.useState("");
+  const [checkoutReconciliationPending, setCheckoutReconciliationPending] = React.useState(false);
+  const checkoutIdempotencyKey = React.useRef<string | null>(null);
 
   // Extension sync state
   const [sessionToken, setSessionToken] = React.useState<string>("");
@@ -271,6 +277,105 @@ export default function DashboardPage() {
 
     fetchInitialData();
   }, [getToken, isSignedIn]);
+
+  const refreshBilling = React.useCallback(async () => {
+    if (!isSignedIn) return null;
+    setBillingLoading(true);
+    setBillingError("");
+    try {
+      const token = await getToken();
+      const response = await fetch(`${API_BASE}/api/billing/subscription`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not load billing details");
+      setBilling(data);
+      if (data.subscription) setCheckoutReconciliationPending(false);
+      return data;
+    } catch (error) {
+      setBillingError(error instanceof Error ? error.message : "Could not load billing details");
+      return null;
+    } finally {
+      setBillingLoading(false);
+    }
+  }, [getToken, isSignedIn]);
+
+  React.useEffect(() => { void refreshBilling(); }, [refreshBilling]);
+
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "billing") setActiveTab("billing");
+    const checkout = params.get("checkout");
+    if (!checkout || checkout === "cancelled") return;
+
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    setCheckoutReconciliationPending(true);
+    const reconcile = async () => {
+      const data = await refreshBilling();
+      if (stopped) return;
+      if (data?.subscription) {
+        setBillingError("");
+        setCheckoutReconciliationPending(false);
+        params.delete("checkout");
+        const query = params.toString();
+        window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+        return;
+      }
+      attempts += 1;
+      if (attempts >= 12) {
+        setBillingError("Payment completed, but the subscription update is still syncing. Refresh billing shortly; don’t start another checkout.");
+        return;
+      }
+      timer = setTimeout(() => void reconcile(), 2500);
+    };
+    void reconcile();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [refreshBilling]);
+
+  const handleStartCheckout = async () => {
+    setBillingBusy("checkout"); setBillingError("");
+    try {
+      const token = await getToken();
+      const idempotencyKey = checkoutIdempotencyKey.current ?? crypto.randomUUID();
+      checkoutIdempotencyKey.current = idempotencyKey;
+      const response = await fetch(`${API_BASE}/api/billing/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ idempotencyKey }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok && response.status !== 202) {
+        checkoutIdempotencyKey.current = null;
+        throw new Error(data.error || "Could not start checkout");
+      }
+      if (data.checkoutUrl) { window.location.assign(data.checkoutUrl); return; }
+      setCheckoutReconciliationPending(true);
+      setBillingError(data.error || "Checkout is being reconciled. Refresh this page shortly.");
+    } catch (error) {
+      setBillingError(error instanceof Error ? error.message : "Could not start checkout");
+    } finally { setBillingBusy(null); }
+  };
+
+  const handleOpenBillingPortal = async () => {
+    setBillingBusy("portal"); setBillingError("");
+    try {
+      const token = await getToken();
+      const response = await fetch(`${API_BASE}/api/billing/portal`, {
+        method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.url) throw new Error(data.error || "Billing portal is unavailable");
+      window.location.assign(data.url);
+    } catch (error) {
+      setBillingError(error instanceof Error ? error.message : "Billing portal is unavailable");
+    } finally { setBillingBusy(null); }
+  };
 
   const handleSavePreferences = async () => {
     setIsSavingPrefs(true);
@@ -858,20 +963,17 @@ export default function DashboardPage() {
                 <Card className="craft-inner h-full border-0 bg-transparent shadow-none">
                   <CardHeader>
                     <div className="flex items-center justify-between">
-                      <CardTitle className="text-[18px]">Current plan</CardTitle>
+                      <CardTitle className="text-[18px]">Plan and billing</CardTitle>
                       <Badge variant="brand" size="sm" className="capitalize">
-                        {userPlan}
+                        {billing?.entitlements?.publicPlanName || publicPlanName || userPlan}
                       </Badge>
                     </div>
                     <CardDescription className="text-[14px] text-[var(--muted-foreground)] pt-1">
-                      You are currently on the{" "}
-                      <span className="capitalize font-medium text-[var(--fg)]">
-                        {userPlan}
-                      </span>{" "}
-                      account with a configured limit of {dailyLimit} generations per UTC day.
+                      {billing?.subscription ? `Subscription status: ${billing.subscription.status.replaceAll("_", " ")}.` : "No paid subscription is linked to this account."}
+                      {` Your current allowance is ${billing?.entitlements?.limits?.generation?.effectiveLimit ?? dailyLimit} generations per UTC day.`}
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-2.5 text-[13.5px] text-[var(--muted-strong)]">
+                  <CardContent className="space-y-3 text-[13.5px] text-[var(--muted-strong)]">
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-[var(--good)]" />
                       <span>Chrome Side Panel access</span>
@@ -879,6 +981,24 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-[var(--good)]" />
                       <span>Anti-slop deterministic cleanup</span>
+                    </div>
+                    {billing?.subscription?.current_period_end && <p className="text-xs text-[var(--muted-foreground)]">Current period ends {new Date(billing.subscription.current_period_end).toLocaleDateString()}.</p>}
+                    {billingError && <Alert variant="error" title="Billing needs attention" description={billingError} />}
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      {billing?.subscription ? (
+                        <Button type="button" size="md" onClick={handleOpenBillingPortal} disabled={billingBusy !== null || billingLoading}>
+                          <CreditCard className="size-4" /> {billingBusy === "portal" ? "Opening portal…" : "Manage subscription"}
+                        </Button>
+                      ) : billing?.checkoutEnabled ? (
+                        <Button type="button" size="md" onClick={handleStartCheckout} disabled={billingBusy !== null || billingLoading || checkoutReconciliationPending}>
+                          <CreditCard className="size-4" /> {billingBusy === "checkout" ? "Opening checkout…" : checkoutReconciliationPending ? "Payment syncing…" : "Upgrade to Creator"}
+                        </Button>
+                      ) : (
+                        <p className="text-xs text-[var(--muted-foreground)]">Paid plans are being prepared. Checkout is not enabled yet.</p>
+                      )}
+                      <Button type="button" variant="secondary" size="md" onClick={() => void refreshBilling()} disabled={billingLoading || billingBusy !== null}>
+                        {billingLoading ? "Refreshing…" : "Refresh billing"}
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -897,7 +1017,7 @@ export default function DashboardPage() {
                       <Button type="button" variant="secondary" size="md" onClick={handleExportData}>Export saved data</Button>
                       <Button type="button" variant="ghost" size="md" onClick={handleDeleteAccount}>Delete account</Button>
                     </div>
-                    <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">The export includes OneReply cloud records, not browser-local extension samples or preferences. If the extension is not connected during deletion, clear its local data from Chrome separately. Payment and cancellation are not currently available in this dashboard.</p>
+                    <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">The export includes OneReply cloud records, not browser-local extension samples or preferences. If the extension is not connected during deletion, clear its local data from Chrome separately. Cancellation and payment method changes are handled through the billing portal.</p>
                   </CardContent>
                 </Card>
               </div>

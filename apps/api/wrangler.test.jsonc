@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "onereply-api-test",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "onereply-test",
+      "database_id": "c9aaeeb4-350b-4e1a-a426-4c5a5dcacf1c",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "queues": {
+    "producers": [
+      { "binding": "BILLING_EVENTS", "queue": "onereply-billing-events-test" }
+    ],
+    "consumers": [
+      {
+        "queue": "onereply-billing-events-test",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 5,
+        "dead_letter_queue": "onereply-billing-events-test-dlq"
+      }
+    ]
+  },
+  "vars": {
+    "ENVIRONMENT": "test",
+    "ALLOW_GUEST_ACCESS": "false",
+    "DODO_PAYMENTS_ENVIRONMENT": "test_mode",
+    "DODO_BUSINESS_ID": "bus_0NlV5A464PeUfit7ZbkKc",
+    "DODO_BRAND_ID": "brnd_0NtG6DXxFadwO5ohLFMp1",
+    "DODO_CREATOR_PRODUCT_ID": "pdt_0NtG6J8XqrVSmcskldFGv",
+    "DODO_BILLING_ENABLED": "true"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  }
+}

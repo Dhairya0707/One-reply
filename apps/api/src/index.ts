@@ -10,6 +10,9 @@ import { voiceRoute } from "./routes/voice";
 import { usageRoute } from "./routes/usage";
 import { authRoute } from "./routes/auth";
 import { adminRoute } from "./routes/admin";
+import { clerkWebhookRoute } from "./routes/webhooks-clerk";
+import { billingRoute } from "./routes/billing";
+import { dodoWebhookRoute } from "./routes/dodoWebhook";
 import { extractTraceId, generateRequestId, logStructured } from "./services/observability";
 
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -20,7 +23,7 @@ app.use("*", async (c, next) => {
   const traceId = extractTraceId(c.req.header("traceparent")) ?? crypto.randomUUID().replace(/-/g, "");
   c.set("requestId", requestId);
   c.set("traceId", traceId);
-  c.set("executionCtx", c.executionCtx);
+  try { c.set("executionCtx", c.executionCtx); } catch { /* Hono request unit tests have no Worker execution context. */ }
   await next();
   c.header("X-Request-Id", requestId);
 });
@@ -78,5 +81,30 @@ app.route("/", voiceRoute);
 app.route("/", usageRoute);
 app.route("/", authRoute);
 app.route("/", adminRoute);
+app.route("/", clerkWebhookRoute);
+app.route("/", billingRoute);
+app.route("/", dodoWebhookRoute);
 
-export default app;
+const worker = {
+  fetch: app.fetch.bind(app),
+  async queue(batch: MessageBatch<{ webhookEventId: string }>, env: Bindings) {
+    const { processDodoWebhookEvent } = await import("./routes/dodoWebhook");
+    for (const message of batch.messages) {
+      try {
+        await processDodoWebhookEvent(env, message.body.webhookEventId);
+        message.ack();
+      } catch (error) {
+        console.error("Dodo webhook projection failed", {
+          webhookEventId: message.body.webhookEventId,
+          errorName: error instanceof Error ? error.name : "UnknownError",
+          reason: error instanceof Error ? error.message : "unknown_projection_error",
+        });
+        await env.DB.prepare(`UPDATE webhook_events SET status='failed',attempts=attempts+1,last_error='projection_failed',next_attempt_at=unixepoch()+5 WHERE source='dodo' AND event_id=?`)
+          .bind(message.body.webhookEventId).run().catch(() => undefined);
+        message.retry({ delaySeconds: 5 });
+      }
+    }
+  },
+};
+
+export default Object.assign(app, worker);

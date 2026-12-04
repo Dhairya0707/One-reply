@@ -104,7 +104,20 @@ export async function resolveEntitlements(
         ? "deleted"
         : "active";
 
-  const basePlan: PlanKey = userRow?.plan === "pro" ? "pro" : "free";
+  let subscribed = false;
+  try {
+    if (!env?.DODO_PAYMENTS_ENVIRONMENT || !env.DODO_BUSINESS_ID || !env.DODO_CREATOR_PRODUCT_ID) throw new Error("Dodo subscription scope is not configured");
+    const paid = await db.prepare(`SELECT 1 AS present FROM subscriptions WHERE user_id=?
+      AND environment=? AND business_id=? AND product_id=?
+      AND ((status='active' AND (current_period_end IS NULL OR current_period_end > datetime('now')))
+        OR (status IN ('cancelled','expired') AND current_period_end IS NOT NULL AND current_period_end > datetime('now'))
+        OR (status='past_due' AND past_due_ends_at IS NOT NULL AND past_due_ends_at > datetime('now')))
+      LIMIT 1`).bind(userId,env.DODO_PAYMENTS_ENVIRONMENT,env.DODO_BUSINESS_ID,env.DODO_CREATOR_PRODUCT_ID).first<{present:number}>();
+    subscribed = !!paid;
+  } catch {
+    // Pre-billing test database compatibility. Production migration must be applied before billing is enabled.
+  }
+  const basePlan: PlanKey = userRow?.plan === "pro" || subscribed ? "pro" : "free";
 
   // Check active complimentary grant
   let activeGrant: ActiveGrantInfo | null = null;
@@ -143,12 +156,13 @@ export async function resolveEntitlements(
   }
 
   let effectivePlan: PlanKey = basePlan;
-  let accessSource: ResolvedEntitlements["accessSource"] = "legacy_plan";
+  let accessSource: ResolvedEntitlements["accessSource"] = subscribed ? "subscription" : "legacy_plan";
 
   if (activeGrant && activeGrant.planKey === "pro" && basePlan !== "pro") {
     effectivePlan = "pro";
     accessSource = "complimentary_grant";
   }
+  if (subscribed) accessSource = "subscription";
 
   if (status === "suspended") accessSource = "suspended";
   if (status === "deleted") accessSource = "deleted";

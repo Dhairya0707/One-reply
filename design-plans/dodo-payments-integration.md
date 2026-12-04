@@ -1,8 +1,24 @@
 # Dodo Payments integration design
 
-Date: December 3, 2026. Status: implementation plan, not implemented or approved for live selling.
+Date: December 3, 2026. Status: test implementation in progress; production selling is disabled and not approved.
 
 This is the payment-specific companion to [admin and billing foundation](admin-panel-and-billing-foundation.md). Recommendations below are OneReply design decisions unless explicitly attributed to provider documentation. Dashboard setup reported by the owner: OneReply brand and Creator product created; environment, draft/published state, brand ID and product ID still need verification. Website and policies are not live. No secrets belong in this document.
+
+### Test deployment checkpoint (December 3, 2026)
+
+- Test webhook URL: `https://onereply-api-test.dhairyadarji7867.workers.dev/api/webhooks/dodo`
+- Test Worker health URL: `https://onereply-api-test.dhairyadarji7867.workers.dev/health`
+- Isolated test D1: `onereply-test` (`c9aaeeb4-350b-4e1a-a426-4c5a5dcacf1c`). It was created empty and initialized from `apps/api/src/database/schema.sql`; production D1 was not touched.
+- Test queues: `onereply-billing-events-test` and `onereply-billing-events-test-dlq`. Cloudflare accepted queue creation with 60-second retention; attempts to set longer retention were rejected. Treat this queue setup as short-lived testing only until retention is resolved.
+- Current test Worker deployment: `69123013-b952-4a05-84bd-431768f550e3`; `DODO_BILLING_ENABLED=true` in the isolated test config. The web dev server points at this test API Worker; the browser must never call the webhook URL directly.
+- Root-cause evidence: the test D1 inbox contained `subscription.active`, `subscription.updated`, and `subscription.renewed`; all exhausted seven queue attempts and no subscription was projected. Their signed payloads matched the configured business, brand, product, and existing Clerk user, but the checkout attempt ID was absent from this Worker’s D1. Five later attempts in this D1 are `unknown` with no session or checkout URL.
+- The webhook projector now supports a verified Dodo event whose checkout attempt was created in a separate D1: it requires a verified signature, exact business/brand/product scope, server-authored OneReply user metadata, an existing non-deleted Clerk user, and rejects conflicts if an attempt row exists. The projector also marks a matching local attempt succeeded. A regression test covers the separate-D1 case.
+- The test Worker currently lacks the `DODO_PAYMENTS_WEBHOOK_KEY` secret (its configured secret names are only `CLERK_SECRET_KEY` and `DODO_PAYMENTS_API_KEY`). A dummy unsigned POST returns HTTP 503 (`Webhook is not configured`). A Dodo signing key was exposed in a screenshot and must be rotated before configuring the replacement as a Cloudflare Secret. After that, replay the three failed subscription events from Dodo; verify their inbox rows reach `processed`, one active subscription appears in `onereply-test`, and the dashboard shows Creator with Manage billing.
+- Checkout safeguards now scope active-subscription checks by environment/business/product, block new checkout while an attempt is unresolved, reuse the frontend idempotency key across retries, and poll billing after Dodo returns to the dashboard. Do not retry checkout while the existing Dodo subscription is being reconciled.
+- Verification completed: API TypeScript check and focused Dodo billing suite pass (5/5); web TypeScript check passes. The live test Worker health endpoint returns HTTP 200. Signed webhook delivery and subscription projection remain unverified until the rotated webhook secret is installed and Dodo events are replayed.
+- For Dodo test mode, register the URL above and subscribe to the subscription lifecycle events listed in section 12. After Dodo reveals its signing secret, set that Worker secret without putting it in this document or chat, then send a signed test delivery. The event inbox is durable in D1 before queue dispatch; subscription projection is handled by the queue consumer.
+- The current API key, Clerk test credentials, test checkout, portal, customer mapping, and signed subscription event have not been remotely exercised. Do not treat the deployment as end-to-end billing acceptance.
+- Webhook behavior is based on Dodo's current [delivery and signature guidance](https://docs.dodopayments.com/developer-resources/webhooks) and [subscription payload reference](https://docs.dodopayments.com/developer-resources/webhooks/intents/subscription).
 
 ## 1. Ownership and invariants
 

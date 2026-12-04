@@ -18,6 +18,7 @@ apps/*/.wrangler/
 .dev.vars.local
 apps/*/.env*
 apps/*/.dev.vars*
+!apps/*/.dev.vars.example
 extension/.env
 
 # Operating System files

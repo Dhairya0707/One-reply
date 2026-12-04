@@ -537,12 +537,13 @@ export const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(
     return (
       <BaseTabs.Panel
         ref={ref}
+        keepMounted
         className={cn(
           "flex-1 outline-none",
+          "transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+          "data-[state=inactive]:pointer-events-none data-[state=inactive]:absolute data-[state=inactive]:inset-x-0 data-[state=inactive]:opacity-0 data-[state=inactive]:translate-y-1",
+          "data-[state=active]:relative data-[state=active]:opacity-100 data-[state=active]:translate-y-0",
           "focus-visible:ring-2 focus-visible:ring-[var(--primitive-ring)] focus-visible:ring-offset-2",
-          "transition-opacity duration-[var(--primitive-motion-fast)] ease-[var(--primitive-ease,cubic-bezier(0.23,1,0.32,1))]",
-          "data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
-          "motion-reduce:transition-none",
           className,
         )}
         {...props}

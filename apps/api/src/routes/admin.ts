@@ -528,3 +528,123 @@ adminRoute.get("/api/admin/audit", async (c) => {
     offset,
   });
 });
+
+adminRoute.get("/api/admin/billing", async (c) => {
+  const db = c.env.DB;
+  let subscriptions: unknown[] = [];
+  let webhookEvents: unknown[] = [];
+
+  try {
+    const subRows = await db
+      .prepare(
+        `SELECT s.subscription_id AS id, s.user_id, u.email,
+                s.subscription_id AS provider_subscription_id,
+                s.customer_id AS provider_customer_id,
+                s.status, s.current_period_end,
+                s.cancel_at_next_billing_date AS cancel_at_period_end,
+                s.synced_at AS updated_at
+         FROM subscriptions s
+         LEFT JOIN users u ON u.id = s.user_id
+         ORDER BY s.synced_at DESC
+         LIMIT 50`
+      )
+      .all();
+    subscriptions = subRows.results ?? [];
+  } catch {
+    // subscriptions table may not exist in minimal local DBs
+  }
+
+  try {
+    const evtRows = await db
+      .prepare(
+        `SELECT id, source, event_id, event_type, status, attempts, last_error, received_at, processed_at
+         FROM webhook_events
+         ORDER BY received_at DESC
+         LIMIT 50`
+      )
+      .all();
+    webhookEvents = evtRows.results ?? [];
+  } catch {
+    // webhook_events table may not exist in minimal local DBs
+  }
+
+  return c.json({
+    billingEnabled: (c.env as unknown as Record<string, unknown>).DODO_BILLING_ENABLED === "true",
+    subscriptions,
+    webhookEvents,
+  });
+});
+
+adminRoute.get("/api/admin/plans", async (c) => {
+  const db = c.env.DB;
+  const rows = await db
+    .prepare(
+      `SELECT id, version, plan_key, public_name, generation_daily_limit, refine_daily_limit,
+              voice_analysis_daily_limit, allow_voice_studio, allow_refinements, effective_from, published_by, created_at
+       FROM plan_policies
+       ORDER BY plan_key ASC, version DESC`
+    )
+    .all();
+
+  return c.json({ policies: rows.results ?? [] });
+});
+
+const policySchema = z.object({
+  generationDailyLimit: z.number().int().min(0).max(100000),
+  refineDailyLimit: z.number().int().min(0).max(500000),
+  voiceAnalysisDailyLimit: z.number().int().min(0).max(10000),
+  allowVoiceStudio: z.boolean().default(true),
+  allowRefinements: z.boolean().default(true),
+  reason: z.string().max(500).optional().transform((v) => (v && v.trim().length >= 3 ? v.trim() : "Owner policy update")),
+});
+
+adminRoute.post("/api/admin/plans/:plan/policies", zValidator("json", policySchema), async (c) => {
+  const db = c.env.DB;
+  const planKey = c.req.param("plan");
+  if (planKey !== "free" && planKey !== "pro") {
+    return c.json({ error: "Invalid plan key" }, 400);
+  }
+  const actorUserId = c.get("userId");
+  const requestId = c.get("requestId") || null;
+  const body = c.req.valid("json");
+
+  const latest = await db
+    .prepare("SELECT MAX(version) AS max_ver FROM plan_policies WHERE plan_key = ?")
+    .bind(planKey)
+    .first<{ max_ver: number | null }>();
+
+  const nextVersion = (latest?.max_ver ?? 0) + 1;
+  const policyId = `pol_${planKey}_v${nextVersion}`;
+  const publicName = planKey === "pro" ? "Creator" : "Free";
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO plan_policies (
+           id, version, plan_key, public_name,
+           generation_daily_limit, refine_daily_limit, voice_analysis_daily_limit,
+           allow_voice_studio, allow_refinements, effective_from, published_by
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch(), ?)`
+      )
+      .bind(
+        policyId,
+        nextVersion,
+        planKey,
+        publicName,
+        body.generationDailyLimit,
+        body.refineDailyLimit,
+        body.voiceAnalysisDailyLimit,
+        body.allowVoiceStudio ? 1 : 0,
+        body.allowRefinements ? 1 : 0,
+        actorUserId
+      ),
+    db
+      .prepare(
+        `INSERT INTO admin_audit_log (id, actor_user_id, target_user_id, action, reason, before_json, after_json, request_id)
+         VALUES (?, ?, NULL, 'publish_plan_policy', ?, NULL, ?, ?)`
+      )
+      .bind(auditId(), actorUserId, body.reason, JSON.stringify({ planKey, nextVersion, ...body }), requestId),
+  ]);
+
+  return c.json({ success: true, policyId, version: nextVersion });
+});
