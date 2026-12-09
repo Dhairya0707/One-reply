@@ -1,3 +1,4 @@
+import { getSiteUrl } from "@/lib/site-url";
 import * as React from "react";
 import { Navbar } from "@/components/Navbar";
 import { HeroSection } from "@/components/HeroSection";
@@ -16,7 +17,7 @@ export const metadata = siteMetadata("/", "OneReply: Your thoughts. Your voice. 
 
 const faqSchema = { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQS.map((faq) => ({ "@type": "Question", name: faq.question, acceptedAnswer: { "@type": "Answer", text: faq.answer } })) };
 const appSchema = { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "OneReply", applicationCategory: "BrowserApplication", operatingSystem: "Google Chrome", description: "A Chrome side panel that reads open X post context and helps draft a reply for the user to review.", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" } };
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const siteUrl = getSiteUrl();
 const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
 const orgSchema = { "@context": "https://schema.org", "@type": "Organization", name: "OneReply", url: siteUrl, ...(supportEmail ? { email: supportEmail } : {}) };
 const jsonLd = (value: unknown) => ({ __html: JSON.stringify(value).replace(/</g, "\\u003c") });

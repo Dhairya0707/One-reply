@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getSiteUrl } from "@/lib/site-url";
 import localFont from "next/font/local";
 import { ClerkProvider } from "@clerk/nextjs";
 import { AuroraShaderBackground } from "@/components/AuroraShaderBackground";
@@ -23,12 +24,7 @@ const caveat = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ||
-      (process.env.NODE_ENV === "production"
-        ? "https://onereply.pages.dev"
-        : "http://localhost:3000"),
-  ),
+  metadataBase: new URL(getSiteUrl()),
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

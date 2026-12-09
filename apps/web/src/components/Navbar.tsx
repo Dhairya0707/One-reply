@@ -24,6 +24,7 @@ import {
   SheetTitle,
 } from "@/components/wensity/sheet";
 import { cn } from "@/lib/utils";
+import { trackEvent } from "@/lib/analytics";
 
 const NAV_LINKS = [
   { id: "demo", href: "/#demo", label: "Product" },
@@ -37,6 +38,11 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const pathname = usePathname();
+  const trackSignup = () => {
+    let article: string | undefined;
+    try { article = sessionStorage.getItem('onereply-blog-source') ?? undefined; } catch { /* Storage is optional. */ }
+    trackEvent('signup_clicked', { placement: pathname ?? undefined, article });
+  };
   const [scrolled, setScrolled] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [activeSection, setActiveSection] = React.useState<string | null>(null);
@@ -207,6 +213,7 @@ export function Navbar() {
                       variant="default"
                       size="sm"
                       leftIcon={<Chrome className="size-3.5" />}
+                      onClick={trackSignup}
                     >
                       Add to Chrome
                     </Button>
@@ -304,7 +311,7 @@ export function Navbar() {
                   size="md"
                   leftIcon={<Chrome className="size-4" />}
                   className="w-full"
-                  onClick={() => setMobileOpen(false)}
+                  onClick={() => { setMobileOpen(false); trackSignup(); }}
                 >
                   Add to Chrome
                 </Button>

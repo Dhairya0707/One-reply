@@ -1,0 +1,450 @@
+---
+title: "What Is OneReply? The Complete Guide to Writing Better Replies on X (Twitter)"
+description: "The official guide to OneReply: how the Chrome side panel, inline composer tools, Voice Studio, reply styles, pricing, and privacy controls work together on X."
+date: "2026-12-09"
+updatedAt: "2026-12-09"
+author: "The OneReply team"
+category: "Product guide"
+readTime: "14 min read"
+featured: true
+faq:
+  - question: "What is OneReply?"
+    answer: "OneReply is a Chrome extension and web companion for X (Twitter) that reads the active post and nearby thread context, helps you draft or refine a reply in your own voice, and inserts the text into X's reply composer for you to review and publish."
+  - question: "Is OneReply free?"
+    answer: "Yes. The Free plan costs $0/month with no card required and includes 20 AI actions per UTC day (generations and inline enhancements), 100 draft refinements per day, and 5 Voice Studio profile syntheses per day. Paid Creator accounts ($4.99/month) raise those daily allowances to 500 AI actions, 2,500 refinements, and 25 voice syntheses."
+  - question: "Is OneReply a Chrome extension?"
+    answer: "Yes. OneReply runs as a Manifest V3 Chrome side panel extension on desktop Chrome across x.com and twitter.com, paired with a web dashboard for account sync, preference defaults, Voice Studio editing, data export, and billing."
+  - question: "Does OneReply automatically post replies?"
+    answer: "No. OneReply never submits or publishes replies on your behalf. It prepares drafts in the side panel or enhances text inside X's composer, and you decide whether to insert, edit, and click Reply."
+  - question: "Can I customize my reply style?"
+    answer: "Yes. You can adjust Style (Plain, Sharp, Expert), Length (Short, Medium, Long), Tone (Casual, Warm, Witty, Direct), Approach (Match post, Agree & add, Contrarian, Ask question), six generation toggles, and a personal Voice Studio profile built from your own posts, replies, and custom notes."
+  - question: "Can OneReply improve my existing replies?"
+    answer: "Yes. When you type directly inside X's reply composer, the Enhance My Draft bar lets you apply eight targeted edits (Fix grammar, Shorter, Longer, Rephrase, Casual, Witty, Professional, and Bolder) with a live preview before applying changes."
+  - question: "How is OneReply different from ChatGPT?"
+    answer: "ChatGPT is a general-purpose assistant; in a typical copy-and-paste workflow you supply the relevant context and review the response. OneReply opens beside an X thread, uses available context and preferences to draft a reply, and lets you choose whether to insert it."
+  - question: "Who should use OneReply?"
+    answer: "OneReply is built for content creators, indie hackers, founders, personal brand builders, active X participants, and professionals who want to join relevant conversations consistently without losing their own point of view or voice."
+  - question: "How do I install OneReply?"
+    answer: "Install the OneReply extension in desktop Chrome, sign in on the OneReply website, and open the Dashboard once while the extension is installed so your session syncs automatically. Then open any post on x.com or twitter.com and click the OneReply icon."
+---
+
+**OneReply is a Chrome side panel extension and web companion for X (Twitter) that helps you draft, refine, and polish replies directly beside the conversation, while keeping every publishing decision in your hands.**
+
+Instead of switching tabs to a general chatbot or handing your account to an automated reply bot, OneReply reads the context of the post you are looking at, blends in your rough thought and personal Voice Studio profile, and lets you insert a clean draft into X's reply box in one click. You review the wording, edit anything you like, and click Reply yourself.
+
+## 1. What is OneReply?
+
+OneReply is a focused writing assistant built specifically for replying on X (`x.com` and `twitter.com`). It combines three pieces:
+
+1. **A Chrome side panel** that opens next to your X feed and detects the active post, quoted tweet, parent thread, shared link, media, and nearby replies.
+2. **An inline composer enhancer** inside X's native reply box that refines drafts you are already typing.
+3. **A Voice Studio and Web Dashboard** where you scan your own posts and replies, save custom writing notes, sync preferences across devices, and manage your account.
+
+### The problem OneReply solves
+
+Most people who want to show up consistently on X run into one of two bad options.
+
+Writing every reply from scratch when you are tired or staring at a blank composer slows down participation. At the other extreme, pasting tweets into a generic AI chatbot or turning on an automated "reply guy" bot produces stiff, recognizable filler: hollow praise ("Great post!"), buzzwords ("game-changer"), em dashes everywhere, and generic advice disconnected from what the author actually asked.
+
+Generic replies can make a conversation less useful. Automated posting also raises questions under [X's rules on platform manipulation and spam](https://help.x.com/en/rules-and-policies/platform-manipulation) and needs careful review of the applicable conditions.
+
+### Our philosophy: human-first, niche-focused drafting
+
+OneReply is built around a simple boundary: **software can help you shape words faster, but the thought and the send button belong to you.**
+
+- **Your point comes first:** You can type a messy five-word note in the angle bar (for example, `"postgres keys saved me twice"`), and OneReply helps shape it into a reply. Review the output for invented details before posting.
+- **Purpose-built for X:** Every constraint, character counter, cadence rule, and anti-AI lint check is tuned for 280-character X conversations rather than long-form essays.
+- **Deterministic anti-AI cleanup:** A code-level linter (`lintReply`) targets some recurring phrases and formatting patterns. It cannot guarantee that a draft is accurate or free of generic language, so review it before posting.
+
+### How OneReply differs from generic chatbots and automated bots
+
+<div className="blog-table-frame">
+<table>
+<thead><tr><th scope="col">Dimension</th><th scope="col">Automated reply bots</th><th scope="col">Generic AI chatbots</th><th scope="col">OneReply</th></tr></thead>
+<tbody>
+<tr><td><strong>Who posts?</strong></td><td>The bot posts without review</td><td>You copy, paste, and post</td><td>You review, insert, edit, and hit Reply</td></tr>
+<tr><td><strong>Thread awareness</strong></td><td>Varies by implementation</td><td>Depends on the context and features you provide</td><td>Uses available context from the X page</td></tr>
+<tr><td><strong>Voice preferences</strong></td><td>Varies by implementation</td><td>Can be described in a prompt or configured with available features</td><td>Can use your saved Voice Studio profile and custom notes</td></tr>
+<tr><td><strong>Review</strong></td><td>Depends on how it is configured</td><td>You review the draft</td><td>Filters some patterns; you review the draft</td></tr>
+</tbody>
+</table>
+</div>
+
+## 2. Who is OneReply for?
+
+OneReply is designed for people who treat X replies as real conversations rather than a numbers game.
+
+- **Content creators:** Writers, educators, and video creators who want to stay present in peer threads and respond thoughtfully to community discussions without spending hours staring at a blinking cursor.
+- **Indie hackers and founders:** Builders sharing progress in public who want to connect with other makers, answer technical questions directly, and occasionally mention their own work only when it genuinely fits (`Soft pitch` toggle, off by default).
+- **Personal brand builders:** Operators and practitioners growing an authentic reputation in a specific domain where sounding generic hurts credibility.
+- **Active X users:** Regular readers who have a sharp reaction or lived experience to share, especially when replying in a second language or tightening a rough thought into clear English.
+- **Professionals building meaningful connections:** Engineers, designers, marketers, and investors who rely on thoughtful replies to start real peer relationships that carry into DMs and collaborations.
+
+## 3. How does OneReply work?
+
+The entire loop runs inside desktop Chrome without leaving X.
+
+<ProductShot variant="workflow" caption="The OneReply side panel sits beside your X tab: detect post context, add an optional angle or adjust dials, and insert into the reply box." />
+
+### Step 1: Install and sync your account
+
+1. Add the **OneReply** Chrome extension in desktop Chrome.
+2. Sign in on the OneReply website and open your **Dashboard** once while the extension is installed. The web app automatically syncs a session token to the extension (or you can copy and paste your session token manually inside the side panel's Account menu).
+3. Optionally open **Voice Studio** to scan your recent X posts and replies so drafts start in your natural rhythm.
+
+### Step 2: Open any post on X
+
+Navigate to `x.com` or `twitter.com`. You can open OneReply in two ways:
+
+- Click the **OneReply icon** in your Chrome toolbar on a post page (`/status/...`).
+- Click the subtle purple **OneReply button** injected next to the Share icon on any post right in your timeline or thread.
+
+At the top of the side panel, the **Context Strip** shows the author's name, `@handle`, and a snippet of the post. Expand it to inspect the full detected text, media attachment indicator, link preview card, and detected thread reply count.
+
+### Step 3: Add your point or generate directly
+
+If you already know what you want to say, type a rough fragment into the bottom **angle bar** (`Add your angle or point (optional)...`) and press `Enter` (or `Shift+Enter` to add a line). If you want inspiration first, leave the angle bar blank and click **Regenerate** (or turn on **Auto-generate on open** in the Account menu if you prefer a draft ready as soon as a post opens).
+
+### Step 4: Refine, check freshness, and insert
+
+Review the generated reply in the central Draft Canvas:
+
+- Check the live **280-character ring** and **Freshness score** (which measures how different the new draft is from earlier drafts on the same post).
+- Tap any one-click **refinement chip** (`Shorter`, `More direct`, `Humanize`, `Add humor`, `Less promo`, `Assertive`, `+ Question`), or edit the text directly.
+- Use **Undo / Redo** (`⌘Z` / `⇧⌘Z` on Mac, `Ctrl+Z` / `Ctrl+Y` on Windows and Linux) to move between revisions.
+- Click **Insert into reply** (or press `⌘↵` on Mac / `Ctrl+Enter` on Windows and Linux). OneReply drops the text into X's reply composer and verifies it landed cleanly.
+
+<Callout type="control" title="You always control the Reply button">
+OneReply stops at inserting or copying your draft. It never clicks X's Reply button, never schedules automated replies, and never posts in the background.
+</Callout>
+
+## 4. Explore every OneReply feature
+
+Every capability below is live in the current OneReply extension, Web Dashboard, and API.
+
+<ProductShot variant="hero" caption="Live workspace: detected post context at top, draft canvas with revision history and refinement chips in the middle, and quick settings dock at the bottom." />
+
+<FeatureGrid>
+  <FeatureCard
+    badge="Context engine"
+    title="Context-aware AI reply generation"
+    what="Reads the post text, author, quoted tweet, parent reply, link card, media alt/image URL, and visible thread replies."
+    when="Every time you draft on a post page or via the inline OneReply button."
+    benefit="Replies engage with the actual claim or screenshot and avoid repeating points others already made."
+    example="On a post with a link card and a self-reply about Postgres constraints, OneReply uses both."
+  />
+  <FeatureCard
+    badge="Angle bar"
+    title="Rough angle & steering chips"
+    what="Bottom input with contextual suggestion chips before drafting (Personal experience, Nuanced pushback, Builder perspective) and after (Punchier, No emojis, Understated)."
+    when="Whenever you have a half-formed thought or constraint to enforce."
+    benefit="Polishes your actual opinion instead of inventing one for you."
+    example='"postgres keys saved me twice" -> "Idempotency keys in Postgres saved me twice too."'
+  />
+  <FeatureCard
+    badge="Adjust sheet"
+    title="Styles, tones, length & approaches"
+    what="Slide-up controls for Style (Plain, Sharp, Expert), Length (Short, Medium, Long), Tone (Casual, Warm, Witty, Direct), and Approach (Match post, Agree & add, Contrarian, Ask question)."
+    when="Switching from casual peer banter to technical feedback or respectful pushback."
+    benefit="Predictable control over density, warmth, and conversational move without writing prompts."
+    example="Switching to Ask question turns a statement draft into a sharp question about an engineering tradeoff."
+  />
+  <FeatureCard
+    badge="6 toggles"
+    title="Generation customization options"
+    what="Six toggles inside Adjust: Voice profile, Emojis, Human tone, Context aware, Algo boost, and Soft pitch (first four active by default)."
+    when="When you want zero emojis, need to skip thread context, or want a subtle relevant product bridge."
+    benefit="Toggles behavioral rules in one tap and persists your defaults across sessions."
+    example="Turning Emojis off strips all emojis deterministically; leaving it on still blocks hype icons like rockets."
+  />
+  <FeatureCard
+    badge="Draft canvas"
+    title="Refinement chips & revision history"
+    what="Seven quick chips (Shorter, More direct, Humanize, Add humor, Less promo, Assertive, + Question), a 280-char ring, Freshness score, and Undo/Redo history."
+    when="When a draft has the right idea but needs tighter pacing or a sharper ending."
+    benefit="Iterates in seconds while keeping earlier revisions one shortcut away."
+    example='Clicking "Shorter" trims a two-sentence draft under 95 characters without losing the point.'
+  />
+  <FeatureCard
+    badge="In-composer"
+    title="Enhance My Draft inside X"
+    what="Action bar mounted inside X's reply box with 8 edits: Fix grammar, Shorter, Longer, Rephrase, Casual, Witty, Professional, and Bolder."
+    when="When you already typed a reply on X and want a quick polish without opening the side panel."
+    benefit="Streams a preview with post context included and verifies your text has not changed before applying."
+    example='Click "Professional" on a rough lowercase note to preview a clean version with Apply / Dismiss.'
+  />
+  <FeatureCard
+    badge="Voice Studio"
+    title="Personalized writing voice & rules"
+    what="Scans up to 40 original posts and 50 replies from your X profile, combines them with up to 5,000 chars of notes, and builds an editable Markdown profile."
+    when="During setup and whenever your writing style or focus topics evolve."
+    benefit="Captures your sentence rhythm, punctuation, and reasoning habits instead of a generic persona."
+    example="Delete individual samples anytime, edit the Markdown directly, and list phrases you never want used."
+  />
+  <FeatureCard
+    badge="Native X + Sync"
+    title="Inline button, shortcuts & cloud sync"
+    what="Optional inline button next to Share on X posts, Cmd+Enter / Ctrl+Enter insertion, Dark/Light themes, Auto-generate toggle, and Dashboard sync."
+    when="Across every daily X session on desktop Chrome."
+    benefit="Removes tab switching while keeping dials, voice profile, and usage synced."
+    example="Defaults or custom guidance updated in the Web Dashboard sync automatically to the side panel."
+  />
+</FeatureGrid>
+
+### A closer look at Enhance My Draft inside X's reply box
+
+Many writers already start typing directly inside X's composer and only want a light edit. OneReply detects X's reply composer (`tweetTextarea_0`) and displays eight targeted actions right above the X toolbar. Try clicking each action below to see how it preserves your facts and stance without inventing experiences.
+
+<InlineComposerShowcase />
+
+## 5. Understanding reply styles and approaches
+
+OneReply separates *how a reply sounds* from *what the reply does in the conversation*. Mixing these up is why generic prompts often miss the mark.
+
+<ProductShot variant="adjust" caption="The slide-up Adjust sheet separates Style, Length, Tone, Approach, and the six Generation options into clear controls." />
+
+- **Style** controls writing density and voice texture (`Plain`, `Sharp`, `Expert`).
+- **Tone** controls emotional temperature (`Casual`, `Warm`, `Witty`, `Direct`).
+- **Length** sets the character budget (`Short`, `Medium`, `Long`).
+- **Approach** chooses the conversational move (`Match post`, `Agree & add`, `Contrarian`, `Ask question`).
+
+Try combining them below on the exact same example tweet to see how each setting changes the reply.
+
+<StyleExplorer />
+
+### Complete reference: every Style, Tone, Approach, and Generation option
+
+Using the same example post from Maya Lin (`@mayalin_builds`):
+
+> *"Shipped our billing rewrite after 3 weeks of fighting webhook edge cases. Moving idempotency keys out of memory into Postgres made retries boring again."*
+
+#### Styles (writing density)
+
+<div className="blog-table-frame">
+<table>
+<thead><tr><th scope="col">Style</th><th scope="col">UI hint</th><th scope="col">How it writes</th><th scope="col">Sample output on the example post</th></tr></thead>
+<tbody>
+<tr><td><strong>Plain</strong> (default)</td><td>Natural &amp; conversational</td><td>Everyday peer language, relaxed sentence flow</td><td>"Once billing state lives in Postgres instead of memory, retries stop feeling fragile. Glad the rewrite settled things down."</td></tr>
+<tr><td><strong>Sharp</strong></td><td>Punchy, crisp &amp; concise</td><td>Active verbs, high information density, no padding</td><td>"In-memory idempotency keys fail on the first restart mid-retry. Postgres is where billing state belongs."</td></tr>
+<tr><td><strong>Expert</strong></td><td>Insightful &amp; authoritative</td><td>Nuanced practitioner vocabulary and systems framing</td><td>"Persisting idempotency keys in Postgres turns webhook edge cases into repeatable ACID transactions instead of process-memory guesswork."</td></tr>
+</tbody>
+</table>
+</div>
+
+#### Tones (emotional register)
+
+<div className="blog-table-frame">
+<table>
+<thead><tr><th scope="col">Tone label</th><th scope="col">Register</th><th scope="col">Sample output on the example post</th></tr></thead>
+<tbody>
+<tr><td><strong>Casual</strong> (default)</td><td>Friendly peer camaraderie</td><td>"Moving idempotency out of memory saves so many 2am headaches. Solid cleanup."</td></tr>
+<tr><td><strong>Warm</strong></td><td>Empathetic, supportive</td><td>"Three weeks on webhook edge cases is rough. Glad moving keys to Postgres made retries boring again."</td></tr>
+<tr><td><strong>Witty</strong></td><td>Dry humor, light banter</td><td>"In-memory idempotency works great right up until a deploy lands mid-retry. Boring Postgres retries are underrated."</td></tr>
+<tr><td><strong>Direct</strong></td><td>Bold, high-conviction stance</td><td>"Billing state belongs in Postgres, never process memory. Good call rewriting it now."</td></tr>
+</tbody>
+</table>
+</div>
+
+#### Approaches (conversational move)
+
+<div className="blog-table-frame">
+<table>
+<thead><tr><th scope="col">Approach</th><th scope="col">When to pick it</th><th scope="col">Sample output on the example post</th></tr></thead>
+<tbody>
+<tr><td><strong>Match post</strong> (default)</td><td>Let OneReply choose the best natural angle for the post</td><td>"Once billing state lives in Postgres instead of memory, retries stop feeling fragile."</td></tr>
+<tr><td><strong>Agree &amp; add</strong></td><td>Add a concrete insight, benchmark, or practical detail</td><td>"Putting webhook_event_id behind a unique constraint in the same Postgres transaction stops duplicate retries at the DB layer."</td></tr>
+<tr><td><strong>Contrarian</strong></td><td>Offer respectful pushback or an edge case worth watching</td><td>"Postgres solves durability, though high-volume webhooks still need a TTL cleanup job so the idempotency table stays lean."</td></tr>
+<tr><td><strong>Ask question</strong></td><td>Spark a back-and-forth with one pointed question</td><td>"Did you put the idempotency check in middleware, or inside the same Postgres transaction as the billing update?"</td></tr>
+</tbody>
+</table>
+</div>
+
+#### Length targets & Question-post safeguard
+
+- **Short** (default): Targets ~110 to 155 characters for statements (capped at 160) and ~90 to 140 characters when answering a question post (capped at 140).
+- **Medium**: Targets ~150 to 210 characters for statements (capped at 215) and ~140 to 190 characters for question posts (capped at 190).
+- **Long**: Targets ~210 to 265 characters for statements (capped at 270) and ~200 to 260 characters for question posts (capped at 260).
+
+When a post is itself a question, OneReply activates its **Question Post Rule**: it prioritizes a direct answer or vivid analogy and blocks unrequested counter-questions unless you explicitly choose **Ask question** or click **+ Question**.
+
+#### The 6 Generation Options
+
+<div className="blog-table-frame">
+<table>
+<thead><tr><th scope="col">Toggle</th><th scope="col">Default</th><th scope="col">Exact behavior</th></tr></thead>
+<tbody>
+<tr><td><strong>Voice profile</strong></td><td>On</td><td>Loads your synthesized Voice Studio Markdown profile and custom guidance into the prompt.</td></tr>
+<tr><td><strong>Emojis</strong></td><td>On</td><td>Permits one natural conversational emoji where fitting, while blocking corporate hype emojis unless you typed them. Turning it off strips all pictographic emojis.</td></tr>
+<tr><td><strong>Human tone</strong></td><td>On</td><td>Enforces asymmetric conversational rhythm and avoids formal AI symmetry.</td></tr>
+<tr><td><strong>Context aware</strong></td><td>On</td><td>Includes visible replies from the active X thread so your reply avoids repeating points already made.</td></tr>
+<tr><td><strong>Algo boost</strong></td><td>Off</td><td>Opens with stronger scroll-stopping contrast words; keeps hashtags and links out.</td></tr>
+<tr><td><strong>Soft pitch</strong></td><td>Off</td><td>Allows a natural bridge to what you are building only when directly relevant to the post.</td></tr>
+</tbody>
+</table>
+</div>
+
+## 6. Real-world use cases
+
+Here is how different combinations of the angle bar, dials, Voice Studio, and Enhance My Draft handle everyday situations on X.
+
+<UseCaseGrid>
+  <UseCaseCard
+    title="1. Start meaningful conversations"
+    config="Plain · Casual · Ask question"
+    post="Removed three modal dialogs from onboarding today and replaced them with a single inline checklist. Activation jumped."
+    reply="Was the biggest drop-off on the first modal, or just fatigue from closing three in a row? Inline checklists feel so much calmer."
+    why="Asks a specific question about the author's actual change that is easy and rewarding for them to answer."
+  />
+  <UseCaseCard
+    title="2. Share your perspective"
+    config="Angle bar + Sharp · Direct"
+    post="Hot take: most teams do not have a database scaling problem. They have an N+1 query nobody profiled in six months."
+    reply="Opening the query profiler on one stale dashboard route fixed a slowdown we almost bought a bigger Postgres tier for."
+    why="Takes your rough five-word note and turns it into a grounded peer observation without exaggerating."
+  />
+  <UseCaseCard
+    title="3. Write thoughtful responses"
+    config="Expert · Medium · Agree & add"
+    post="We switched from weekly releases to shipping smaller PRs behind feature flags every afternoon."
+    reply="Smaller batches behind flags make rollbacks boring because you only untangle one change at a time, provided someone owns flag cleanup."
+    why="Adds a concrete engineering nuance (flag cleanup) instead of repeating the post's premise."
+  />
+  <UseCaseCard
+    title="4. Add humor naturally"
+    config="Plain · Witty · Short"
+    post="Spent four hours debugging a production issue that turned out to be a missing environment variable on one worker."
+    reply="Nothing humbles four hours of architectural debugging faster than a single missing env var."
+    why="Uses dry, relatable peer humor with zero forced punchlines or excessive emojis."
+  />
+  <UseCaseCard
+    title="5. Constructively disagree"
+    config="Sharp · Casual · Contrarian"
+    post="Every SaaS landing page needs an interactive video walkthrough right above the fold."
+    reply="Works well for visual tools, though for developer APIs a working code snippet above the fold usually earns trust faster than a video."
+    why="Disagrees politely by naming the exact context where the rule shifts."
+  />
+  <UseCaseCard
+    title="6. Improve an existing draft"
+    config="Enhance My Draft · Shorter / Professional"
+    post="Anyone have tips for keeping webhook retries clean during traffic spikes?"
+    reply="Before: 'honestly we just put keys in pg with a unique index and it worked'. Enhanced (Professional): 'Storing idempotency keys in Postgres with a unique index handled retry spikes cleanly for us.'"
+    why="Polishes drafts you already wrote inside X's composer without losing your exact claim."
+  />
+  <UseCaseCard
+    title="7. Overcome writer's block"
+    config="Match post · Regen + Freshness"
+    post="Just published our first public changelog after six months of quiet building."
+    reply="Six months of quiet work makes that first public note feel heavier than it should. Shipping it breaks the seal."
+    why="When you want to support a peer but are stuck for phrasing, OneReply gives a fresh starting draft you can tweak in seconds."
+  />
+  <UseCaseCard
+    title="8. Maintain your personal voice"
+    config="Voice Studio + Custom notes"
+    post="What is one habit that improved your daily writing?"
+    reply="Reading drafts out loud before hitting post. Any sentence I stumble over gets cut."
+    why="Your scanned posts, replies, and guardrails keep sentence length, punctuation, and tone consistent across threads."
+  />
+</UseCaseGrid>
+
+## 7. OneReply vs. traditional AI workflows
+
+Switching tabs to a general-purpose AI assistant for every reply creates friction in two places: **context** and **cleanliness**.
+
+<WorkflowCompare />
+
+<ProductShot variant="authentic" caption="Same post and rough note: generic AI adds empty praise and inflated claims; OneReply stays faithful to your thought and voice." />
+
+1. **Contextual understanding without manual copy-paste:** In a basic copy-and-paste workflow you supply the context you want the assistant to consider. OneReply uses the context available from the active X page; the available details depend on the page and setup.
+2. **Saved voice and dials without prompt repetition:** With a general chatbot, you either paste a voice prompt into every thread or watch the tone drift back toward generic assistant prose. OneReply loads your Voice Studio profile, custom notes, and Style/Tone/Approach defaults on every request.
+3. **Built-in anti-AI guardrails:** Even when prompted carefully, general LLMs slip back into em dashes, "not just X, it's Y" constructions, and hollow openers. OneReply runs post-generation linting (`lintReply`) to target some patterns, but the draft can still need editing.
+4. **Two steps instead of five:** Read on X, add your quick thought or click Generate, and press `⌘↵` (`Ctrl+Enter`) to insert. For a side-by-side workflow breakdown, see [OneReply vs ChatGPT](/vs/chatgpt) and our guide on [how to make AI-generated X replies sound human](/blog/make-ai-twitter-replies-sound-human).
+
+When is ChatGPT still a better fit? Whenever you are researching a deep topic, outlining a multi-part essay, or working outside X entirely. OneReply is intentionally built for replying inside X conversations.
+
+## 8. Pricing and availability
+
+OneReply keeps plan limits transparent and resets daily allowances automatically at **midnight UTC**.
+
+<PricingOverview />
+
+### Plan details and what counts as an AI action
+
+- **AI actions (Generations & Enhancements):** Free accounts include **20 AI actions per UTC day**. Creator accounts (`$4.99/month`) include **500 AI actions per UTC day**. Both side-panel reply generations and inline Enhance My Draft actions count toward this daily allowance.
+- **Draft refinements:** Refinement chips (`Shorter`, `More direct`, `Humanize`, `Add humor`, `Less promo`, `Assertive`, `+ Question`) carry a separate daily allowance of **5x your generation limit**: **100 refinements/day** on Free and **2,500 refinements/day** on Creator.
+- **Voice Studio syntheses:** Rebuilding your Markdown voice profile from scanned posts, replies, and notes includes **5 syntheses/day** on Free and **25 syntheses/day** on Creator. Editing your saved Markdown profile or custom notes manually does not consume synthesis quota.
+- **Billing & cancellation:** When billing is enabled for your account, upgrading to Creator runs through **Dodo Payments** from your Web Dashboard. You can manage invoices or cancel anytime through the Billing Portal; cancellations take effect at the end of the current billing period.
+
+### Supported platforms & installation
+
+- **Browser:** Desktop Google Chrome (Manifest V3 extension).
+- **Websites supported:** `x.com` and `twitter.com`.
+- **Installation:** Visit the [OneReply Help page](/help) for current Chrome Web Store link status, initial Dashboard session sync steps, and keyboard shortcuts.
+
+## 9. Privacy and user control
+
+Your X account, your voice data, and your publishing choices stay under your control.
+
+<ProductShot variant="capabilities" caption="Voice Studio profiles, deterministic anti-AI checks, thread context awareness, and single-keystroke insertion work together without auto-posting." />
+
+### What OneReply reads and when
+
+- **On open X pages:** When you draft or enhance on an active X or Twitter page, the extension reads the open post's text, author name and handle, canonical URL, link/card details, media alt text and optional image URL, quoted or parent post context, and visible replies in the thread.
+- **During a Voice Studio scan:** Only when you manually open your X profile and click **Scan posts** or **Scan replies** does OneReply read up to 40 of your posts and 50 of your replies for analysis. You can inspect and remove individual samples or clear them locally at any time.
+
+### What is stored vs. not stored
+
+- **Not stored in our database:** OneReply API routes do **not** save generated prompts, X post text, or generated reply drafts in our Cloudflare D1 database.
+- **Stored in your account (D1):** Account identifiers (via Clerk), saved preferences (`Style`, `Length`, `Tone`, `Approach`, toggles, `Auto-generate`), your saved Voice Studio Markdown profile and custom guidance, and daily usage counters.
+- **Stored locally in Chrome:** Your extension session token, local dial settings, and scanned Voice Studio samples stay in Chrome local storage on your device until cleared or uninstalled.
+
+### Third-party processors & model training policy
+
+- **Infrastructure & AI processing:** Clerk handles authentication; Cloudflare Workers and D1 run the API and account storage; Groq processes reply generation, refinement, and enhancement requests (with NVIDIA as fallback, and NVIDIA for Voice Studio synthesis); Dodo Payments handles checkout and subscription management.
+- **No selling data, no model training:** OneReply does not sell personal data, does not use your data for advertising, and does not train its own models on your prompts, writing samples, or replies.
+
+### Export, deletion, and publishing control
+
+- **One-click JSON export:** Download your OneReply account records, preferences, saved voice profile, and usage history as JSON from the Dashboard at any time.
+- **Immediate account deletion:** Deleting your account in the Dashboard revokes access immediately, triggers subscription cancellation and Clerk identity deletion, removes saved preferences, voice profiles, and usage records, and clears connected Chrome extension local storage.
+- **Zero auto-posting:** OneReply never posts to X automatically. Every reply requires you to insert or copy it and click Reply on X yourself. Full legal details are always available on our [Privacy](/privacy) and [Security](/security) pages.
+
+## 10. Frequently asked questions
+
+<FaqGroup>
+  <FaqItem question="What is OneReply?">
+    <p>OneReply is a Chrome side panel extension and web companion for X (Twitter). It reads the active post and surrounding thread context, shapes a draft using your optional rough angle and personal Voice Studio profile, and lets you insert the draft into X's reply composer for review.</p>
+  </FaqItem>
+  <FaqItem question="Is OneReply free?">
+    <p>Yes. The Free plan is $0/month with no credit card required and includes 20 AI actions per UTC day, 100 draft refinements per day, and 5 Voice Studio profile syntheses per day. The Creator plan ($4.99/month) increases limits to 500 AI actions, 2,500 refinements, and 25 voice syntheses per day.</p>
+  </FaqItem>
+  <FaqItem question="Is OneReply a Chrome extension?">
+    <p>Yes. OneReply is a Manifest V3 Chrome extension built for desktop Chrome across x.com and twitter.com, paired with a Web Dashboard for account sync, Voice Studio editing, preference defaults, data export, and billing.</p>
+  </FaqItem>
+  <FaqItem question="Does OneReply automatically post replies?">
+    <p>No. OneReply never submits or publishes replies on your behalf. Even if you enable the optional "Auto-generate on open" setting, it only prepares a draft inside the side panel. You always review, insert, and hit Reply yourself.</p>
+  </FaqItem>
+  <FaqItem question="Can I customize my reply style?">
+    <p>Yes. In the Adjust sheet you can pick Style (Plain, Sharp, Expert), Length (Short, Medium, Long), Tone (Casual, Warm, Witty, Direct), Approach (Match post, Agree &amp; add, Contrarian, Ask question), and six generation toggles. In Voice Studio, you can also synthesize an editable Markdown voice profile from your own posts, replies, and custom rules.</p>
+  </FaqItem>
+  <FaqItem question="Can OneReply improve my existing replies?">
+    <p>Yes. Whenever you type directly inside X's native reply composer, OneReply's Enhance My Draft bar lets you apply eight targeted edits (Fix grammar, Shorter, Longer, Rephrase, Casual, Witty, Professional, and Bolder) with live preview before applying.</p>
+  </FaqItem>
+  <FaqItem question="How is OneReply different from ChatGPT?">
+    <p>ChatGPT is a general-purpose assistant; the context available to it depends on the features and information you provide. OneReply opens beside X, uses available conversation context and saved preferences, and lets you insert a reviewed draft into the reply box.</p>
+  </FaqItem>
+  <FaqItem question="Who should use OneReply?">
+    <p>Content creators, indie hackers, founders, personal brand builders, active X participants, and professionals who want to join conversations thoughtfully without sounding like a generic bot or spending hours fighting writer's block.</p>
+  </FaqItem>
+  <FaqItem question="How do I install OneReply?">
+    <p>Install the OneReply Chrome extension from the Chrome Web Store (link status is maintained on the Help page), sign in on the OneReply website, and open your Dashboard once so your extension session syncs automatically. Then open any post on X and click the OneReply icon.</p>
+  </FaqItem>
+</FaqGroup>
+
+---
+
+### Continue exploring OneReply
+
+- Compare workflows side by side on [OneReply vs ChatGPT](/vs/chatgpt).
+- Build a sustainable habit with [The 15-minute daily X engagement routine](/blog/15-minute-x-engagement-routine).
+- Learn how to keep your voice intact in [How to make AI-generated X replies sound human](/blog/make-ai-twitter-replies-sound-human).
+- See what makes a conversation worth joining in [How to grow on X by replying thoughtfully](/blog/grow-on-x-by-replying).

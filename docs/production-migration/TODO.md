@@ -16,7 +16,7 @@ This is the consolidated list of items that remain unresolved after Phases 0–5
 
 These cannot be completed from the repository without a business or legal decision.
 
-- **Production domain.** Choose it, then set `NEXT_PUBLIC_SITE_URL` in `apps/web`, `API_BASE_URL` and `WEB_APP_URL` in `extension/.env`, and the API `WEB_APP_ORIGIN` / `EXTENSION_ORIGIN`. Keep localhost until then.
+- **Production domain.** Owner confirmed `https://onereply.pages.dev` on December 9, 2026. Set `NEXT_PUBLIC_SITE_URL` to that value in the production web build and verify it in the deployed canonical URLs and sitemap. Configure `WEB_APP_URL` in the extension and the API `WEB_APP_ORIGIN` / `EXTENSION_ORIGIN` after their production deployment details are confirmed; keep local development on localhost.
 - **Legal/business identity.** Confirm the legal entity name, business address, governing law/venue, minimum age, responsible legal contact, support mailbox, and business mailbox. Then update `/privacy`, `/terms`, `/refund`, `/contact`, and the `NEXT_PUBLIC_SUPPORT_EMAIL` / `NEXT_PUBLIC_BUSINESS_EMAIL` values.
 - **Chrome Web Store listing.** Provide the verified listing URL and the data-use/single-purpose disclosures. `/help` now shows an honest pending-publication state until a verified store URL is configured.
 - **Voice Studio disclosure.** Confirm that the wording on `/help` and `/privacy` matches the approved Chrome Web Store disclosure, especially that scanned samples are sent to Groq/NVIDIA for profile synthesis.

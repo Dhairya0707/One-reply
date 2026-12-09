@@ -1,10 +1,11 @@
+import { getSiteUrl } from "@/lib/site-url";
 import type { MetadataRoute } from "next";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const base = getSiteUrl();
   const routes = ["", "/contact", "/help", "/about", "/changelog", "/security", "/vs/chatgpt"];
   const contentDir = path.join(process.cwd(), "content/blog");
   const postFiles = await readdir(contentDir).catch(() => [] as string[]);

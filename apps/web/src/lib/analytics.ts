@@ -1,6 +1,8 @@
 "use client";
 
 export type UmamiEventName =
+  | "blog_article_half_read"
+  | "blog_product_clicked"
   | "pricing_viewed"
   | "signup_clicked"
   | "onboarding_completed"
@@ -9,6 +11,7 @@ export type UmamiEventName =
   | "billing_portal_opened";
 
 export type UmamiEventProps = {
+  article?: string;
   placement?: string;
   plan?: string;
   release?: string;

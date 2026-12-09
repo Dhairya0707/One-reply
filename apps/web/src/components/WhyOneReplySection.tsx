@@ -385,7 +385,7 @@ export function WhyOneReplySection() {
           )}
           {picked === "generic" && (
             <span className="text-[var(--muted-foreground)]">
-              Fair, though most scroll past it.
+              That works too.
             </span>
           )}
         </div>
@@ -403,9 +403,8 @@ export function WhyOneReplySection() {
               From post to reply
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--inner-bg)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--muted-foreground)]">
-              <span>5 steps</span>
-              <span aria-hidden="true">→</span>
-              <span className="text-[var(--accent)] font-semibold">2 steps</span>
+              <span>Example workflow</span>
+              <span className="text-[var(--muted-foreground)]">· not a timed test</span>
             </span>
           </div>
 
@@ -551,7 +550,7 @@ export function WhyOneReplySection() {
           People reply back to people.
         </p>
         <a
-          href="#demo"
+          href="/#demo"
           className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--muted-foreground)] hover:text-[var(--fg)] transition-colors underline underline-offset-4 decoration-[var(--border)] hover:decoration-[var(--fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded"
         >
           <span>See it in the demo</span>
