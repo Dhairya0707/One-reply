@@ -1,4 +1,258 @@
 let latestPost = null;
+const inFlightUsageRequests = new Map();
+
+function parseTokenPayload(token) {
+  try {
+    if (!token || typeof atob !== "function") return null;
+    let b64 = "";
+    if (token.startsWith("onereply_ext_")) {
+      const parts = token.slice("onereply_ext_".length).split(".");
+      if (parts.length !== 2) return null;
+      b64 = parts[0];
+    } else {
+      const parts = token.split(".");
+      if (parts.length !== 3) return null;
+      b64 = parts[1];
+    }
+    const json = atob(b64.replace(/-/g, "+").replace(/_/g, "/"));
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+function getTokenAccountId(token) {
+  return parseTokenPayload(token)?.sub || "guest";
+}
+
+function withProfileUsage(usageData, profile = {}) {
+  return {
+    ...usageData,
+    userEmail: usageData.userEmail || profile.user_email || "",
+    userName: usageData.userName || profile.user_name || "",
+    userImageUrl: usageData.userImageUrl || profile.user_image_url || "",
+  };
+}
+
+async function cacheUsageSnapshot(token, usageData, profile = {}) {
+  if (!usageData || typeof chrome.storage?.local?.set !== "function") return null;
+  const usage = withProfileUsage(usageData, profile);
+  const cachedUsage = {
+    accountId: getTokenAccountId(token),
+    usage,
+    updatedAt: Date.now(),
+  };
+  await chrome.storage.local.set({ cachedUsage }).catch(() => {});
+  return usage;
+}
+
+async function patchCachedGenerationUsage(token, generationUsage) {
+  if (
+    !generationUsage ||
+    typeof chrome.storage?.local?.get !== "function" ||
+    typeof chrome.storage?.local?.set !== "function"
+  ) {
+    return;
+  }
+  const accountId = getTokenAccountId(token);
+  const stored = await chrome.storage.local.get(["cachedUsage"]).catch(() => ({}));
+  const existing = stored?.cachedUsage;
+  if (!existing?.usage || existing.accountId !== accountId) return;
+
+  const nextLimit = typeof generationUsage.limit === "number" ? generationUsage.limit : existing.usage.limit;
+  const nextCount = typeof generationUsage.generationCount === "number"
+    ? generationUsage.generationCount
+    : existing.usage.generationCount;
+  const nextRemaining = typeof generationUsage.remaining === "number"
+    ? generationUsage.remaining
+    : existing.usage.remaining;
+
+  const updatedLimits = existing.usage.limits
+    ? {
+        ...existing.usage.limits,
+        ...(existing.usage.limits.generation
+          ? {
+              generation: {
+                ...existing.usage.limits.generation,
+                effectiveLimit: nextLimit,
+                used: nextCount,
+                remaining: nextRemaining,
+              },
+            }
+          : {}),
+      }
+    : undefined;
+
+  const updatedUsage = {
+    ...existing.usage,
+    plan: generationUsage.plan || existing.usage.plan,
+    isPro: (generationUsage.plan || existing.usage.plan) === "pro",
+    limit: nextLimit,
+    generationCount: nextCount,
+    remaining: nextRemaining,
+    resetAt: generationUsage.resetAt || existing.usage.resetAt,
+    ...(updatedLimits ? { limits: updatedLimits } : {}),
+  };
+  await chrome.storage.local.set({
+    cachedUsage: { accountId, usage: updatedUsage, updatedAt: Date.now() },
+  }).catch(() => {});
+}
+
+async function patchCachedOperationQuota(token, operation, remaining, extra = {}) {
+  if (
+    typeof chrome.storage?.local?.get !== "function" ||
+    typeof chrome.storage?.local?.set !== "function"
+  ) {
+    return;
+  }
+  const accountId = getTokenAccountId(token);
+  const stored = await chrome.storage.local.get(["cachedUsage"]).catch(() => ({}));
+  const existing = stored?.cachedUsage;
+  if (!existing?.usage || existing.accountId !== accountId) return;
+
+  const prevLimits = existing.usage.limits || {};
+  const prevOp = prevLimits[operation] || {};
+  const nextOp = {
+    ...prevOp,
+    ...(typeof extra.limit === "number" ? { effectiveLimit: extra.limit } : {}),
+    ...(typeof extra.used === "number" ? { used: extra.used } : {}),
+    remaining,
+  };
+
+  const updatedUsage = {
+    ...existing.usage,
+    ...(operation === "generation"
+      ? {
+          remaining,
+          ...(typeof extra.limit === "number" ? { limit: extra.limit } : {}),
+          ...(typeof extra.used === "number" ? { generationCount: extra.used } : {}),
+        }
+      : {}),
+    ...(extra.resetAt ? { resetAt: extra.resetAt } : {}),
+    limits: {
+      ...prevLimits,
+      [operation]: nextOp,
+    },
+  };
+  await chrome.storage.local.set({
+    cachedUsage: { accountId, usage: updatedUsage, updatedAt: Date.now() },
+  }).catch(() => {});
+}
+
+function isUsageWindowActive(cached) {
+  const usage = cached?.usage;
+  if (!usage) return false;
+  if (usage.resetAt) {
+    const resetMs = Date.parse(usage.resetAt);
+    if (Number.isFinite(resetMs)) return Date.now() < resetMs;
+  }
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  if (usage.dateUtc) return usage.dateUtc === todayUtc;
+  if (typeof cached.updatedAt === "number") {
+    return new Date(cached.updatedAt).toISOString().slice(0, 10) === todayUtc;
+  }
+  return false;
+}
+
+async function getExhaustedQuotaError(operation, customLimitMessage = null) {
+  if (typeof chrome.storage?.local?.get !== "function") return null;
+  const stored = await chrome.storage.local
+    .get(["clerk_token", "authToken", "token", "cachedUsage"])
+    .catch(() => ({}));
+  const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
+  const accountId = getTokenAccountId(activeToken);
+  const cached = stored?.cachedUsage;
+  if (!cached?.usage || cached.accountId !== accountId || !isUsageWindowActive(cached)) {
+    return null;
+  }
+
+  const usage = cached.usage;
+  if (operation === "generation") {
+    if (usage.limits?.generation?.disabled) {
+      return { status: 403, error: "Generation is disabled for this account." };
+    }
+    const remaining = typeof usage.remaining === "number"
+      ? usage.remaining
+      : usage.limits?.generation?.remaining;
+    if (typeof remaining === "number" && remaining <= 0) {
+      return {
+        status: 429,
+        error: customLimitMessage || "Daily generation allowance reached. Resets at midnight UTC.",
+      };
+    }
+  } else if (operation === "refine") {
+    if (usage.features?.refinements === false || usage.limits?.refine?.disabled) {
+      return { status: 403, error: "Refinements are disabled for this account." };
+    }
+    const remaining = usage.limits?.refine?.remaining;
+    if (typeof remaining === "number" && remaining <= 0) {
+      return {
+        status: 429,
+        error: customLimitMessage || "Daily refinement allowance reached. Resets at midnight UTC.",
+      };
+    }
+  } else if (operation === "voice_analysis") {
+    if (usage.features?.voiceStudio === false || usage.limits?.voice_analysis?.disabled) {
+      return { status: 403, error: "Voice analysis is disabled for this account." };
+    }
+    const remaining = usage.limits?.voice_analysis?.remaining;
+    if (typeof remaining === "number" && remaining <= 0) {
+      return {
+        status: 429,
+        error: customLimitMessage || "Daily voice analysis allowance reached. Resets at midnight UTC.",
+      };
+    }
+  }
+  return null;
+}
+
+async function fetchAndCacheUsage(apiBase, token, profile = {}) {
+  const dedupeKey = `${apiBase}|${token || "guest"}`;
+  if (inFlightUsageRequests.has(dedupeKey)) {
+    return inFlightUsageRequests.get(dedupeKey);
+  }
+
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
+  const task = (async () => {
+    const res = await fetch(`${apiBase}/api/usage`, { method: "GET", headers });
+
+    if (res.status === 401 || res.status === 403) {
+      await chrome.storage?.local?.remove?.([
+        "clerk_token",
+        "authToken",
+        "token",
+        "user_email",
+        "user_name",
+        "user_image_url",
+        "cachedUsage",
+      ])?.catch?.(() => {});
+      const errData = await res.json().catch(() => ({}));
+      const err = new Error(errData.error || `Session expired (${res.status})`);
+      err.authError = true;
+      throw err;
+    }
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to fetch usage (${res.status})`);
+    }
+
+    const data = await res.json();
+    const usage = withProfileUsage(data, profile);
+    await cacheUsageSnapshot(token, usage, profile);
+    return usage;
+  })().finally(() => {
+    inFlightUsageRequests.delete(dedupeKey);
+  });
+
+  inFlightUsageRequests.set(dedupeKey, task);
+  return task;
+}
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -75,9 +329,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           headers: { Authorization: `Bearer ${message.token}`, Accept: "application/json" },
         });
         if (!response.ok) throw new Error(`Could not verify session with extension API (${response.status}).`);
+        const usageData = await response.json().catch(() => null);
+        const profile = {
+          user_email: message.userEmail || "",
+          user_name: message.userName || "",
+          user_image_url: message.userImageUrl || "",
+        };
+        const cachedUsage = usageData
+          ? {
+              accountId: getTokenAccountId(message.token),
+              usage: withProfileUsage(usageData, profile),
+              updatedAt: Date.now(),
+            }
+          : null;
         await chrome.storage.local.set({
           clerk_token: message.token, authToken: message.token,
-          user_email: message.userEmail || "", user_name: message.userName || "", user_image_url: message.userImageUrl || "",
+          user_email: profile.user_email, user_name: profile.user_name, user_image_url: profile.user_image_url,
+          ...(cachedUsage ? { cachedUsage } : {}),
         });
         sendResponse({ success: true });
       } catch (error) {
@@ -88,6 +356,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.type === "OPEN_INLINE_REPLY" && sender.tab?.id) {
+    // Pre-warm usage cache while Chrome opens the side panel so the UI renders immediately.
+    (async () => {
+      try {
+        const stored = await chrome.storage?.local?.get?.([
+          "clerk_token",
+          "authToken",
+          "token",
+          "user_email",
+          "user_name",
+          "user_image_url",
+          "cachedUsage",
+        ]);
+        const token = stored?.clerk_token || stored?.authToken || stored?.token || "";
+        const accountId = getTokenAccountId(token);
+        const ageMs = Date.now() - (stored?.cachedUsage?.updatedAt || 0);
+        if (!stored?.cachedUsage || stored.cachedUsage.accountId !== accountId || ageMs > 15_000) {
+          await fetchAndCacheUsage(DEFAULT_API_BASE_URL.replace(/\/$/, ""), token, stored || {});
+        }
+      } catch { /* Side panel handles retries cleanly. */ }
+    })();
+
     chrome.sidePanel.open({ tabId: sender.tab.id }).then(
       () => sendResponse({ success: true }),
       (error) => sendResponse({ success: false, error: error.message }),
@@ -96,28 +385,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.type === "POST_CONTEXT") {
-    latestPost = message.post || null;
+    latestPost = {
+      tabId: sender.tab?.id || null,
+      url: sender.tab?.url || "",
+      post: message.post || null,
+      updatedAt: Date.now(),
+    };
     return;
   }
 
-function parseTokenPayload(token) {
-  try {
-    let b64 = "";
-    if (token.startsWith("onereply_ext_")) {
-      const parts = token.slice("onereply_ext_".length).split(".");
-      if (parts.length !== 2) return null;
-      b64 = parts[0];
-    } else {
-      const parts = token.split(".");
-      if (parts.length !== 3) return null;
-      b64 = parts[1];
-    }
-    const json = atob(b64.replace(/-/g, "+").replace(/_/g, "/"));
-    return JSON.parse(json);
-  } catch {
-    return null;
+  if (message?.type === "GET_CACHED_POST") {
+    const match = latestPost && latestPost.tabId === message.tabId && Date.now() - latestPost.updatedAt < 60_000
+      ? latestPost.post
+      : null;
+    sendResponse({ post: match });
+    return;
   }
-}
 
   if (
     ![
@@ -139,6 +422,10 @@ function parseTokenPayload(token) {
 
     // 1. Analyze Voice Profile (Voice Studio)
     if (message.type === "ANALYZE_VOICE") {
+      const blocked = await getExhaustedQuotaError("voice_analysis");
+      if (blocked) {
+        throw new Error(blocked.error);
+      }
       const posts = (message.posts || [])
         .map((p) => (typeof p === "string" ? p : p?.text || "").trim())
         .filter(Boolean);
@@ -167,6 +454,11 @@ function parseTokenPayload(token) {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (res.status === 429) {
+          const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
+          const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
+          await patchCachedOperationQuota(activeToken, "voice_analysis", 0, err);
+        }
         const message = res.status === 401
           ? "Your OneReply session expired. Sign in again, then retry voice synthesis."
           : res.status === 400
@@ -189,6 +481,11 @@ function parseTokenPayload(token) {
     }
 
     if (message.type === "ENHANCE_DRAFT") {
+      const blocked = await getExhaustedQuotaError("generation", "Daily AI action allowance reached. Resets at midnight UTC.");
+      if (blocked) {
+        sendResponse({ error: blocked.error, status: blocked.status });
+        return;
+      }
       const res = await fetch(`${apiBase}/api/enhance`, {
         method: "POST", headers: { ...headers, "Idempotency-Key": message.requestId },
         body: JSON.stringify({ draft: message.draft, action: message.action, post: message.post || null }),
@@ -196,10 +493,20 @@ function parseTokenPayload(token) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 429) {
+          const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
+          const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
+          await patchCachedOperationQuota(activeToken, "generation", 0, data);
+        }
         if (res.status === 429 || res.status === 403) chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
         const error = res.status === 401 ? "Sign in to OneReply to enhance your draft." : (data.error || "Could not enhance this draft. Try again.");
         sendResponse({ error, status: res.status });
         return;
+      }
+      if (data?.usage) {
+        const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
+        const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
+        patchCachedGenerationUsage(activeToken, data.usage).catch(() => {});
       }
       chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
       sendResponse({ text: data.text, usage: data.usage });
@@ -208,6 +515,10 @@ function parseTokenPayload(token) {
 
     // 2. Generate Reply Draft
     if (message.type === "GENERATE_REPLY") {
+      const blocked = await getExhaustedQuotaError("generation");
+      if (blocked) {
+        throw new Error(blocked.error);
+      }
       const focalImage = message.imageUrl || (
         message.images && Array.isArray(message.images) && message.images.length > 0
           ? message.images[0]
@@ -257,12 +568,20 @@ function parseTokenPayload(token) {
           throw new Error("Please sign in to OneReply to draft replies.");
         }
         if (res.status === 429) {
+          const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
+          const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
+          await patchCachedOperationQuota(activeToken, "generation", 0, errData);
           throw new Error(errData.error || "Daily generation allowance reached. Resets at midnight UTC.");
         }
         throw new Error(errData.error || `Generation failed (${res.status})`);
       }
 
       const data = await res.json();
+      if (data?.usage) {
+        const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
+        const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
+        patchCachedGenerationUsage(activeToken, data.usage).catch(() => {});
+      }
       sendResponse({
         text: data.text,
         takeaway: data.takeaway,
@@ -280,6 +599,10 @@ function parseTokenPayload(token) {
 
     // 3. Refine Draft Action
     if (message.type === "REFINE_REPLY") {
+      const blocked = await getExhaustedQuotaError("refine");
+      if (blocked) {
+        throw new Error(blocked.error);
+      }
       const focalImage = message.imageUrl || (
         message.images && Array.isArray(message.images) && message.images.length > 0
           ? message.images[0]
@@ -322,10 +645,20 @@ function parseTokenPayload(token) {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
+        if (res.status === 429) {
+          const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
+          const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
+          await patchCachedOperationQuota(activeToken, "refine", 0, errData);
+        }
         throw new Error(errData.error || `Refinement failed (${res.status})`);
       }
 
       const data = await res.json();
+      if (data?.usage && typeof data.usage.remaining === "number") {
+        const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
+        const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
+        patchCachedOperationQuota(activeToken, "refine", data.usage.remaining, data.usage).catch(() => {});
+      }
       sendResponse({
         text: data.text,
         intent: data.intent,
@@ -374,10 +707,18 @@ function parseTokenPayload(token) {
 
         const usageData = verifyRes.ok ? await verifyRes.json().catch(() => null) : null;
         const emailFromToken = usageData?.userEmail || payload.email || "";
+        const cachedUsage = usageData
+          ? {
+              accountId: getTokenAccountId(rawToken),
+              usage: withProfileUsage(usageData, { user_email: emailFromToken }),
+              updatedAt: Date.now(),
+            }
+          : null;
         await chrome.storage.local.set({
           clerk_token: rawToken,
           authToken: rawToken,
           ...(emailFromToken ? { user_email: emailFromToken } : {}),
+          ...(cachedUsage ? { cachedUsage } : {}),
         });
         sendResponse({ success: true, usage: usageData, offline: false });
         return;
@@ -404,47 +745,10 @@ function parseTokenPayload(token) {
         "user_name",
         "user_image_url",
       ]);
-
-      try {
-        const res = await fetch(`${apiBase}/api/usage`, {
-          method: "GET",
-          headers,
-        });
-
-        if (res.status === 401 || res.status === 403) {
-          await chrome.storage.local.remove([
-            "clerk_token",
-            "authToken",
-            "token",
-            "user_email",
-            "user_name",
-            "user_image_url",
-          ]);
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `Session expired (${res.status})`);
-        }
-
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `Failed to fetch usage (${res.status})`);
-        }
-
-        const data = await res.json();
-        sendResponse({
-          success: true,
-          usage: {
-            ...data,
-            userEmail: data.userEmail || storedProfile.user_email || "",
-            userName: data.userName || storedProfile.user_name || "",
-            userImageUrl: data.userImageUrl || storedProfile.user_image_url || "",
-          },
-        });
-        return;
-      } catch (err) {
-        // A token does not contain authoritative plan or usage information.
-        // Preserve it on network failures and report the API as unavailable.
-        throw err;
-      }
+      const activeToken = storedProfile.clerk_token || storedProfile.authToken || storedProfile.token || "";
+      const usage = await fetchAndCacheUsage(apiBase, activeToken, storedProfile);
+      sendResponse({ success: true, usage });
+      return;
     }
 
     // 5. Sync Preferences (GET or PUT)
@@ -522,7 +826,7 @@ function parseTokenPayload(token) {
     if (/fetch failed|failed to fetch|networkerror/i.test(msg)) {
       msg = "Could not connect to the OneReply API. Check that the backend is running and retry.";
     }
-    sendResponse({ error: msg });
+    sendResponse({ error: msg, ...(error?.authError ? { authError: true } : {}) });
   });
 
   return true;

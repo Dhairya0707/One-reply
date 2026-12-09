@@ -9,18 +9,20 @@ import "./globals.css";
 
 const jetbrainsMono = localFont({
   src: [
-    { path: "./fonts/jetbrains-mono-400.ttf", weight: "400" },
-    { path: "./fonts/jetbrains-mono-500.ttf", weight: "500" },
-    { path: "./fonts/jetbrains-mono-600.ttf", weight: "600" },
+    { path: "./fonts/jetbrains-mono-400.woff2", weight: "400" },
+    { path: "./fonts/jetbrains-mono-500.woff2", weight: "500" },
+    { path: "./fonts/jetbrains-mono-600.woff2", weight: "600" },
   ],
   variable: "--font-mono", display: "swap",
+  preload: false,
 });
 const caveat = localFont({
   src: [
-    { path: "./fonts/caveat-500.ttf", weight: "500" },
-    { path: "./fonts/caveat-600.ttf", weight: "600" },
+    { path: "./fonts/caveat-500.woff2", weight: "500" },
+    { path: "./fonts/caveat-600.woff2", weight: "600" },
   ],
   variable: "--font-handwriting", display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {

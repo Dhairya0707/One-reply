@@ -92,11 +92,140 @@ export async function resolveEntitlements(
   env?: Partial<Bindings>
 ): Promise<ResolvedEntitlements> {
   const { dateUtc, resetAt, nowSec } = getUtcDateAndReset(nowMs);
+  const strict = env?.ENVIRONMENT !== "development" && env?.ENVIRONMENT !== "test";
+  const unavailable = () => { throw new HTTPException(503, { message: "Account access is temporarily unavailable" }); };
+  const scope = [env?.DODO_PAYMENTS_ENVIRONMENT, env?.DODO_BUSINESS_ID, env?.DODO_CREATOR_PRODUCT_ID];
+  const hasScope = scope.some(Boolean);
+  if ((hasScope || env?.DODO_BILLING_ENABLED === "true") && !scope.every(Boolean)) unavailable();
 
-  const userRow = await db
-    .prepare("SELECT id, plan, status FROM users WHERE id = ?")
-    .bind(userId)
-    .first<{ id: string; plan: string; status?: string }>();
+  const nowIso = new Date(nowMs).toISOString();
+
+  // Run independent per-user D1 reads in parallel to avoid sequential round-trips.
+  const [userRow, subscribed, activeGrant, overrides, bonuses, usageRow] = await Promise.all([
+    db
+      .prepare("SELECT id, plan, status FROM users WHERE id = ?")
+      .bind(userId)
+      .first<{ id: string; plan: string; status?: string }>(),
+    (async () => {
+      if (!hasScope) return false;
+      try {
+        const paid = await db.prepare(`SELECT 1 AS present FROM subscriptions WHERE user_id=?
+          AND environment=? AND business_id=? AND product_id=?
+          AND ((status='active' AND (current_period_end IS NULL OR julianday(current_period_end) > julianday(?)))
+            OR (status IN ('cancelled','expired') AND current_period_end IS NOT NULL AND julianday(current_period_end) > julianday(?))
+            OR (status='past_due' AND past_due_ends_at IS NOT NULL AND julianday(past_due_ends_at) > julianday(?)))
+          LIMIT 1`)
+          .bind(userId, env!.DODO_PAYMENTS_ENVIRONMENT!, env!.DODO_BUSINESS_ID!, env!.DODO_CREATOR_PRODUCT_ID!, nowIso, nowIso, nowIso)
+          .first<{ present: number }>();
+        return !!paid;
+      } catch {
+        if (strict) unavailable();
+        // Pre-billing test database compatibility. Production migration must be applied before billing is enabled.
+        return false;
+      }
+    })(),
+    (async (): Promise<ActiveGrantInfo | null> => {
+      try {
+        const grantRow = await db
+          .prepare(
+            `SELECT id, plan_key, starts_at, expires_at, reason
+             FROM user_access_grants
+             WHERE user_id = ?
+               AND revoked_at IS NULL
+               AND starts_at <= ?
+               AND (expires_at IS NULL OR expires_at > ?)
+             ORDER BY CASE WHEN plan_key = 'pro' THEN 1 ELSE 0 END DESC, created_at DESC
+             LIMIT 1`
+          )
+          .bind(userId, nowSec, nowSec)
+          .first<{
+            id: string;
+            plan_key: string;
+            starts_at: number;
+            expires_at: number | null;
+            reason: string;
+          }>();
+        if (!grantRow) return null;
+        return {
+          id: grantRow.id,
+          planKey: grantRow.plan_key === "pro" ? "pro" : "free",
+          startsAt: grantRow.starts_at,
+          expiresAt: grantRow.expires_at,
+          reason: grantRow.reason,
+        };
+      } catch {
+        if (strict) unavailable();
+        // Table may not exist in minimal unit-test mocks
+        return null;
+      }
+    })(),
+    (async () => {
+      try {
+        return await db
+          .prepare(
+            `SELECT generation_daily_limit, refine_daily_limit, voice_analysis_daily_limit
+             FROM user_limit_overrides
+             WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)`
+          )
+          .bind(userId, nowSec)
+          .first<{
+            generation_daily_limit: number | null;
+            refine_daily_limit: number | null;
+            voice_analysis_daily_limit: number | null;
+          }>();
+      } catch {
+        if (strict) unavailable();
+        // Ignore in minimal mocks
+        return null;
+      }
+    })(),
+    (async () => {
+      const totals: Record<OperationType, number> = {
+        generation: 0,
+        refine: 0,
+        voice_analysis: 0,
+      };
+      try {
+        const adjRows = await db
+          .prepare(
+            `SELECT operation, COALESCE(SUM(amount), 0) AS total
+             FROM quota_adjustments
+             WHERE user_id = ?
+               AND date_utc = ?
+               AND reversed_at IS NULL
+               AND (expires_at IS NULL OR expires_at > ?)
+             GROUP BY operation`
+          )
+          .bind(userId, dateUtc, nowSec)
+          .all<{ operation: string; total: number }>();
+        for (const row of adjRows.results ?? []) {
+          if (row.operation === "generation" || row.operation === "refine" || row.operation === "voice_analysis") {
+            totals[row.operation] = Math.max(0, Number(row.total) || 0);
+          }
+        }
+      } catch {
+        if (strict) unavailable();
+        // Ignore in minimal mocks
+      }
+      return totals;
+    })(),
+    db
+      .prepare(
+        `SELECT generation_count, refine_count, voice_analysis_count,
+                generation_reserved, refine_reserved, voice_analysis_reserved
+         FROM daily_usage
+         WHERE user_id = ? AND date_utc = ?`
+      )
+      .bind(userId, dateUtc)
+      .first<{
+        generation_count?: number;
+        refine_count?: number;
+        voice_analysis_count?: number;
+        generation_reserved?: number;
+        refine_reserved?: number;
+        voice_analysis_reserved?: number;
+      }>(),
+  ]);
 
   const status: AccountStatus =
     userRow?.status === "suspended"
@@ -105,64 +234,7 @@ export async function resolveEntitlements(
         ? "deleted"
         : "active";
 
-  const strict = env?.ENVIRONMENT !== "development" && env?.ENVIRONMENT !== "test";
-  const unavailable = () => { throw new HTTPException(503, { message: "Account access is temporarily unavailable" }); };
-  const scope = [env?.DODO_PAYMENTS_ENVIRONMENT, env?.DODO_BUSINESS_ID, env?.DODO_CREATOR_PRODUCT_ID];
-  const hasScope = scope.some(Boolean);
-  if ((hasScope || env?.DODO_BILLING_ENABLED === "true") && !scope.every(Boolean)) unavailable();
-  let subscribed = false;
-  try {
-    if (hasScope) {
-    const paid = await db.prepare(`SELECT 1 AS present FROM subscriptions WHERE user_id=?
-      AND environment=? AND business_id=? AND product_id=?
-      AND ((status='active' AND (current_period_end IS NULL OR julianday(current_period_end) > julianday(?)))
-        OR (status IN ('cancelled','expired') AND current_period_end IS NOT NULL AND julianday(current_period_end) > julianday(?))
-        OR (status='past_due' AND past_due_ends_at IS NOT NULL AND julianday(past_due_ends_at) > julianday(?)))
-      LIMIT 1`).bind(userId,env!.DODO_PAYMENTS_ENVIRONMENT!,env!.DODO_BUSINESS_ID!,env!.DODO_CREATOR_PRODUCT_ID!,new Date(nowMs).toISOString(),new Date(nowMs).toISOString(),new Date(nowMs).toISOString()).first<{present:number}>();
-    subscribed = !!paid;
-    }
-  } catch {
-    if (strict) unavailable();
-    // Pre-billing test database compatibility. Production migration must be applied before billing is enabled.
-  }
   const basePlan: PlanKey = userRow?.plan === "pro" || subscribed ? "pro" : "free";
-
-  // Check active complimentary grant
-  let activeGrant: ActiveGrantInfo | null = null;
-  try {
-    const grantRow = await db
-      .prepare(
-        `SELECT id, plan_key, starts_at, expires_at, reason
-         FROM user_access_grants
-         WHERE user_id = ?
-           AND revoked_at IS NULL
-           AND starts_at <= ?
-           AND (expires_at IS NULL OR expires_at > ?)
-         ORDER BY CASE WHEN plan_key = 'pro' THEN 1 ELSE 0 END DESC, created_at DESC
-         LIMIT 1`
-      )
-      .bind(userId, nowSec, nowSec)
-      .first<{
-        id: string;
-        plan_key: string;
-        starts_at: number;
-        expires_at: number | null;
-        reason: string;
-      }>();
-
-    if (grantRow) {
-      activeGrant = {
-        id: grantRow.id,
-        planKey: grantRow.plan_key === "pro" ? "pro" : "free",
-        startsAt: grantRow.starts_at,
-        expiresAt: grantRow.expires_at,
-        reason: grantRow.reason,
-      };
-    }
-  } catch {
-    if (strict) unavailable();
-    // Table may not exist in minimal unit-test mocks
-  }
 
   let effectivePlan: PlanKey = basePlan;
   let accessSource: ResolvedEntitlements["accessSource"] = subscribed ? "subscription" : "legacy_plan";
@@ -214,74 +286,6 @@ export async function resolveEntitlements(
     if (strict) unavailable();
     // Fallback to defaults in minimal unit-test mocks
   }
-
-  // Load per-user overrides
-  let overrides: {
-    generation_daily_limit: number | null;
-    refine_daily_limit: number | null;
-    voice_analysis_daily_limit: number | null;
-  } | null = null;
-  try {
-    overrides = await db
-      .prepare(
-        `SELECT generation_daily_limit, refine_daily_limit, voice_analysis_daily_limit
-         FROM user_limit_overrides
-         WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)`
-      )
-      .bind(userId, nowSec)
-      .first();
-  } catch {
-    if (strict) unavailable();
-    // Ignore in minimal mocks
-  }
-
-  // Load today's bonus adjustments
-  const bonuses: Record<OperationType, number> = {
-    generation: 0,
-    refine: 0,
-    voice_analysis: 0,
-  };
-  try {
-    const adjRows = await db
-      .prepare(
-        `SELECT operation, COALESCE(SUM(amount), 0) AS total
-         FROM quota_adjustments
-         WHERE user_id = ?
-           AND date_utc = ?
-           AND reversed_at IS NULL
-           AND (expires_at IS NULL OR expires_at > ?)
-         GROUP BY operation`
-      )
-      .bind(userId, dateUtc, nowSec)
-      .all<{ operation: string; total: number }>();
-
-    for (const row of adjRows.results ?? []) {
-      if (row.operation === "generation" || row.operation === "refine" || row.operation === "voice_analysis") {
-        bonuses[row.operation] = Math.max(0, Number(row.total) || 0);
-      }
-    }
-  } catch {
-    if (strict) unavailable();
-    // Ignore in minimal mocks
-  }
-
-  // Load today's usage & reservations
-  const usageRow = await db
-    .prepare(
-      `SELECT generation_count, refine_count, voice_analysis_count,
-              generation_reserved, refine_reserved, voice_analysis_reserved
-       FROM daily_usage
-       WHERE user_id = ? AND date_utc = ?`
-    )
-    .bind(userId, dateUtc)
-    .first<{
-      generation_count?: number;
-      refine_count?: number;
-      voice_analysis_count?: number;
-      generation_reserved?: number;
-      refine_reserved?: number;
-      voice_analysis_reserved?: number;
-    }>();
 
   const buildOpQuota = (
     baseLimit: number,

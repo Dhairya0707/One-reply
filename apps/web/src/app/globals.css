@@ -248,6 +248,9 @@ html.light .craft-inner::before {
 
 .frame-nav {
   border-radius: 16px;
+  /* Keep the fixed header on one surface during Safari's elastic scroll. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .frame-nav > .craft-inner {
   border-radius: 13.5px;

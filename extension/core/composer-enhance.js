@@ -59,10 +59,25 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     const dialog = composer.closest('[role="dialog"]');
     const isReply = dialog ? Boolean(dialog.querySelector('article[data-testid="tweet"], [data-testid="reply"]') || /replying to/i.test(dialog.textContent || "")) : /\/status\/\d+/.test(location.pathname);
     if (!isReply) return;
+    const toolbar = findToolbar(composer, selector);
+    const anchorParent = toolbar ? toolbar.parentElement : composer.parentElement?.parentElement;
+    const existingHosts = anchorParent
+      ? Array.from(anchorParent.querySelectorAll('[data-onereply-enhance="true"]')).filter(
+          (el) => el.parentElement === anchorParent,
+        )
+      : [];
+    if (
+      existingHosts.some((el) =>
+        Array.from(instances.values()).some((inst) => inst.host === el),
+      )
+    ) {
+      return;
+    }
+    for (const stale of existingHosts) stale.remove();
+
     const host = document.createElement("div");
     host.dataset.onereplyEnhance = "true";
     host.hidden = true;
-    const toolbar = findToolbar(composer, selector);
     if (toolbar) toolbar.before(host);
     else composer.parentElement.after(host);
     const editorStyle = getComputedStyle(composer);

@@ -2,6 +2,9 @@
 
 import React, { useEffect, useRef } from "react";
 
+const MAX_SHADER_DPR = 1.5;
+const FRAME_INTERVAL_MS = 1000 / 30;
+
 export function AuroraShaderBackground() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -205,11 +208,11 @@ export function AuroraShaderBackground() {
     const prismLoc = gl.getUniformLocation(program, "u_prism");
     const dprLoc = gl.getUniformLocation(program, "u_dpr");
 
-    let currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+    let currentDpr = 1;
 
     function resize() {
       if (!canvas || !gl) return;
-      currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+      currentDpr = Math.min(window.devicePixelRatio || 1, MAX_SHADER_DPR);
       canvas.width = Math.max(1, Math.floor(window.innerWidth * currentDpr));
       canvas.height = Math.max(1, Math.floor(window.innerHeight * currentDpr));
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -229,15 +232,22 @@ export function AuroraShaderBackground() {
     window.addEventListener("mousemove", handleMouseMove);
 
     let phase = 0.0;
-    let lastTime = performance.now();
+    let lastDraw: number | undefined;
+    let nextDraw = 0;
     let animId: number;
 
     const render = (now: number) => {
-      const dt = Math.min((now - lastTime) * 0.001, 0.05);
-      lastTime = now;
+      animId = requestAnimationFrame(render);
+      if (now < nextDraw) return;
 
-      currentMouse.x += (targetMouse.x - currentMouse.x) * 0.04;
-      currentMouse.y += (targetMouse.y - currentMouse.y) * 0.04;
+      const dt = Math.min((now - (lastDraw ?? now)) * 0.001, 0.05);
+      lastDraw = now;
+      // Keep the frame cadence on both standard and high-refresh displays.
+      nextDraw = now + FRAME_INTERVAL_MS - ((now - nextDraw) % FRAME_INTERVAL_MS);
+
+      const pointerBlend = 1 - Math.pow(0.96, dt * 60);
+      currentMouse.x += (targetMouse.x - currentMouse.x) * pointerBlend;
+      currentMouse.y += (targetMouse.y - currentMouse.y) * pointerBlend;
       phase += dt * 0.22;
 
       const isLight = document.documentElement.classList.contains("light");
@@ -255,7 +265,6 @@ export function AuroraShaderBackground() {
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
 
-      animId = requestAnimationFrame(render);
     };
 
     animId = requestAnimationFrame(render);
@@ -285,3 +294,7 @@ export function AuroraShaderBackground() {
     </>
   );
 }
+
+
+
+/Users/dhairyadarji/.agents/skills/clerk-nextjs-patterns/SKILL.md

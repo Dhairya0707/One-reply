@@ -359,7 +359,10 @@ function toggleTheme() {
 $("theme-toggle")?.addEventListener("click", toggleTheme);
 try {
   chrome.storage?.local?.get(["onereply_theme"], (res) => {
-    if (res?.onereply_theme === "light") applyTheme(true);
+    if (res?.onereply_theme === "light") {
+      currentTheme = 1;
+      applyTheme(true);
+    }
   });
 } catch {}
 
@@ -448,7 +451,9 @@ let draftHistory = [];
 let historyIndex = -1;
 let manualEditTimer = null;
 let isGuest = true;
+let accountReady = false;
 let creditsLeft = 20;
+let refineLeft = null;
 const WEB_APP_URL =
   document.querySelector('meta[name="onereply-web-app-url"]')?.content ||
   "http://localhost:3000";
@@ -489,94 +494,134 @@ function preferenceAccountId(token) {
   }
 }
 
+function applySavedParamsObject(saved = {}) {
+  params = {
+    style: ["Plain", "Sharp", "Expert"].includes(saved.style)
+      ? saved.style
+      : defaultParams.style,
+    length: ["Short", "Medium", "Full"].includes(saved.length)
+      ? saved.length
+      : defaultParams.length,
+    tone: ["Friendly", "Empathetic", "Witty", "Bold"].includes(saved.tone)
+      ? saved.tone
+      : defaultParams.tone,
+    approach: ["auto", "value_first", "contrarian", "question"].includes(
+      saved.approach || saved.tactic,
+    )
+      ? saved.approach || saved.tactic
+      : defaultParams.approach,
+    features: {
+      voice:
+        typeof saved.useMyVoice === "boolean"
+          ? saved.useMyVoice
+          : saved.features?.voice !== false,
+      emojis:
+        typeof saved.allowEmoji === "boolean"
+          ? saved.allowEmoji
+          : saved.features?.emojis !== false,
+      human:
+        typeof saved.humanTone === "boolean"
+          ? saved.humanTone
+          : saved.features?.human !== false,
+      context:
+        typeof saved.contextAware === "boolean"
+          ? saved.contextAware
+          : saved.features?.context !== false,
+      algo:
+        typeof saved.algoMode === "boolean"
+          ? saved.algoMode
+          : Boolean(saved.features?.algo),
+      softPitch: saved.pitch === "soft" || Boolean(saved.features?.softPitch),
+    },
+  };
+  if (typeof saved.autoStart === "boolean") {
+    autoStartEnabled = saved.autoStart;
+    renderAutoStartButton();
+  }
+}
+
+function hydrateSavedParamsFromData(data) {
+  const saved = data?.oneReplyDials || data?.[STORAGE_KEY] || {};
+  const prevAutoStart = autoStartEnabled;
+  applySavedParamsObject(saved);
+  if (autoStartEnabled !== prevAutoStart) {
+    chrome.storage?.local?.set?.({ oneReplyAutoStart: autoStartEnabled })?.catch?.(() => {});
+  }
+  return saved;
+}
+
+async function syncSavedParamsFromCloud(data) {
+  try {
+    const token = data?.clerk_token || data?.authToken || data?.token || "";
+    const accountId = preferenceAccountId(token);
+    const recent = data?.preferencesLastLoaded;
+    const useLocal =
+      accountId &&
+      recent?.accountId === accountId &&
+      Date.now() - recent.time < 60_000 &&
+      data.oneReplyDials &&
+      !data.pendingPreferences;
+
+    if (!token || useLocal) return;
+
+    const cloud = await chrome.runtime.sendMessage({
+      type: "SYNC_PREFERENCES",
+      action: "load",
+    });
+    if (!cloud?.success || !cloud.data) return;
+
+    let saved = cloud.data;
+    if (
+      data?.pendingPreferences?.accountId &&
+      data.pendingPreferences.accountId === accountId
+    ) {
+      saved = data.pendingPreferences.preferences;
+      const synced = await chrome.runtime.sendMessage({
+        type: "SYNC_PREFERENCES",
+        action: "save",
+        preferences: saved,
+      });
+      if (synced?.success) {
+        await chrome.storage.local.remove("pendingPreferences");
+      } else {
+        showToast(
+          `Settings are still on this device. Cloud sync failed${synced?.error ? `: ${String(synced.error).slice(0, 120)}` : "."}`,
+        );
+      }
+    }
+
+    const beforeSnapshot = JSON.stringify({ params, autoStartEnabled });
+    applySavedParamsObject(saved);
+    const afterSnapshot = JSON.stringify({ params, autoStartEnabled });
+    await chrome.storage.local.set({
+      oneReplyDials: saved,
+      [STORAGE_KEY]: params,
+      oneReplyAutoStart: autoStartEnabled,
+      preferencesLastLoaded: { accountId, time: Date.now() },
+    });
+    if (beforeSnapshot !== afterSnapshot) {
+      renderParamsUI();
+      renderAngleSuggestions();
+    }
+  } catch {
+    /* Use device settings while offline or signed out. */
+  }
+}
+
 async function loadSavedParams() {
   try {
     const data = await chrome.storage?.local?.get([
       STORAGE_KEY,
       "oneReplyDials",
       "pendingPreferences",
+      "preferencesLastLoaded",
       "clerk_token",
       "authToken",
       "token",
     ]);
-    // oneReplyDials is also updated by the background worker when the
-    // dashboard saves while this panel is closed.
-    let saved = data?.oneReplyDials || data?.[STORAGE_KEY] || {};
-    try {
-      const cloud = await chrome.runtime.sendMessage({
-        type: "SYNC_PREFERENCES",
-        action: "load",
-      });
-      if (cloud?.success && cloud.data) {
-        if (
-          data?.pendingPreferences?.accountId &&
-          data.pendingPreferences.accountId ===
-            preferenceAccountId(
-              data.clerk_token || data.authToken || data.token || "",
-            )
-        ) {
-          saved = data.pendingPreferences.preferences;
-          const synced = await chrome.runtime.sendMessage({
-            type: "SYNC_PREFERENCES",
-            action: "save",
-            preferences: saved,
-          });
-          if (synced?.success) {
-            await chrome.storage.local.remove("pendingPreferences");
-          } else {
-            showToast(`Settings are still on this device. Cloud sync failed${synced?.error ? `: ${String(synced.error).slice(0, 120)}` : "."}`);
-          }
-        } else saved = cloud.data;
-        await chrome.storage.local.set({ oneReplyDials: saved });
-      }
-    } catch {
-      /* Use device settings while offline or signed out. */
-    }
-    params = {
-      style: ["Plain", "Sharp", "Expert"].includes(saved.style)
-        ? saved.style
-        : defaultParams.style,
-      length: ["Short", "Medium", "Full"].includes(saved.length)
-        ? saved.length
-        : defaultParams.length,
-      tone: ["Friendly", "Empathetic", "Witty", "Bold"].includes(saved.tone)
-        ? saved.tone
-        : defaultParams.tone,
-      approach: ["auto", "value_first", "contrarian", "question"].includes(
-        saved.approach || saved.tactic,
-      )
-        ? saved.approach || saved.tactic
-        : defaultParams.approach,
-      features: {
-        voice:
-          typeof saved.useMyVoice === "boolean"
-            ? saved.useMyVoice
-            : saved.features?.voice !== false,
-        emojis:
-          typeof saved.allowEmoji === "boolean"
-            ? saved.allowEmoji
-            : saved.features?.emojis !== false,
-        human:
-          typeof saved.humanTone === "boolean"
-            ? saved.humanTone
-            : saved.features?.human !== false,
-        context:
-          typeof saved.contextAware === "boolean"
-            ? saved.contextAware
-            : saved.features?.context !== false,
-        algo:
-          typeof saved.algoMode === "boolean"
-            ? saved.algoMode
-            : Boolean(saved.features?.algo),
-        softPitch: saved.pitch === "soft" || Boolean(saved.features?.softPitch),
-      },
-    };
-    if (typeof saved.autoStart === "boolean") {
-      autoStartEnabled = saved.autoStart;
-      renderAutoStartButton();
-      await chrome.storage.local.set({ oneReplyAutoStart: autoStartEnabled });
-    }
+    hydrateSavedParamsFromData(data);
     await chrome.storage.local.set({ [STORAGE_KEY]: params });
+    await syncSavedParamsFromCloud(data);
   } catch {
     params = { ...defaultParams };
   }
@@ -1163,6 +1208,10 @@ function renderPost(post, { skipAutoStart = false } = {}) {
   const noticeOverlay = $("notice-overlay");
   const draftingOverlay = $("drafting-overlay");
 
+  if (!accountReady) {
+    $("notice-title").textContent = post?.text ? "Loading account…" : "Open an X post to detect context";
+    return;
+  }
   if (isGuest) {
     if (noticeOverlay) {
       noticeOverlay.classList.remove("hidden");
@@ -1187,17 +1236,23 @@ function renderPost(post, { skipAutoStart = false } = {}) {
     }
     if (draftTextarea) draftTextarea.classList.add("opacity-0");
   } else {
+    if (accountReady && creditsLeft <= 0 && !draftTextarea?.value.trim()) {
+      showDailyLimitNotice();
+      return;
+    }
     if (noticeOverlay) noticeOverlay.classList.add("hidden");
     $("btn-guest-paste-token")?.classList.add("hidden");
     if (draftTextarea) draftTextarea.classList.remove("opacity-0");
 
     // Auto-generate draft if this is a newly opened post and auto-generate is enabled
     if (
+      inlineDraftReady &&
       !skipAutoStart &&
       autoStartEnabled &&
       newPostId &&
       newPostId !== lastDraftedPostId &&
-      !draftTextarea?.value.trim()
+      !draftTextarea?.value.trim() &&
+      (!accountReady || creditsLeft > 0)
     ) {
       lastDraftedPostId = newPostId;
       generateReply();
@@ -1240,9 +1295,9 @@ $("btn-rescan-post")?.addEventListener("click", async () => {
 
 let inlineDraftReady = false;
 
-async function refreshPost() {
+async function refreshPost(preloadedTab = null) {
   try {
-    const tab = await getActiveTab();
+    const tab = preloadedTab || (await getActiveTab());
     const isXTab = Boolean(
       tab?.url && /^https:\/\/(x|twitter)\.com\//i.test(tab.url),
     );
@@ -1287,6 +1342,24 @@ function clearTimers() {
   }
 }
 
+function showDailyLimitNotice() {
+  const overlay = $("notice-overlay");
+  if (overlay) overlay.classList.remove("hidden");
+  if ($("notice-title"))
+    $("notice-title").textContent = "Today's drafting limit is used";
+  if ($("notice-sub"))
+    $("notice-sub").textContent =
+      "Daily allowance resets at midnight UTC. Upgrade to Creator for 500/day.";
+  if ($("notice-cta")) {
+    $("notice-cta").classList.remove("hidden");
+    $("notice-cta").textContent = "Open Dashboard";
+    $("notice-cta").dataset.target =
+      `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
+  }
+  $("btn-guest-paste-token")?.classList.add("hidden");
+  if (draftTextarea) draftTextarea.classList.add("opacity-0");
+}
+
 async function generateReply(customAngle = null) {
   if (isGuest) {
     showToast("Please sign in to OneReply to draft replies");
@@ -1294,6 +1367,11 @@ async function generateReply(customAngle = null) {
   }
   if (!currentPost || !currentPost.text) {
     showToast("Open any X post first to draft");
+    return;
+  }
+  if (accountReady && creditsLeft <= 0) {
+    showDailyLimitNotice();
+    showToast("Today's drafting limit is used. Resets at midnight UTC.");
     return;
   }
   if (isDrafting) return;
@@ -1417,20 +1495,8 @@ async function generateReply(customAngle = null) {
       if (res.error.includes("Daily generation allowance reached")) {
         creditsLeft = 0;
         updateCreditsUI();
-        const overlay = $("notice-overlay");
-        if (overlay) overlay.classList.remove("hidden");
-        if ($("notice-title"))
-          $("notice-title").textContent = "Today's drafting limit is used";
-        if ($("notice-sub"))
-          $("notice-sub").textContent =
-            "Daily allowance resets at midnight UTC. Upgrade to Creator for 500/day.";
-        if ($("notice-cta")) {
-          $("notice-cta").classList.remove("hidden");
-          $("notice-cta").textContent = "Open Dashboard";
-          $("notice-cta").dataset.target =
-            `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
-        }
-        $("btn-guest-paste-token")?.classList.add("hidden");
+        showDailyLimitNotice();
+        return;
       }
       if (draftTextarea) draftTextarea.classList.remove("opacity-0");
       return;
@@ -1508,6 +1574,10 @@ function refineDraft(mode) {
     showToast("Active post & sign-in required");
     return;
   }
+  if (accountReady && typeof refineLeft === "number" && refineLeft <= 0) {
+    showToast("Daily refinement allowance reached. Resets at midnight UTC.");
+    return;
+  }
   const currentDraft = draftTextarea?.value.trim();
   if (!currentDraft) {
     showToast("Draft a reply first to refine it");
@@ -1572,6 +1642,9 @@ function refineDraft(mode) {
       if (timingEl) timingEl.textContent = "Failed";
       if (draftTextarea) draftTextarea.classList.remove("opacity-0");
       finishRefine();
+      if (res.error.includes("Daily refinement allowance reached")) {
+        refineLeft = 0;
+      }
       showToast(res.error);
       return;
     }
@@ -1631,6 +1704,11 @@ function refineDraft(mode) {
     }
 
     commitDraftToHistory(newText);
+    if (res?.usage && typeof res.usage.remaining === "number") {
+      refineLeft = res.usage.remaining;
+    } else if (typeof refineLeft === "number" && refineLeft > 0) {
+      refineLeft--;
+    }
     showToast(`Refined: ${mode}`);
   });
 }
@@ -2151,27 +2229,12 @@ $("btn-sign-out")?.addEventListener("click", async () => {
   showToast("Signed out");
 });
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== "local") return;
-  if (
-    changes.clerk_token ||
-    changes.authToken ||
-    changes.token ||
-    changes.user_email ||
-    changes.user_name ||
-    changes.user_image_url
-  ) {
-    updateUsageBadge();
-  }
-});
-
 function updateCreditsUI() {
   const creditsText = $("credits-text");
   if (creditsText) creditsText.textContent = `${creditsLeft} left`;
 }
 
-async function updateUsageBadge() {
-  const res = await chrome.runtime.sendMessage({ type: "GET_USAGE" }).catch(() => null);
+function applyUsageData(u) {
   const signedInEl = $("account-signed-in");
   const guestEl = $("account-guest");
   const planBadge = $("plan-badge");
@@ -2182,80 +2245,131 @@ async function updateUsageBadge() {
   const menuPlan = $("account-menu-plan");
   const menuQuota = $("account-menu-quota");
 
-  if (res?.success && res.usage) {
-    const u = res.usage;
-    isGuest = Boolean(u.isGuest);
-    userPlan = u.plan || "free";
-    userEmail = u.userEmail || "";
-    const userName = u.userName || "";
-    const userImageUrl = u.userImageUrl || "";
-    const limit = u.limit ?? 20;
-    const used = u.generationCount || 0;
-    creditsLeft =
-      typeof u.remaining === "number"
-        ? u.remaining
-        : Math.max(0, limit - used);
+  accountReady = true;
+  $("account-loading")?.classList.add("hidden");
 
-    if (isGuest) {
-      signedInEl?.classList.add("hidden");
-      guestEl?.classList.remove("hidden");
-      $("btn-sign-out")?.classList.add("hidden");
-    } else {
-      signedInEl?.classList.remove("hidden");
-      guestEl?.classList.add("hidden");
-      $("btn-sign-out")?.classList.remove("hidden");
-    }
+  isGuest = Boolean(u.isGuest);
+  userPlan = u.plan || "free";
+  userEmail = u.userEmail || "";
+  const userName = u.userName || "";
+  const userImageUrl = u.userImageUrl || "";
+  const limit = u.limit ?? 20;
+  const used = u.generationCount || 0;
+  creditsLeft =
+    typeof u.remaining === "number"
+      ? u.remaining
+      : Math.max(0, limit - used);
+  refineLeft =
+    typeof u.limits?.refine?.remaining === "number"
+      ? u.limits.refine.remaining
+      : null;
 
-    if (planBadge)
-      planBadge.textContent = userPlan === "pro" ? "Pro" : "Free";
-    if (creditsText) creditsText.textContent = `${creditsLeft} left`;
-    if (avatarImg && userImageUrl) {
-      avatarImg.src = userImageUrl;
-      avatarImg.classList.remove("hidden");
-      avatarLetter?.classList.add("hidden");
-    } else {
-      avatarImg?.classList.add("hidden");
-      avatarLetter?.classList.remove("hidden");
-      if (avatarLetter) {
-        const initialSource =
-          userName ||
-          userEmail ||
-          (u.userId && !u.userId.startsWith("guest")
-            ? u.userId.replace(/^user_/, "")
-            : "D");
-        avatarLetter.textContent = (initialSource[0] || "D").toUpperCase();
-      }
-    }
-    if (menuEmail) {
-      menuEmail.textContent =
-        userEmail ||
-        userName ||
-        (u.userId && !u.userId.startsWith("guest")
-          ? `Account (${u.userId.slice(0, 12)}...)`
-          : "OneReply Account");
-    }
-    if (menuPlan) menuPlan.textContent = (userPlan || "free").toUpperCase();
-    if (menuQuota)
-      menuQuota.textContent = [
-        `${used} / ${limit} AI actions used`,
-        u.limits?.refine ? `${u.limits.refine.used} / ${u.limits.refine.effectiveLimit} draft refinements used` : null,
-        u.limits?.voice_analysis ? `${u.limits.voice_analysis.used} / ${u.limits.voice_analysis.effectiveLimit} voice processing used` : null,
-        "Resets at midnight UTC",
-      ].filter(Boolean).join(" · ");
-  } else {
-    isGuest = true;
+  if (!isGuest && creditsLeft <= 0 && currentPost?.text && !draftTextarea?.value.trim()) {
+    showDailyLimitNotice();
+  }
+
+  if (isGuest) {
     signedInEl?.classList.add("hidden");
     guestEl?.classList.remove("hidden");
     $("btn-sign-out")?.classList.add("hidden");
-    if (creditsText) creditsText.textContent = "Sign in";
-    if (menuEmail) menuEmail.textContent = "Guest session";
-    if (menuPlan) menuPlan.textContent = "GUEST";
-    if (menuQuota)
-      menuQuota.textContent = res?.error || "Sign in or paste your Dashboard token to unlock 20 daily credits.";
+  } else {
+    signedInEl?.classList.remove("hidden");
+    guestEl?.classList.add("hidden");
+    $("btn-sign-out")?.classList.remove("hidden");
   }
 
-  // Refresh post notice overlay
-  renderPost(currentPost, { skipAutoStart: !inlineDraftReady });
+  if (planBadge) planBadge.textContent = userPlan === "pro" ? "Pro" : "Free";
+  if (creditsText) creditsText.textContent = `${creditsLeft} left`;
+  if (avatarImg && userImageUrl) {
+    if (avatarImg.getAttribute("src") !== userImageUrl) {
+      avatarImg.src = userImageUrl;
+    }
+    avatarImg.classList.remove("hidden");
+    avatarLetter?.classList.add("hidden");
+  } else {
+    avatarImg?.classList.add("hidden");
+    avatarLetter?.classList.remove("hidden");
+    if (avatarLetter) {
+      const initialSource =
+        userName ||
+        userEmail ||
+        (u.userId && !u.userId.startsWith("guest")
+          ? u.userId.replace(/^user_/, "")
+          : "D");
+      avatarLetter.textContent = (initialSource[0] || "D").toUpperCase();
+    }
+  }
+  if (menuEmail) {
+    menuEmail.textContent =
+      userEmail ||
+      userName ||
+      (u.userId && !u.userId.startsWith("guest")
+        ? `Account (${u.userId.slice(0, 12)}...)`
+        : "OneReply Account");
+  }
+  if (menuPlan) menuPlan.textContent = (userPlan || "free").toUpperCase();
+  if (menuQuota) {
+    menuQuota.textContent = [
+      `${used} / ${limit} AI actions used`,
+      u.limits?.refine ? `${u.limits.refine.used} / ${u.limits.refine.effectiveLimit} draft refinements used` : null,
+      u.limits?.voice_analysis ? `${u.limits.voice_analysis.used} / ${u.limits.voice_analysis.effectiveLimit} voice processing used` : null,
+      "Resets at midnight UTC",
+    ].filter(Boolean).join(" · ");
+  }
+}
+
+function applyGuestState(errorMsg = "") {
+  const signedInEl = $("account-signed-in");
+  const guestEl = $("account-guest");
+  const creditsText = $("credits-text");
+  const menuEmail = $("account-menu-email");
+  const menuPlan = $("account-menu-plan");
+  const menuQuota = $("account-menu-quota");
+
+  accountReady = true;
+  $("account-loading")?.classList.add("hidden");
+  isGuest = true;
+  signedInEl?.classList.add("hidden");
+  guestEl?.classList.remove("hidden");
+  $("btn-sign-out")?.classList.add("hidden");
+  if (creditsText) creditsText.textContent = "Sign in";
+  if (menuEmail) menuEmail.textContent = "Guest session";
+  if (menuPlan) menuPlan.textContent = "GUEST";
+  if (menuQuota) {
+    menuQuota.textContent =
+      errorMsg || "Sign in or paste your Dashboard token to unlock 20 daily credits.";
+  }
+}
+
+let inFlightUsageRefresh = null;
+
+async function updateUsageBadge() {
+  if (inFlightUsageRefresh) return inFlightUsageRefresh;
+
+  inFlightUsageRefresh = (async () => {
+    const hadCachedAccount = accountReady && !isGuest;
+    const res = await chrome.runtime.sendMessage({ type: "GET_USAGE" }).catch(() => null);
+
+    if (res?.success && res.usage) {
+      applyUsageData(res.usage);
+    } else if (!hadCachedAccount || res?.authError) {
+      applyGuestState(res?.error);
+    } else {
+      // Preserve cached signed-in UI on transient offline/network blips unless token was cleared.
+      const auth = await chrome.storage?.local?.get(["clerk_token", "authToken", "token"]).catch(() => ({}));
+      const hasToken = Boolean(auth?.clerk_token || auth?.authToken || auth?.token);
+      if (!hasToken) {
+        applyGuestState(res?.error);
+      }
+    }
+
+    // Refresh post notice overlay
+    renderPost(currentPost, { skipAutoStart: !inlineDraftReady });
+  })().finally(() => {
+    inFlightUsageRefresh = null;
+  });
+
+  return inFlightUsageRefresh;
 }
 
 // -----------------------------------------------------------------------------
@@ -2302,16 +2416,8 @@ $("btnBackToReplyBottom")?.addEventListener("click", () => {
   showView("drafting");
 });
 
-async function updateVoiceHeaderPill() {
-  const data = await chrome.storage?.local?.get([
-    "voiceProfile",
-    "voiceProfileMarkdown",
-  ]);
-  const profileStr = (
-    data?.voiceProfile ||
-    data?.voiceProfileMarkdown ||
-    ""
-  ).trim();
+function applyVoiceHeaderPill(profileStrRaw) {
+  const profileStr = String(profileStrRaw || "").trim();
   hasVoiceProfile = Boolean(profileStr);
 
   const dot = $("voice-dot");
@@ -2326,6 +2432,14 @@ async function updateVoiceHeaderPill() {
       text.textContent = "Set up voice";
     }
   }
+}
+
+async function updateVoiceHeaderPill() {
+  const data = await chrome.storage?.local?.get([
+    "voiceProfile",
+    "voiceProfileMarkdown",
+  ]);
+  applyVoiceHeaderPill(data?.voiceProfile || data?.voiceProfileMarkdown || "");
 }
 
 // Segmented Tab Switching (Posts / Replies / Profile)
@@ -2568,20 +2682,7 @@ function updateVoiceFooter(postCount, replyCount, hasProfile) {
   }
 }
 
-// Refresh Studio Views & Data
-async function refreshVoiceStudio() {
-  await syncVoiceFromCloud();
-  const data = await chrome.storage.local.get([
-    "adoptedPosts",
-    "adoptedReplies",
-    "voicePosts",
-    "voiceReplies",
-    "voiceProfile",
-    "customInstructions",
-    "voiceNotes",
-    "ownerHandle",
-  ]);
-
+function renderVoiceStudioFromData(data) {
   const posts = data.adoptedPosts || data.voicePosts || [];
   const replies = data.adoptedReplies || data.voiceReplies || [];
   const handle = data.ownerHandle
@@ -2655,8 +2756,52 @@ async function refreshVoiceStudio() {
   }
 }
 
-async function syncVoiceFromCloud() {
+const VOICE_STORAGE_KEYS = [
+  "adoptedPosts",
+  "adoptedReplies",
+  "voicePosts",
+  "voiceReplies",
+  "voiceProfile",
+  "customInstructions",
+  "voiceNotes",
+  "ownerHandle",
+];
+
+// Refresh Studio Views & Data (renders instantly from local storage, syncs cloud in background)
+async function refreshVoiceStudio() {
+  const localData = await chrome.storage.local.get(VOICE_STORAGE_KEYS);
+  renderVoiceStudioFromData(localData);
+
+  syncVoiceFromCloud({ force: false }).then(async (changed) => {
+    if (!changed) return;
+    const updatedData = await chrome.storage.local.get(VOICE_STORAGE_KEYS);
+    renderVoiceStudioFromData(updatedData);
+    applyVoiceHeaderPill(updatedData.voiceProfile || "");
+  }).catch(() => {});
+}
+
+async function syncVoiceFromCloud({ force = true } = {}) {
   try {
+    const localState = await chrome.storage.local.get([
+      "voiceProfile",
+      "customInstructions",
+      "voiceLastLoaded",
+      "clerk_token",
+      "authToken",
+      "token",
+    ]);
+    const token = localState.clerk_token || localState.authToken || localState.token || "";
+    if (!token) return false;
+    const accountId = preferenceAccountId(token);
+    if (
+      !force &&
+      accountId &&
+      localState.voiceLastLoaded?.accountId === accountId &&
+      Date.now() - localState.voiceLastLoaded.time < 60_000
+    ) {
+      return false;
+    }
+
     const result = await new Promise((resolve) =>
       chrome.runtime.sendMessage(
         { type: "SYNC_VOICE", action: "load" },
@@ -2664,24 +2809,35 @@ async function syncVoiceFromCloud() {
       ),
     );
     const cloud = result?.data;
-    if (!result?.success || !cloud) return;
+    if (!result?.success || !cloud) return false;
+
+    let changed = false;
     if (!cloud.profileMarkdown && !cloud.customGuidance) {
-      const local = await chrome.storage.local.get(["voiceProfile", "customInstructions"]);
-      if (local.voiceProfile || local.customInstructions) {
+      if (localState.voiceProfile || localState.customInstructions) {
         await syncVoiceToCloud();
       }
     } else {
-      await chrome.storage.local.set({
-        ...(cloud.profileMarkdown
-          ? { voiceProfile: cloud.profileMarkdown }
-          : {}),
-        ...(cloud.customGuidance
-          ? { customInstructions: cloud.customGuidance }
-          : {}),
-      });
+      const updates = {};
+      if (cloud.profileMarkdown && cloud.profileMarkdown !== localState.voiceProfile) {
+        updates.voiceProfile = cloud.profileMarkdown;
+        changed = true;
+      }
+      if (cloud.customGuidance && cloud.customGuidance !== localState.customInstructions) {
+        updates.customInstructions = cloud.customGuidance;
+        changed = true;
+      }
+      if (Object.keys(updates).length > 0) {
+        await chrome.storage.local.set(updates);
+      }
     }
+
+    await chrome.storage.local.set({
+      voiceLastLoaded: { accountId, time: Date.now() },
+    });
+    return changed;
   } catch {
     /* Offline: keep the extension-local voice settings. */
+    return false;
   }
 }
 
@@ -3311,13 +3467,14 @@ chrome.tabs?.onActivated?.addListener(() => {
   }
 });
 
-chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo) => {
+chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo, tab) => {
+  if (!tab?.active) return;
   if (changeInfo.status === "complete" || changeInfo.url) {
     const voiceView = $("view-voice");
     if (voiceView && !voiceView.classList.contains("hidden")) {
       checkProfileTabGuard();
     } else {
-      refreshPost();
+      refreshPost(tab);
     }
   }
 });
@@ -3377,26 +3534,98 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   }
 });
 
-// Listen for storage changes (e.g. auth token synced from tab)
+// Listen for storage changes (e.g. auth token synced from tab or settings changed)
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes.clerk_token || changes.authToken)) {
+  if (area !== "local") return;
+  if (
+    changes.clerk_token ||
+    changes.authToken ||
+    changes.token ||
+    changes.user_email ||
+    changes.user_name ||
+    changes.user_image_url
+  ) {
     updateUsageBadge();
+  }
+  if (changes.oneReplyShowInline) {
+    renderInlineToggle(changes.oneReplyShowInline.newValue !== false);
   }
 });
 
-window.addEventListener("load", async () => {
-  resizeCanvas();
-  await loadSavedParams();
-  renderParamsUI();
+async function initializePanel() {
+  for (const font of document.querySelectorAll("link[data-panel-font]")) {
+    if (font.sheet) font.media = "all";
+    else font.addEventListener("load", () => { font.media = "all"; }, { once: true });
+  }
+
+  if (gl && program) {
+    resizeCanvas();
+    requestAnimationFrame((now) => {
+      renderLoop(now);
+      canvas.style.visibility = "visible";
+    });
+  }
+
   switchStudioTab("posts");
   setupSegmentedHover();
+
+  // Hydrate all local state + query active tab in parallel (~2-5ms, zero network block).
+  const [localData, activeTab] = await Promise.all([
+    chrome.storage?.local
+      ?.get([
+        STORAGE_KEY,
+        "oneReplyDials",
+        "pendingPreferences",
+        "preferencesLastLoaded",
+        "oneReplyAutoStart",
+        "clerk_token",
+        "authToken",
+        "token",
+        "user_email",
+        "user_name",
+        "user_image_url",
+        "cachedUsage",
+        "voiceProfile",
+        "voiceProfileMarkdown",
+        "voiceLastLoaded",
+      ])
+      .catch(() => ({})),
+    getActiveTab().catch(() => null),
+  ]);
+
+  const token = localData?.clerk_token || localData?.authToken || localData?.token || "";
+  const accountId = preferenceAccountId(token) || "guest";
+
+  if (localData?.cachedUsage?.usage && localData.cachedUsage.accountId === accountId) {
+    applyUsageData(localData.cachedUsage.usage);
+  }
+
+  hydrateSavedParamsFromData(localData);
+  applyVoiceHeaderPill(localData?.voiceProfile || localData?.voiceProfileMarkdown || "");
+  renderParamsUI();
   renderAngleSuggestions();
-  await updateVoiceHeaderPill();
-  await updateUsageBadge();
   inlineDraftReady = true;
-  await refreshPost();
-  requestAnimationFrame(renderLoop);
-});
+
+  // Detect active X post immediately without waiting on remote APIs.
+  const postPromise = refreshPost(activeTab);
+
+  // Revalidate usage, preferences, and voice profile silently in the background.
+  updateUsageBadge().catch(() => {});
+  syncSavedParamsFromCloud(localData).catch(() => {});
+  if (token) {
+    syncVoiceFromCloud({ force: false })
+      .then(async (changed) => {
+        if (!changed) return;
+        const fresh = await chrome.storage.local.get(["voiceProfile", "voiceProfileMarkdown"]);
+        applyVoiceHeaderPill(fresh?.voiceProfile || fresh?.voiceProfileMarkdown || "");
+      })
+      .catch(() => {});
+  }
+
+  await postPromise;
+}
+
+initializePanel().catch((error) => console.error("Panel initialization failed:", error));
 
 const inlineToggle = $("btn-toggle-inline");
 function renderInlineToggle(enabled) {
@@ -3409,7 +3638,4 @@ inlineToggle?.addEventListener("click", async () => {
   const enabled = inlineToggle.getAttribute("aria-pressed") !== "true";
   renderInlineToggle(enabled);
   await chrome.storage.local.set({ oneReplyShowInline: enabled });
-});
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.oneReplyShowInline) renderInlineToggle(changes.oneReplyShowInline.newValue !== false);
 });

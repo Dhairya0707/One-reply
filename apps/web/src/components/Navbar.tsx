@@ -137,14 +137,7 @@ export function Navbar() {
               "border-[var(--border-strong)] shadow-[0_18px_48px_-16px_rgba(0,0,0,0.55)]",
           )}
         >
-          <div
-            className={cn(
-              "craft-inner flex lg:grid lg:grid-cols-[1fr_auto_1fr] h-[52px] items-center justify-between gap-4 px-3.5 sm:px-4",
-              scrolled
-                ? "!bg-[var(--surface)]"
-                : "!bg-[var(--surface)] supports-[backdrop-filter]:!bg-[var(--surface)]/95 backdrop-blur-xl",
-            )}
-          >
+          <div className="craft-inner flex lg:grid lg:grid-cols-[1fr_auto_1fr] h-[52px] items-center justify-between gap-4 px-3.5 sm:px-4 !bg-[var(--surface)]">
             {/* Left: Brand */}
             <Link
               href="/"

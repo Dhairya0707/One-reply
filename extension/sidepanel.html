@@ -8,11 +8,11 @@
     <link rel="preconnect" href="https://api.fontshare.com" />
     <link
       href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=cabinet-grotesk@600,700,800&display=swap"
-      rel="stylesheet"
+      rel="stylesheet" media="print" data-panel-font
     />
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
+      rel="stylesheet" media="print" data-panel-font
     />
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
@@ -23,7 +23,7 @@
       id="sidebar-shell"
       class="shell w-full h-screen overflow-hidden"
     >
-      <canvas id="shader-canvas"></canvas>
+      <canvas id="shader-canvas" style="visibility: hidden" aria-hidden="true"></canvas>
       <div class="grain" aria-hidden="true"></div>
 
       <!-- FLOATING TOAST NOTIFICATION -->
@@ -46,8 +46,9 @@
         <!-- 1. TOP ACCOUNT & CREDITS BAR -->
         <header class="flex items-center justify-between px-4 pb-2.5 shrink-0" style="padding-top: 22px;">
           <div id="account-area" class="flex items-center gap-2">
+            <span id="account-loading" class="text-[12px] t-muted" role="status">Loading account…</span>
             <!-- Signed In Account Pill -->
-            <div id="account-signed-in" class="flex items-center gap-2">
+            <div id="account-signed-in" class="hidden flex items-center gap-2">
               <button
                 id="account-avatar-btn"
                 type="button"
@@ -410,29 +411,29 @@
                 <!-- Notice / Sign In Overlay -->
                 <div
                   id="notice-overlay"
-                  class="hidden absolute inset-0 px-4 py-3 flex flex-col items-center justify-center text-center gap-1.5 bg-[var(--inner-bg)]/90 backdrop-blur-sm z-20"
+                  class="absolute inset-0 px-4 py-3 flex flex-col items-center justify-center text-center gap-1.5 bg-[var(--inner-bg)]/90 backdrop-blur-sm z-20"
                 >
                   <p id="notice-title" class="text-[12.5px] font-semibold">
-                    Sign in required to draft
+                    Checking the active tab…
                   </p>
                   <p
                     id="notice-sub"
                     class="text-[12px] t-muted max-w-[240px] leading-snug"
                   >
-                    Unlock daily credits and your personal X voice profile.
+
                   </p>
                   <div class="mt-1 flex flex-wrap items-center justify-center gap-2 shrink-0">
                     <button
                       id="notice-cta"
                       type="button"
-                      class="btn-primary interactive-btn shrink-0 h-7 px-3.5 rounded-full text-[12px] font-semibold leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
+                      class="hidden btn-primary interactive-btn shrink-0 h-7 px-3.5 rounded-full text-[12px] font-semibold leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
                     >
                       Sign in to OneReply
                     </button>
                     <button
                       id="btn-guest-paste-token"
                       type="button"
-                      class="btn-ghost interactive-btn shrink-0 h-7 px-3 rounded-full text-[12px] font-medium leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
+                      class="hidden btn-ghost interactive-btn shrink-0 h-7 px-3 rounded-full text-[12px] font-medium leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
                     >
                       Paste token
                     </button>

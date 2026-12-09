@@ -142,6 +142,7 @@ export function HeroSection() {
 
   const [reducedMotion, setReducedMotion] = React.useState(false);
   const [tabHidden, setTabHidden] = React.useState(false);
+  const [heroVisible, setHeroVisible] = React.useState(false);
   const [isMobileViewport, setIsMobileViewport] = React.useState(false);
   const [elapsedMs, setElapsedMs] = React.useState(3400);
   const [geom, setGeom] = React.useState<ConnectorGeometry | null>(null);
@@ -174,6 +175,17 @@ export function HeroSection() {
       mobileMq.removeEventListener("change", updateMobile);
       document.removeEventListener("visibilitychange", updateVisibility);
     };
+  }, []);
+
+  React.useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      setHeroVisible(entry.isIntersecting);
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
   }, []);
 
   // Measure live DOM bounding boxes for the single SVG connector overlay.
@@ -318,7 +330,7 @@ export function HeroSection() {
 
   // 5.6-second story loop: type note (0-1.7s) -> pulse travels note->hub->reply (1.7-2.95s) -> reply card glows on arrival (2.85-4.1s).
   React.useEffect(() => {
-    if (reducedMotion || tabHidden) {
+    if (reducedMotion || tabHidden || !heroVisible) {
       if (reducedMotion) setElapsedMs(3400);
       return;
     }
@@ -333,7 +345,7 @@ export function HeroSection() {
     };
     frameId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frameId);
-  }, [reducedMotion, tabHidden]);
+  }, [reducedMotion, tabHidden, heroVisible]);
 
   // Light pointer parallax for background decorations only (disabled on mobile/reduced motion).
   const handleMouseMove = React.useCallback(
@@ -358,7 +370,7 @@ export function HeroSection() {
   }, []);
 
   // Story states
-  const motionPaused = reducedMotion || tabHidden;
+  const motionPaused = reducedMotion || tabHidden || !heroVisible;
   const typedCount = reducedMotion
     ? ROUGH_NOTE.length
     : elapsedMs < 1700
