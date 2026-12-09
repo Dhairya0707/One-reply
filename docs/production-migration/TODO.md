@@ -1,5 +1,7 @@
 # Production layer — open TODOs
 
+create a small supportiing tools for it ?
+
 Implementation status and current local checks: [production readiness](../production-readiness/README.md). `DODO_BILLING_ENABLED=true` remains in production and test Worker configuration per the owner's instruction. Production checkout additionally requires `DODO_CHECKOUT_APPROVED=true` and complete Dodo configuration; the production source config keeps that approval flag false, while the test config enables it. These are source settings only and have not been deployed or validated against live billing. Auto-start drafting is an implemented product feature; central allowance controls remain deferred.
 
 This is the consolidated list of items that remain unresolved after Phases 0–5. Do not replace a TODO with an assumption; verify the fact or get the owner's decision first.

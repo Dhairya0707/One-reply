@@ -24,7 +24,10 @@ const caveat = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+    process.env.NEXT_PUBLIC_SITE_URL ||
+      (process.env.NODE_ENV === "production"
+        ? "https://onereply.pages.dev"
+        : "http://localhost:3000"),
   ),
   icons: {
     icon: "/favicon.svg",
@@ -42,10 +45,10 @@ export const metadata: Metadata = {
     url: "/",
     images: [
       {
-        url: "/opengraph-image",
+        url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "OneReply reply drafting beside X",
+        alt: "OneReply: your thoughts, your voice, better replies on X",
       },
     ],
   },
@@ -54,7 +57,7 @@ export const metadata: Metadata = {
     title: "OneReply: Your thoughts. Your voice. Better replies on X.",
     description:
       "Draft thoughtful replies in your voice from the Chrome side panel.",
-    images: ["/opengraph-image"],
+    images: [{ url: "/og-image.png", alt: "OneReply: your thoughts, your voice, better replies on X" }],
   },
 };
 

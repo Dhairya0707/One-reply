@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 export function siteMetadata(path: string, title: string, description: string, type: "website" | "article" = "website"): Metadata {
-  return { title, description, alternates: { canonical: path }, openGraph: { title, description, url: path, type, images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "OneReply reply drafting beside an X post" }] }, twitter: { card: "summary_large_image", title, description, images: ["/opengraph-image"] } };
+  return { title, description, alternates: { canonical: path }, openGraph: { title, description, url: path, type, images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "OneReply: your thoughts, your voice, better replies on X" }] }, twitter: { card: "summary_large_image", title, description, images: [{ url: "/og-image.png", alt: "OneReply: your thoughts, your voice, better replies on X" }] } };
 }
 
 export function draftPolicyMetadata(path: string, title: string, description: string): Metadata {
