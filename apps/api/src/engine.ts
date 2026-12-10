@@ -228,7 +228,7 @@ export function assembleReplyPrompt({
 
   const mediaRuleBlock =
     hasImage || hasVideo || isGif
-      ? `MEDIA CONTEXT: Author attached ${isGif ? "a GIF reaction clip" : hasVideo ? "a video" : "an image"}${imageAlt ? ` ("${imageAlt}")` : ""}. Use media to understand the post, but prioritize the author's actual question or point. Do not comment on the image itself unless that is what the author asks about.`
+      ? `MEDIA CONTEXT: Author attached ${isGif ? "a GIF reaction clip" : hasVideo ? "a video" : "an image"}${imageAlt ? ` ("${imageAlt}")` : ""}. Read the caption and media together. When a short caption reacts to a meme or screenshot, identify the situation or reversal that makes it funny and reply to that in the author’s register. Leave out notification timestamps, interface labels and incidental counts. Use an amount only when clearly legible; preserve its units. Avoid simply repeating the caption, describing the screen or explaining the joke. Always prioritize the author's actual question or point.`
       : "";
 
   const threadContextBlock =

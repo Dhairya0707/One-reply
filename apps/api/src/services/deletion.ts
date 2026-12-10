@@ -38,6 +38,11 @@ export async function processAccountDeletion(env: Bindings, userId: string) {
     catch (error) { if ((error as {status?:number}).status!==404) throw error; }
     await db.batch([
       db.prepare(`DELETE FROM user_preferences WHERE user_id=?`).bind(userId),
+      db.prepare(`DELETE FROM reply_memory_note_jobs WHERE user_id=?`).bind(userId),
+      db.prepare(`DELETE FROM reply_memory_note_evidence WHERE user_id=?`).bind(userId),
+      db.prepare(`DELETE FROM reply_memory_removals WHERE user_id=?`).bind(userId),
+      db.prepare(`DELETE FROM reply_memory_preferences WHERE user_id=?`).bind(userId),
+      db.prepare(`DELETE FROM reply_memory_settings WHERE user_id=?`).bind(userId),
       db.prepare(`DELETE FROM voice_profiles WHERE user_id=?`).bind(userId),
       db.prepare(`DELETE FROM daily_usage WHERE user_id=?`).bind(userId),
       db.prepare(`DELETE FROM usage_requests WHERE user_id=?`).bind(userId),

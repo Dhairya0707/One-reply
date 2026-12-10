@@ -1,3 +1,6 @@
+import { mountReplyMemory } from "./core/reply-memory.js";
+import { mountReplyFeedback } from "./core/reply-feedback.js";
+
 /**
  * OneReply — Chrome Side Panel Production Studio Engine
  * Full implementation: Real X post context, WebGL aurora shader,
@@ -701,6 +704,9 @@ async function saveParams() {
 // 5. DOM ELEMENTS & TEXTAREA METRICS
 // -----------------------------------------------------------------------------
 const draftTextarea = $("draft-textarea");
+const showDraftFeedback = mountReplyFeedback($("draft-feedback"), (message, callback) => {
+  chrome.runtime.sendMessage(message, result => callback(result, chrome.runtime.lastError?.message));
+});
 const angleInput = $("angle-input");
 const angleSuggestionsTray = $("angle-suggestions-tray");
 let isAngleFocused = false;
@@ -733,6 +739,7 @@ function updateCharMetrics() {
 }
 
 draftTextarea?.addEventListener("input", () => {
+  showDraftFeedback(undefined);
   typingBoost = Math.min(1.0, typingBoost + 0.25);
   updateCharMetrics();
   syncAnglePlaceholder();
@@ -742,7 +749,7 @@ draftTextarea?.addEventListener("input", () => {
     const currentText = draftTextarea.value.trim();
     if (
       currentText &&
-      (draftHistory.length === 0 || currentText !== draftHistory[historyIndex])
+      (draftHistory.length === 0 || currentText !== draftHistory[historyIndex]?.text)
     ) {
       commitDraftToHistory(currentText);
     }
@@ -926,15 +933,15 @@ document.addEventListener("keydown", (e) => {
 // -----------------------------------------------------------------------------
 // 6. DRAFT REVISION HISTORY (Undo / Redo)
 // -----------------------------------------------------------------------------
-function commitDraftToHistory(newText) {
+function commitDraftToHistory(newText, outputId) {
   if (!newText || typeof newText !== "string") return;
   const trimmed = newText.trim();
   if (!trimmed) return;
-  if (draftHistory.length > 0 && draftHistory[historyIndex] === trimmed) return;
+  if (draftHistory.length > 0 && draftHistory[historyIndex]?.text === trimmed && draftHistory[historyIndex]?.outputId === outputId) return;
 
   // Discard forward redo history if branching
   draftHistory = draftHistory.slice(0, historyIndex + 1);
-  draftHistory.push(trimmed);
+  draftHistory.push({ text: trimmed, outputId });
   historyIndex = draftHistory.length - 1;
   updateHistoryUI();
 }
@@ -942,11 +949,11 @@ function commitDraftToHistory(newText) {
 function undoDraft() {
   if (isDrafting || historyIndex <= 0) return;
   const currentVal = draftTextarea?.value.trim();
-  if (currentVal && draftHistory[historyIndex] !== currentVal) {
+  if (currentVal && draftHistory[historyIndex]?.text !== currentVal) {
     commitDraftToHistory(currentVal);
   }
   historyIndex--;
-  if (draftTextarea) draftTextarea.value = draftHistory[historyIndex] || "";
+  if (draftTextarea) draftTextarea.value = draftHistory[historyIndex]?.text || "";
   updateCharMetrics();
   updateHistoryUI();
   syncAnglePlaceholder();
@@ -956,7 +963,7 @@ function undoDraft() {
 function redoDraft() {
   if (isDrafting || historyIndex >= draftHistory.length - 1) return;
   historyIndex++;
-  if (draftTextarea) draftTextarea.value = draftHistory[historyIndex] || "";
+  if (draftTextarea) draftTextarea.value = draftHistory[historyIndex]?.text || "";
   updateCharMetrics();
   updateHistoryUI();
   syncAnglePlaceholder();
@@ -964,6 +971,7 @@ function redoDraft() {
 }
 
 function updateHistoryUI() {
+  showDraftFeedback(draftHistory[historyIndex]?.outputId);
   const undoBtn = $("undo-btn");
   const redoBtn = $("redo-btn");
   const counter = $("history-counter");
@@ -1458,7 +1466,7 @@ async function generateReply(customAngle = null) {
     threadComments: Array.isArray(currentPost.threadComments)
       ? currentPost.threadComments
       : [],
-    previousDrafts: draftHistory.slice(-4),
+    previousDrafts: draftHistory.slice(-4).map(entry => entry.text),
   };
 
   let contextTabId = null;
@@ -1552,7 +1560,7 @@ async function generateReply(customAngle = null) {
       updateCharMetrics();
     }
 
-    commitDraftToHistory(replyText);
+    commitDraftToHistory(replyText, res.outputId);
     syncAnglePlaceholder();
     if (res?.usage && typeof res.usage.remaining === "number") {
       creditsLeft = res.usage.remaining;
@@ -1630,7 +1638,7 @@ function refineDraft(mode) {
     algoMode: params.features.algo,
     humanTone: params.features.human,
     contextAware: params.features.context,
-    previousDrafts: draftHistory.slice(-4),
+    previousDrafts: draftHistory.slice(-4).map(entry => entry.text),
   };
 
   chrome.runtime.sendMessage({ type: "REFINE_REPLY", ...payload }, (res) => {
@@ -1703,7 +1711,7 @@ function refineDraft(mode) {
       finishRefine();
     }
 
-    commitDraftToHistory(newText);
+    commitDraftToHistory(newText, res.outputId);
     if (res?.usage && typeof res.usage.remaining === "number") {
       refineLeft = res.usage.remaining;
     } else if (typeof refineLeft === "number" && refineLeft > 0) {
@@ -1853,6 +1861,7 @@ function toggleParamsSheet(forceState) {
       $("btn-close-sheet")?.focus({ preventScroll: true });
     });
   } else {
+    resetReplyMemory();
     backdrop.classList.add("hidden");
     sheet.classList.remove("sheet-open");
     sheet.classList.add("sheet-closed");
@@ -2093,11 +2102,13 @@ $("apply-params-btn")?.addEventListener("click", async () => {
 // 13. ACCOUNT MENU & AUTHENTICATION SYNC (90-Day Extension Tokens)
 // -----------------------------------------------------------------------------
 let lastAccountTrigger = null;
+const resetReplyMemory = mountReplyMemory($("reply-memory"));
 
-function toggleAccountSheet(forceState) {
+function toggleAccountSheet(forceState, focusTarget = $("btn-close-account-sheet"), trigger = document.activeElement) {
   const sheet = $("account-sheet");
   const backdrop = $("sheet-backdrop");
-  if (!sheet || !backdrop) return;
+  const content = $("account-sheet-content");
+  if (!sheet || !backdrop || !content) return;
 
   const shouldOpen =
     typeof forceState === "boolean"
@@ -2108,16 +2119,26 @@ function toggleAccountSheet(forceState) {
   $("credits-pill")?.setAttribute("aria-expanded", String(shouldOpen));
 
   if (shouldOpen) {
-    if (!sheet.contains(document.activeElement))
-      lastAccountTrigger = document.activeElement;
+    if (!sheet.contains(trigger)) lastAccountTrigger = trigger;
     backdrop.classList.remove("hidden");
+    sheet.inert = false;
     sheet.classList.remove("sheet-closed");
     sheet.classList.add("sheet-open");
-    requestAnimationFrame(() =>
-      $("btn-close-account-sheet")?.focus({ preventScroll: true }),
-    );
+    content.scrollTop = 0;
+    requestAnimationFrame(() => {
+      if (sheet.inert || !focusTarget) return;
+      focusTarget.focus({ preventScroll: true });
+      if (!content.contains(focusTarget)) return;
+      const bounds = content.getBoundingClientRect();
+      const target = focusTarget.getBoundingClientRect();
+      if (target.bottom > bounds.bottom) {
+        content.scrollTop += target.bottom - bounds.bottom + 12;
+      }
+    });
   } else {
+    resetReplyMemory();
     backdrop.classList.add("hidden");
+    sheet.inert = true;
     sheet.classList.remove("sheet-open");
     sheet.classList.add("sheet-closed");
     if (lastAccountTrigger instanceof HTMLElement) {
@@ -2129,16 +2150,14 @@ function toggleAccountSheet(forceState) {
 
 $("account-avatar-btn")?.addEventListener("click", () => toggleAccountSheet());
 $("guest-avatar")?.addEventListener("click", () => {
-  toggleAccountSheet(true);
-  setTimeout(() => $("input-manual-token")?.focus(), 180);
+  toggleAccountSheet(true, $("input-manual-token"));
 });
 $("credits-pill")?.addEventListener("click", () => toggleAccountSheet());
 $("btn-close-account-sheet")?.addEventListener("click", () =>
   toggleAccountSheet(false),
 );
 $("btn-guest-paste-token")?.addEventListener("click", () => {
-  toggleAccountSheet(true);
-  setTimeout(() => $("input-manual-token")?.focus(), 180);
+  toggleAccountSheet(true, $("input-manual-token"));
 });
 
 $("signin-pill")?.addEventListener("click", () => {
@@ -3327,11 +3346,20 @@ $("btnEditProfile")?.addEventListener("click", async () => {
   }
 });
 
+$("voice-review-reply-memory")?.addEventListener("click", (event) => {
+  const memory = $("reply-memory");
+  toggleAccountSheet(true, memory.querySelector("summary"), event.currentTarget);
+  memory.open = true;
+});
+
 $("btnBuildProfile")?.addEventListener("click", async () => {
   const btn = $("btnBuildProfile");
   const status = $("buildProfileStatus");
+  const memoryOption = $("voice-include-reply-memory");
   if (isBuildingVoiceProfile || isEditingProfile) return;
   isBuildingVoiceProfile = true;
+  const includeReplyMemory = memoryOption?.checked === true;
+  if (memoryOption) memoryOption.disabled = true;
 
   if (btn) {
     btn.disabled = true;
@@ -3375,6 +3403,7 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
           posts,
           replies,
           notes: data.voiceNotes ?? data.customInstructions ?? "",
+          includeReplyMemory,
         },
         (res) => {
           if (chrome.runtime.lastError)
@@ -3400,15 +3429,20 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
       voiceProfile: profile,
       voiceProfileUpdatedAt: Date.now(),
     });
-    await syncVoiceToCloud();
+    const synced = await syncVoiceToCloud();
 
     isEditingProfile = false;
     updateProfileView(profile);
     updateVoiceFooter(posts.length, replies.length, true);
     if (status) {
       status.dataset.result = "success";
-      status.textContent =
-        "Voice profile ready. Your writing and thinking patterns are included.";
+      const saved = synced ? "Voice profile saved" : "Voice profile saved on this device";
+      const count = Number(response?.replyMemoryCount) || 0;
+      status.textContent = count
+        ? `${saved} with ${count} Reply Memory ${count === 1 ? "preference" : "preferences"}.`
+        : includeReplyMemory
+          ? `${saved}. No enabled Reply Memory preferences were included.`
+          : `${saved}.`;
       status.classList.remove("voice-progress-status");
     }
     showToast("Voice profile synthesized ✓");
@@ -3427,6 +3461,10 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
     }
   } finally {
     isBuildingVoiceProfile = false;
+    if (memoryOption) {
+      memoryOption.disabled = false;
+      memoryOption.checked = false;
+    }
     if (btn) {
       btn.disabled = false;
       btn.removeAttribute("aria-busy");
@@ -3537,6 +3575,14 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 // Listen for storage changes (e.g. auth token synced from tab or settings changed)
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (["clerk_token", "authToken", "token"].some(key => {
+    const change = changes[key];
+    return change && preferenceAccountId(change.oldValue) !== preferenceAccountId(change.newValue);
+  })) {
+    resetReplyMemory();
+    draftHistory = draftHistory.map(({ text }) => ({ text }));
+    showDraftFeedback(undefined);
+  }
   if (
     changes.clerk_token ||
     changes.authToken ||

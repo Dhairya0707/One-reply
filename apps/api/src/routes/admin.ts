@@ -1,3 +1,4 @@
+import { getReplyFeedbackReport } from "../services/reply-feedback-report";
 import { Hono } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
@@ -117,7 +118,9 @@ adminRoute.get("/api/admin/observability", async (c) => {
   const windowHours = rawHours === 168 ? 168 : 24;
   const probeGroq = c.req.query("probeGroq") === "1";
   const payload = await getAdminObservability(c.env, windowHours, probeGroq);
-  return c.json(payload);
+  const replyFeedback = await getReplyFeedbackReport(c.env.DB, Math.floor(Date.now() / 1000) - windowHours * 3600)
+    .catch(() => null);
+  return c.json({ ...payload, replyFeedback });
 });
 
 adminRoute.get("/api/admin/users", async (c) => {

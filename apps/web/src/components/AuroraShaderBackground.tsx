@@ -294,7 +294,3 @@ export function AuroraShaderBackground() {
     </>
   );
 }
-
-
-
-/Users/dhairyadarji/.agents/skills/clerk-nextjs-patterns/SKILL.md

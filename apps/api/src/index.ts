@@ -7,6 +7,8 @@ import { meRoute } from "./routes/me";
 import { generateRoute } from "./routes/generate";
 import { refineRoute } from "./routes/refine";
 import { enhanceRoute } from "./routes/enhance";
+import { replyMemoryRoute } from "./routes/reply-memory";
+import { feedbackRoute } from "./routes/feedback";
 import { preferencesRoute } from "./routes/preferences";
 import { voiceRoute } from "./routes/voice";
 import { usageRoute } from "./routes/usage";
@@ -122,6 +124,8 @@ app.route("/", generateRoute);
 app.route("/", refineRoute);
 app.route("/", enhanceRoute);
 app.route("/", preferencesRoute);
+app.route("/", feedbackRoute);
+app.route("/", replyMemoryRoute);
 app.route("/", voiceRoute);
 app.route("/", usageRoute);
 app.route("/", authRoute);
@@ -132,7 +136,17 @@ app.route("/", dodoWebhookRoute);
 
 const worker = {
   fetch: app.fetch.bind(app),
-  async scheduled(_event: ScheduledController, env: Bindings) {
+  async scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
+    ctx.waitUntil(import("./services/reply-memory-adaptive").then(({ runAdaptiveMemory }) => runAdaptiveMemory(env))
+      .catch(() => console.warn("adaptive_reply_memory_schedule_failed")));
+    try {
+      await env.DB.prepare(`UPDATE reply_feedback SET comment = '' WHERE output_id IN (
+        SELECT output_id FROM reply_feedback WHERE comment <> ''
+          AND updated_at < unixepoch() - 90 * 86400 ORDER BY updated_at LIMIT 200
+      )`).run();
+    } catch {
+      console.warn("reply_feedback_comment_cleanup_failed");
+    }
     const { processAccountDeletion } = await import("./services/deletion");
     const jobs = await env.DB.prepare(`SELECT user_id FROM account_deletions WHERE status='pending' AND next_attempt_at<=unixepoch() AND lease_until<unixepoch() LIMIT 20`).all<{user_id:string}>();
     for (const job of jobs.results) await processAccountDeletion(env,job.user_id);

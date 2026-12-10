@@ -21,7 +21,9 @@ import {
   CreditCard,
   ArrowLeft,
   CheckCircle2,
+  Brain,
 } from "lucide-react";
+import { ReplyMemoryTab } from "@/components/dashboard/ReplyMemoryTab";
 import { OneReplyMark } from "@/components/OneReplyMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Alert } from "@/components/wensity/alert";
@@ -46,7 +48,7 @@ import { useToastManager } from "@/components/wensity/toast";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8787";
 
-type DashboardTab = "overview" | "voice" | "dials" | "billing";
+type DashboardTab = "overview" | "voice" | "memory" | "dials" | "billing";
 
 export default function DashboardPage() {
   const { user } = useUser();
@@ -55,6 +57,7 @@ export default function DashboardPage() {
   const toast = useToastManager();
 
   const [activeTab, setActiveTab] = React.useState<DashboardTab>("overview");
+  const [pendingSuggestionsCount, setPendingSuggestionsCount] = React.useState<number>(0);
 
   // Dials & Preferences state
   const [tone, setTone] = React.useState("Friendly");
@@ -495,6 +498,11 @@ export default function DashboardPage() {
     }
   };
 
+  const getMemoryAuthToken = React.useCallback(
+    async () => (await getToken().catch(() => null)) || sessionTokenRef.current || null,
+    [getToken],
+  );
+
   const handleManualSync = () => {
     if (!sessionToken) {
       toast.add({
@@ -653,6 +661,15 @@ export default function DashboardPage() {
               <TabsTrigger value="voice">
                 <Sparkles className="size-3.5" />
                 Voice Studio
+              </TabsTrigger>
+              <TabsTrigger value="memory">
+                <Brain className="size-3.5" />
+                Reply Memory
+                {pendingSuggestionsCount > 0 && (
+                  <Badge variant="brand" size="sm" className="ml-1 tabular-nums">
+                    {pendingSuggestionsCount}
+                  </Badge>
+                )}
               </TabsTrigger>
               <TabsTrigger value="dials">
                 <Sliders className="size-3.5" />
@@ -859,6 +876,15 @@ export default function DashboardPage() {
                 </CardContent>
               </Card>
             </div>
+          </TabsContent>
+
+          {/* Reply Memory Tab */}
+          <TabsContent value="memory">
+            <ReplyMemoryTab
+              apiBase={API_BASE}
+              getAuthToken={getMemoryAuthToken}
+              onSuggestionCountChange={setPendingSuggestionsCount}
+            />
           </TabsContent>
 
           {/* Reply Dials Tab */}

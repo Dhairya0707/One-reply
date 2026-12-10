@@ -78,7 +78,9 @@ export async function settleQuotaSuccess(
   userId: string,
   operation: OperationType,
   dateUtc: string,
-  langfuseTraceId?: string | null
+  langfuseTraceId?: string | null,
+  outputFeature?: "generate" | "refine" | "enhance",
+  memoryExposure?: "applied" | "comparison" | null
 ): Promise<void> {
   const { countCol, reservedCol } = columnPair(operation);
   const nowSec = Math.floor(Date.now() / 1000);
@@ -91,9 +93,9 @@ export async function settleQuotaSuccess(
           AND operation = ? AND admitted_date_utc = ? AND status = 'reserved')`)
       .bind(userId,dateUtc,requestId,userId,operation,dateUtc),
     db.prepare(`UPDATE usage_requests SET status='succeeded',settled_at=?,
-        langfuse_trace_id=COALESCE(?,langfuse_trace_id)
+        langfuse_trace_id=COALESCE(?,langfuse_trace_id),output_feature=?,memory_exposure=?
       WHERE request_id=? AND user_id=? AND operation=? AND admitted_date_utc=? AND status='reserved'`)
-      .bind(nowSec,langfuseTraceId ?? null,requestId,userId,operation,dateUtc),
+      .bind(nowSec,langfuseTraceId ?? null,outputFeature ?? null,memoryExposure ?? null,requestId,userId,operation,dateUtc),
   ]);
 }
 

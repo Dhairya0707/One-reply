@@ -1,6 +1,7 @@
 export interface Bindings {
   DB: D1Database;
   ENVIRONMENT: string;
+  REPLY_MEMORY_HOLDOUT_PERCENT?: string;
   WEB_APP_ORIGIN?: string;
   EXTENSION_ORIGIN?: string;
   ALLOW_GUEST_ACCESS?: string; // "true" to allow 20 free drafts without login; "false" to require login

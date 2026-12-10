@@ -1,7 +1,24 @@
+import { mountReplyFeedback } from "./reply-feedback.js";
 import { verifyComposerContent } from "./composer-insertion.js";
+
+function getDraftText(composer) {
+  if (!composer) return "";
+  return composer.tagName === "TEXTAREA" || composer.tagName === "INPUT"
+    ? (composer.value || "")
+    : (composer.innerText || "");
+}
 
 export function replaceDraftText(composer, text) {
   composer.focus();
+  if (composer.tagName === "TEXTAREA" || composer.tagName === "INPUT") {
+    const proto = composer.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+    if (setter) setter.call(composer, text);
+    else composer.value = text;
+    composer.dispatchEvent(new Event("input", { bubbles: true }));
+    composer.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
   const selection = composer.ownerDocument.getSelection();
   if (!selection || composer.ownerDocument.activeElement !== composer) return false;
   const range = composer.ownerDocument.createRange();
@@ -47,17 +64,23 @@ function findToolbar(composer, selector) {
 }
 
 export function canApplyEnhancement(composer, snapshot, revision, currentRevision) {
-  return Boolean(composer?.isConnected && revision === currentRevision && composer.innerText === snapshot);
+  return Boolean(composer?.isConnected && revision === currentRevision && getDraftText(composer) === snapshot);
 }
 
 export function startComposerEnhance({ send, openPanel, getPostContext }) {
   const instances = new Map();
-  const selector = '[data-testid="tweetTextarea_0"][contenteditable="true"], [role="textbox"][contenteditable="true"][data-testid^="tweetTextarea"]';
+  const selector = [
+    '[data-testid="tweetTextarea_0"][contenteditable="true"]',
+    '[role="textbox"][contenteditable="true"][data-testid^="tweetTextarea"]',
+    'textarea[placeholder*="reply" i]',
+    'textarea[aria-label*="reply" i]',
+    'textarea[placeholder*="post" i]',
+  ].join(', ');
   let timer;
   function mount(composer) {
     if (instances.has(composer) || !composer.isConnected) return;
     const dialog = composer.closest('[role="dialog"]');
-    const isReply = dialog ? Boolean(dialog.querySelector('article[data-testid="tweet"], [data-testid="reply"]') || /replying to/i.test(dialog.textContent || "")) : /\/status\/\d+/.test(location.pathname);
+    const isReply = dialog ? Boolean(dialog.querySelector('article, [data-testid="reply"]') || /replying to/i.test(dialog.textContent || "")) : /\/status\/\d+/.test(location.pathname);
     if (!isReply) return;
     const toolbar = findToolbar(composer, selector);
     const anchorParent = toolbar ? toolbar.parentElement : composer.parentElement?.parentElement;
@@ -78,10 +101,21 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     const host = document.createElement("div");
     host.dataset.onereplyEnhance = "true";
     host.hidden = true;
+    host.style.cssText = "width:100%;min-width:0;align-self:stretch;box-sizing:border-box";
     if (toolbar) toolbar.before(host);
     else composer.parentElement.after(host);
     const editorStyle = getComputedStyle(composer);
-    host.style.setProperty("--one-reply-text", editorStyle.color);
+    // X can paint the editable layer transparent. Base the toolbar palette
+    // on the surrounding page surface instead of copying that text color.
+    let foreground = "CanvasText";
+    for (let surface = host.parentElement; surface; surface = surface.parentElement) {
+      const rgb = getComputedStyle(surface).backgroundColor.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+      if (!rgb) continue;
+      const brightness = Number(rgb[1]) * 0.299 + Number(rgb[2]) * 0.587 + Number(rgb[3]) * 0.114;
+      foreground = brightness > 150 ? "#17212b" : "#eff3f4";
+      break;
+    }
+    host.style.setProperty("--one-reply-text", foreground);
     host.style.setProperty("--one-reply-font", editorStyle.fontFamily);
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>
@@ -125,7 +159,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         color:var(--accent); font-weight:600;
         box-shadow:0 1px 3px color-mix(in srgb, var(--accent) 14%, transparent); }
       button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-      button:disabled { opacity:.42; cursor:default; }
+      button:disabled { opacity:.7; cursor:default; }
       .chip svg { inline-size:12.5px; block-size:12.5px; flex:none; opacity:.75; }
       .chip:hover:not(:disabled) svg, .chip[aria-pressed="true"] svg { opacity:1; }
 
@@ -205,6 +239,9 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     const shimmer = root.querySelector(".shimmer-wrap");
     const preview = root.querySelector(".preview");
     const resultFoot = root.querySelector(".result-foot");
+    const feedback = document.createElement("div");
+    resultFoot.append(feedback);
+    const showFeedback = mountReplyFeedback(feedback, send);
     const row = root.querySelector(".row");
     const apply = root.querySelector(".primary");
     const dismiss = root.querySelector(".dismiss");
@@ -246,7 +283,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     }
 
     function update() {
-      const empty = !composer.innerText.trim();
+      const empty = !getDraftText(composer).trim();
       const hasResult = !preview.hidden || !row.hidden;
       const hasMessage = Boolean(message.textContent.trim());
       const showDivider = busy || hasResult || hasMessage || !account.hidden;
@@ -275,7 +312,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       }, 120);
     }, { signal: events.signal });
     composer.addEventListener('input', () => { revision++; update(); }, { signal: events.signal });
-    dismiss.addEventListener('click', () => { stopStream(); contextIndicator.hidden = true; result = ''; selectedAction = null; shimmer.hidden = resultFoot.hidden = preview.hidden = row.hidden = true; message.textContent = ''; update(); });
+    dismiss.addEventListener('click', () => { stopStream(); showFeedback(undefined); contextIndicator.hidden = true; result = ''; selectedAction = null; shimmer.hidden = resultFoot.hidden = preview.hidden = row.hidden = true; message.textContent = ''; update(); });
     account.addEventListener('click', () => openPanel());
     apply.addEventListener('click', async () => {
       if (applying || !canApplyEnhancement(composer, snapshot, requestRevision, revision)) { update(); return; }
@@ -294,7 +331,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         dismiss.disabled = false;
         apply.disabled = false;
       }
-      if (inserted) { contextIndicator.hidden = true; result = ''; selectedAction = null; shimmer.hidden = resultFoot.hidden = preview.hidden = row.hidden = true; message.textContent = 'Applied to your reply.'; }
+      if (inserted) { showFeedback(undefined); contextIndicator.hidden = true; result = ''; selectedAction = null; shimmer.hidden = resultFoot.hidden = preview.hidden = row.hidden = true; message.textContent = 'Applied to your reply.'; }
       else { message.textContent = 'Could not apply the result. Your preview is still available to copy.'; }
       update();
     });
@@ -307,17 +344,19 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       button.append(label);
       actions.append(button);
       button.addEventListener('click', () => {
-        if (busy || !composer.innerText.trim()) return;
+        if (busy || !getDraftText(composer).trim()) return;
         stopStream();
+        showFeedback(undefined);
         const post = getPostContext?.(composer) || null;
         contextIndicator.hidden = true;
-        selectedAction = action; snapshot = composer.innerText; requestRevision = revision; result = ''; resultFoot.hidden = preview.hidden = row.hidden = true; shimmer.hidden = false; account.hidden = true; busy = true; message.textContent = 'Enhancing…'; update();
+        selectedAction = action; snapshot = getDraftText(composer); requestRevision = revision; result = ''; resultFoot.hidden = preview.hidden = row.hidden = true; shimmer.hidden = false; account.hidden = true; busy = true; message.textContent = 'Enhancing…'; update();
         send({ type: 'ENHANCE_DRAFT', draft: snapshot, action, post, requestId: crypto.randomUUID() }, (response, error) => {
           busy = false;
           shimmer.hidden = true;
           if (!composer.isConnected || !host.isConnected) return;
           if (error || response?.error || !response?.text) { message.textContent = error || response?.error || 'Could not enhance this draft. Try again.'; account.hidden = ![401, 403, 429].includes(response?.status); update(); return; }
           contextIndicator.hidden = !post;
+          showFeedback(response.outputId);
           result = response.text; resultFoot.hidden = preview.hidden = row.hidden = false; apply.disabled = false; message.textContent = 'Review your enhanced reply.'; update(); streamPreview(result);
         });
       });

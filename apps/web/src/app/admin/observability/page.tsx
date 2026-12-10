@@ -13,6 +13,18 @@ type SourceStatus = "ok" | "degraded" | "unconfigured" | "error";
 interface ObservabilityData {
   windowHours: number;
   generatedAt: string;
+  replyFeedback?: {
+    outputs: Array<{
+      feature: string;
+      exposure: "applied" | "comparison" | "none";
+      outputs: number;
+      rated: number;
+      positive: number;
+      inputTokens: number | null;
+      latencyMs: number | null;
+    }>;
+    reasons: Array<{ feature: string; reason: string; votes: number }>;
+  } | null;
   d1: {
     status: SourceStatus;
     error?: string;
@@ -460,6 +472,57 @@ export default function AdminObservabilityPage() {
               </Card>
             </div>
           )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Reply feedback</CardTitle>
+              <CardDescription>Rating coverage, satisfaction and AI usage by reply action</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!data.replyFeedback?.outputs.length ? (
+                <p className="text-sm text-[var(--muted-foreground)]">
+                  {data.replyFeedback ? "No eligible outputs in this period." : "Feedback reporting unavailable."}
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead><tr>
+                      {["Action", "Memory", "Outputs", "Rated", "Positive", "Avg input tokens", "Avg AI time"].map(label => (
+                        <th className="p-2 whitespace-nowrap" key={label} scope="col">{label}</th>
+                      ))}
+                    </tr></thead>
+                    <tbody>
+                      {data.replyFeedback.outputs.map(row => (
+                        <tr key={`${row.feature}:${row.exposure}`} className="border-t border-[var(--border)]">
+                          <th className="p-2 capitalize" scope="row">{row.feature}</th>
+                          <td className="p-2">{row.exposure === "applied" ? "Applied" : row.exposure === "comparison" ? "Comparison" : "None"}</td>
+                          <td className="p-2">{row.outputs}</td>
+                          <td className="p-2">{row.rated} ({Math.round(row.rated / row.outputs * 100)}%)</td>
+                          <td className="p-2">{row.rated ? `${Math.round(row.positive / row.rated * 100)}%` : "—"}</td>
+                          <td className="p-2">{row.inputTokens ?? "—"}</td>
+                          <td className="p-2">{row.latencyMs === null ? "—" : `${row.latencyMs} ms`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {!!data.replyFeedback?.reasons.length && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold">Downvote reasons</h3>
+                  <ul className="flex flex-wrap gap-2">
+                    {data.replyFeedback.reasons.map(row => (
+                      <li key={`${row.feature}:${row.reason}`}>
+                        <Badge variant="neutral" size="sm">
+                          <span className="capitalize">{row.feature} · {row.reason.replaceAll("_", " ")} · {row.votes}</span>
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Worker Breakdown + AI Model Breakdown */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

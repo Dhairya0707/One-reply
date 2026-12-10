@@ -1,29 +1,63 @@
 export function startInlineButtons({ onClick }) {
   let enabled = true, timer;
   const pending = new Set();
-  const selector = 'article[data-testid="tweet"]';
+  const selector = 'article[data-testid="tweet"], article';
+  const quotedPostSelector = '[data-testid="quoteTweet"], [data-testid="quotedTweet"]';
+  const shareSelector = '[data-testid="share"], [data-testid="shareButton"], button[aria-label^="Share" i], [role="button"][aria-label^="Share" i]';
+  const replySelector = '[data-testid="reply"], button[aria-label^="Reply" i], [role="button"][aria-label^="Reply" i]';
+
+  function findPostAction(article, actionSelector) {
+    return [...article.querySelectorAll(actionSelector)].find(action =>
+      action.closest(selector) === article && !action.closest(quotedPostSelector)
+    );
+  }
+
+  function findInsertionAnchor(article) {
+    const share = findPostAction(article, shareSelector);
+    const shareBar = share?.parentElement?.closest('[role="group"]');
+    if (shareBar && article.contains(shareBar)) {
+      let item = share;
+      while (item.parentElement !== shareBar) item = item.parentElement;
+      return item;
+    }
+
+    // Some layouts omit the Share label or wrap the post actions differently.
+    const reply = findPostAction(article, replySelector);
+    if (!reply) return null;
+    const replyBar = reply.parentElement?.closest('[role="group"]');
+    if (replyBar && article.contains(replyBar)) return replyBar.lastElementChild;
+    const replyButton = reply.closest('button, [role="button"]');
+    return replyButton && article.contains(replyButton) ? replyButton : reply;
+  }
+
   function add(article) {
     if (!enabled || !article.isConnected) return;
     const existing = article.querySelector('[data-onereply-inline]');
     const statusId = location.pathname.match(/\/status\/(\d+)(?:\/|$)/)?.[1];
     if (statusId) {
       const timestamp = [...article.querySelectorAll('a[href*="/status/"] time')].find(time =>
-        time.closest(selector) === article && !time.closest('[data-testid="quoteTweet"], [data-testid="quotedTweet"]')
+        time.closest(selector) === article && !time.closest(quotedPostSelector)
       );
-      const path = timestamp?.closest('a')?.pathname;
-      if (path?.match(/\/status\/(\d+)(?:\/|$)/)?.[1] !== statusId) {
+      const timePath = timestamp?.closest('a')?.pathname;
+      const statusLinks = [...article.querySelectorAll('a[href*="/status/"]')].filter(link =>
+        link.closest(selector) === article && !link.closest(quotedPostSelector)
+      );
+      const statusOf = path => path?.match(/\/status\/(\d+)(?:\/|$)/)?.[1];
+      // Expanded posts can show a date without linking it. Media and analytics
+      // links may still identify the post even when the first status link does not.
+      const matchesPost = timePath
+        ? statusOf(timePath) === statusId
+        : statusLinks.some(link => statusOf(link.pathname) === statusId);
+      const primary = article.closest('[data-testid="primaryColumn"]');
+      const unlinkedFocalPost = !statusLinks.length && primary?.querySelector(selector) === article;
+      if (!matchesPost && !unlinkedFocalPost) {
         existing?.remove();
         return;
       }
     }
     if (existing) return;
-    // X may identify its share action by an accessible label instead of a test id.
-    const share = article.querySelector('[data-testid="share"], [data-testid="shareButton"], button[aria-label^="Share" i], [role="button"][aria-label^="Share" i]');
-    const bar = share?.closest('[role="group"]');
-    if (!bar || share.closest(selector) !== article) return;
-    let item = share;
-    while (item.parentElement && item.parentElement !== bar) item = item.parentElement;
-    if (item.parentElement !== bar) return;
+    const anchor = findInsertionAnchor(article);
+    if (!anchor) return;
     const host = document.createElement('span');
     host.dataset.onereplyInline = 'true';
     host.style.cssText = 'display:inline-flex;align-items:center;position:relative;flex-shrink:0';
@@ -50,7 +84,7 @@ export function startInlineButtons({ onClick }) {
         done(err?.message || 'Reload page to reconnect OneReply');
       }
     });
-    item.after(host);
+    anchor.after(host);
   }
   function queue(node) {
     if (!(node instanceof Element)) return;
@@ -70,7 +104,12 @@ export function startInlineButtons({ onClick }) {
     }
     if (pending.size && !timer) timer = setTimeout(flush, 100);
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['href', 'aria-label', 'data-testid', 'role'],
+  });
   window.navigation?.addEventListener('currententrychange', () => {
     if (enabled) { queue(document.body); flush(); }
   });

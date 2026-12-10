@@ -1,10 +1,88 @@
 # OneReply — Feedback & Intelligent Reply Memory
 
+## Agent handoff
+
+**As of December 9, 2026.** Feedback, Reply Memory, and the optional Voice Studio integration are implemented. The API update is deployed to the **test** Worker. The Chrome extension has been rebuilt locally. Use this handoff for current behavior. The numbered sections below describe product intent and release criteria.
+
+### Where it appears
+
+| Surface | What people can see and do |
+| --- | --- |
+| Chrome side panel → generated or refined draft | Rate the current AI output with thumbs up or down. A downvote opens optional reason chips and a note field. Select the active thumb again to remove the vote. Undo and redo restore the rating for each AI output. Manually edited drafts have no rating controls. |
+| X composer → Enhance My Draft preview | Rate the enhanced output before applying it. Each new preview has its own rating. |
+| Chrome side panel → Account → Reply Memory | Turn personalization on or off, see the saved-preference count, and add, edit, remove, or clear preferences. The account sheet scrolls internally so its header and close button stay visible even at the 40-preference limit. |
+| Chrome side panel → Voice → Profile | Select **Include Reply Memory** before **Synthesize voice profile**. **Review preferences** opens Reply Memory in Account. After synthesis, the status reports the number of preferences included, and the saved profile appears in the profile view and can be edited there. |
+| Web admin → Observability → Reply feedback | See aggregate rating coverage, positive ratings, downvote reasons, AI input tokens, and AI latency by reply action. The report distinguishes applied memory, the optional comparison group, and outputs with no memory applied. |
+| Web Dashboard → data export | Export the account's saved Reply Memory and reply feedback alongside existing account data. The privacy notice describes memory, feedback retention, and optional Voice Studio use. |
+
+There is currently no end-user feedback dashboard, persistent badge on each reply showing which preferences were used, or notification each time a preference is learned.
+
+### Behavior to preserve
+
+- Reply Memory starts off. An account can save up to **40 preferences**, each up to **160 characters**. Manual and learned entries share the cap. At capacity, automatic learning leaves existing entries in place.
+- Generate, Refine, and Enhance use a compact memory block when enabled. The current formatter tries manual entries first, then more recent entries, and includes up to six that fit the **200 UTF-8 byte** budget. It has no per-post relevance ranking. Current instructions, context, selected options, and Voice Profile take precedence. Grammar-only Enhance skips memory.
+- A structured style signal needs three distinct rated outputs across at least two UTC dates within 30 days. The current rules cover length, formality, and emoji use. Feedback details such as missed context help product reporting. Removing support can retract a learned preference. Clearing or removing preferences sets an evidence boundary so older output feedback cannot recreate the removed entry.
+- Voice synthesis requires the existing writing samples and uses the usual Voice Studio quota. Including memory is an explicit choice per run. It reads up to 40 enabled same-account preferences as style evidence, synthesizes them together with samples and notes, shows the result, and saves it through the existing voice-profile sync. Notes take priority over the saved preferences. Clearing or switching off live Reply Memory leaves the saved Voice Profile as it was. Edit or rebuild the profile to remove guidance carried into it.
+- Feedback uses one editable vote per successful output and costs zero Reps. The scheduled cleanup clears optional comments after 90 days from the last rating update. Ratings and reasons remain attached to their request until removed or the request is deleted. Account deletion cleans up stored memory and linked feedback.
+
+### Code map
+
+| Area | Files and contracts |
+| --- | --- |
+| Extension UI | `extension/sidepanel.html`, `extension/sidepanel.css`, `extension/sidepanel.js`, `extension/core/reply-memory.js`, `extension/core/reply-feedback.js`, `extension/core/composer-enhance.js` |
+| Extension bridge | `extension/service-worker.js` handles `REPLY_MEMORY`, `REPLY_FEEDBACK`, `ANALYZE_VOICE`, and existing voice sync. |
+| API | `apps/api/src/routes/reply-memory.ts` owns settings and preference CRUD. `routes/feedback.ts` owns output votes. `routes/voice.ts` accepts `includeReplyMemory` and returns `replyMemoryCount`. Generate, Refine, and Enhance return `outputId` on recorded successes. |
+| Storage and learning | `apps/api/src/services/reply-memory.ts` owns the shared cap and prompt formatter. `services/reply-memory-learning.ts` owns structured promotion and retraction. `services/accounting.ts` records the output feature and memory exposure. D1 migrations `0007`–`0011` add feature storage and indexes. |
+| Reports and privacy | `apps/api/src/services/reply-feedback-report.ts`, `apps/api/src/routes/admin.ts`, `apps/api/src/routes/me.ts`, `apps/api/src/services/deletion.ts`, and the corresponding admin and privacy pages under `apps/web/src/app`. |
+
+### Release and verification
+
+- The last confirmed API deployment was `onereply-api-test` using `apps/api/wrangler.test.jsonc`, version `5042ac22-bd03-4c4b-9c3a-e50d12665c60`. The test database `onereply-test` received the account-deletion prerequisite `0004` and feature migrations `0007`–`0011`. Some older schema changes were installed without ledger records. Inspect schema and migration history before applying a full migration list to any environment.
+- The extension build points to the test Worker. Run `npm --prefix extension run build`, reload the unpacked extension in `chrome://extensions`, and refresh X when testing the composer content script. The account-sheet clipping fix is extension-side.
+- Last local checks passed 50 API tests, 54 extension tests, API and web typechecks, and the extension build. Packaged Chrome checks used a local API and simulated providers. They verified separate ratings through undo and redo, Voice Studio saving a profile with memory, and a 360 × 460 panel staying in view with 40 preferences. The deployed test Worker returned healthy status and required authentication on the memory route.
+- Production deployment and signed-in X validation are pending. Release the web changes if the admin report, updated privacy copy, and extension are expected to reach users together. The comparison rollout defaults to off. Use `REPLY_MEMORY_HOLDOUT_PERCENT` only when a comparison rollout is planned.
+
+### Next session priorities
+
+1. **Validate with a signed-in test account on X.** Rate generated and refined outputs, check an Enhance preview, enable memory, save a preference, synthesize a Voice Profile with memory, and confirm the profile still appears after reopening the panel. Check a narrow panel and both themes.
+2. **Measure quality before expanding learning.** Compare thumbs-up share alongside rating coverage, common style corrections, input tokens, and latency for each reply action. Use an opt-in comparison rollout if needed. Review actual outputs with similar contexts, including caption-led image posts.
+3. **Evaluate preference selection as the list grows.** The current priority order can favor newer manual entries even when an older preference fits the post better. Add relevance ranking if the signed-in tests show this matters, and preserve the bounded regular-reply prompt.
+4. **Add adaptive learning from feedback notes.** Follow the next implementation plan below. Treat learning from drafts as a separate decision.
+
+To resume with another agent, share this file and ask it to start at **Agent handoff**, inspect the current Git status, and pick up the specific priority you want. The worktree may contain staged and unstaged changes from the implementation.
+
+### Next implementation plan for adaptive learning
+
+**Product decision.** Keep one editable Reply Memory per user. Keep the structured style rules as a fast path, and use AI to discover reusable preferences from opted-in free-text evidence. Voice Profile continues to represent broader patterns from the user's writing samples. Voice Studio can include Reply Memory when the user selects it. Feedback never silently rewrites the saved Voice Profile.
+
+| Signal | Proposed treatment |
+| --- | --- |
+| Bare thumbs up or down | Save the rating and output ID for product quality. A vote without a reason says how the user felt about the output. It gives no reliable basis for inferring why. |
+| Structured style reason | Keep the existing deterministic counters and thresholds. |
+| Feedback note, positive or negative | Offer an optional explanation on either thumb. When the user has opted in, use the note as evidence for open-ended style preferences. Allow positive notes with the existing comment limit. Decide separately whether positive ratings need structured reason chips. |
+| Explicit request to remember a rule | Offer **Save as preference** when a note clearly expresses a lasting rule. Show the proposed wording before saving. A confirmed preference uses the existing manual write path. |
+| Personal touch | In a later step, evaluate only user-entered instructions when separately opted in. Treat “make this reply shorter” as an instruction for one reply. Phrasing such as “always start directly” can become a suggested preference. |
+
+**Data and processing.**
+
+1. Keep the existing per-output vote, reason codes, limited note, and request reference in D1. Add a user opt-in for AI interpretation of notes, with a short explanation of provider sharing. Enqueue eligible note edits by output ID and revision, referencing the existing row. The rating write returns immediately. Keep the raw post, generated draft, and entire thread out of the learning store and the classifier request.
+2. Use the existing Worker and D1 to process small batches of pending notes per account, with a bounded claim, retry budget, and per-account call limit. Start with one call per account per day, up to ten pending notes in a batch, and retain pending revisions only while their source notes are eligible. Send just the opted-in notes and a bounded set of nearby saved preference texts for comparison. Keep raw notes out of app logs and analytics. A temporary rate limit or provider failure leaves the original feedback saved.
+3. Ask the model for structured candidates with an operation (`propose`, `merge`, or `skip`), concise preference text, a suggested style label, and the evidence IDs supporting it. Labels can be discovered at runtime. The model may flag an explicit persistent request, repeated evidence, an ambiguous or one-off request, or a conflict. A backend validator checks the shape, lengths, IDs, account ownership, and allowed operations. The model cannot write to D1.
+4. Let users confirm strong explicit preferences directly. For inferred preferences, start with two distinct current notes that express the same lasting rule before promotion. Hold ambiguous notes and conflicts for review. Merge duplicates into one entry and avoid overwriting user-authored preferences automatically. Enforce the existing cap of 40 and 160 characters per entry. Apply saved preferences through the existing bounded reply prompt. Revisit preference ranking separately as the memory list grows.
+5. Recheck consent, latest vote revision, note eligibility, and removal boundaries at commit time. Replace superseded evidence on edit. Remove supporting evidence on deletion, and retract an inferred preference if it loses its required support. Once a user confirms or manually edits a preference, treat it as user-owned. Clearing or deleting memory must prevent an in-flight batch from bringing it back. Keep IDs and normalized preference text as provenance, with no extra copies of feedback notes.
+
+**What the user sees.** In Account → Reply Memory, label entries **Added by you** or **Learned from feedback** and give the user edit and remove controls. After a preference is promoted or confirmed, show a quiet confirmation with a link to the saved entry or a way to undo it. Optionally add a compact **Memory used** indicator in a later release. Only display it when the API can report that preferences were actually sent with that output.
+
+**First implementation slice.** Open-ended learning from optional feedback notes comes first. An acceptance fixture should combine notes such as “Don't start my replies with Absolutely” and “Start directly with my opinion instead of praising the post” into one proposed preference such as “Start directly with an opinion. Avoid generic agreement.” Verify that bare votes and one-off notes do not create memories, note edits and removals invalidate queued revisions, an account cannot access another account's evidence, and a disabled or cleared memory stays clear during a retry. Run the API and extension suites before any test Worker rollout.
+
+---
+
 ## 1. Overview
 
 **Feature name:** Reply Memory  
 **Product:** OneReply  
-**Status:** Planned — Future Implementation  
+**Status:** Implemented for local extension testing and deployed to the test API. Production release is pending.
+
 **Category:** Personalization & AI Intelligence
 
 OneReply is a laser-focused micro-SaaS designed to help users write better replies on X (Twitter).
@@ -754,12 +832,13 @@ Where practical, consolidate multiple learning signals into a single processing 
 
 ### 14.3 Suggested Initial Limits
 
-The following are starting proposals, not finalized product limits:
+Use these proposed launch defaults for the opt-in MVP and revisit them after measuring reply quality and cost.
 
 | Parameter                     | Initial proposal                     |
 | ----------------------------- | ------------------------------------ |
-| Active memories per user      | Approximately 20–30                  |
-| Memory context per AI request | Approximately 300–500 tokens maximum |
+| Saved preferences per account | 40 total, across manual and learned preferences |
+| Length per preference         | 160 characters maximum               |
+| Memory context per AI request | Up to 6 relevant preferences and 200 tokens, including memory instructions |
 | Feedback submission cost      | No Reps                              |
 | Adding or removing memories   | No Reps                              |
 | Automatic learning cost       | No additional user-facing Reps       |
@@ -769,7 +848,16 @@ Memory processing must not unnecessarily delay the primary reply generation expe
 
 If memory retrieval or processing fails, OneReply should continue generating replies using its normal generation pipeline.
 
-### 14.4 Reliability Requirements
+### 14.4 What earns a memory slot
+
+- Enforce the saved-preference cap in the API, including concurrent writes. At capacity, users can edit or remove an entry to make room. Automatic learning skips new entries at capacity. Updating an existing preference uses its existing slot.
+- Start with preferences users add in settings. Then allow automatic learning from a small set of structured style reasons, such as length, formality and emoji use. Thumbs alone and reasons such as “Missed the context” inform product quality.
+- Require a matching style signal on three distinct outputs across at least two days in a rolling 30-day window after opt-in. Count the current vote and reasons once per output. A changed or removed vote retracts its evidence. If that leaves a learned preference below the promotion threshold, retire it unless the user explicitly saved it. The rolling window governs promotion. Saved preferences persist as evidence ages.
+- Merge signals by preference key. User-added or user-edited preferences take priority. If new evidence is conflicting, keep the current preference. Defer learning from free-text comments, personal touches and drafts until the structured rules have been evaluated.
+- After removing a preference, require fresh evidence for that key. After clearing memory, require fresh evidence for every key. Disabling pauses learning and prompt use. Re-enabling retains saved preferences and restarts evidence collection. Check current settings and deletion state when committing any background update.
+- Select preferences compatible with the current action before applying the prompt budget. Honor current instructions, selected options and the draft’s meaning. For grammar-only edits, preserve intentional style.
+
+### 14.5 Reliability Requirements
 
 - Feedback should not block the reply workflow.
 - Memory failures must not cause generation failures.
@@ -878,6 +966,8 @@ Avoid logging raw personal preferences unless necessary and appropriately protec
 
 Do not assume that fewer regenerations or more insertions always indicate higher quality. These metrics should be evaluated alongside explicit feedback.
 
+During a limited rollout, use a comparison group among opted-in users to estimate the effect of applying memory. Track thumbs-up share among rated outputs alongside rating coverage, with results split by Generate, Refine and Enhance. Also track repeat style corrections, preference edits and removals, added prompt tokens, and generation latency. Verify that current instructions take precedence and enhanced drafts preserve meaning. Expand rollout once there is enough feedback to judge the effect on reply quality.
+
 ---
 
 ## 18. Implementation Roadmap
@@ -907,9 +997,8 @@ Scope:
 - Small Reply Memory settings section.
 - Enable and disable controls.
 - Manually added preferences.
-- Explicit preference extraction.
 - Preference addition, updating, merging and deletion.
-- Simple feedback-based learning rules.
+- Manual preferences first, followed by structured feedback learning once prompt integration is verified.
 - Memory context injection into AI requests.
 - Memory size and token limits.
 - User consent and deletion handling.
@@ -926,7 +1015,7 @@ Potential scope:
 - Recurring feedback pattern recognition.
 - Context-specific writing preferences.
 - Improved conflict resolution.
-- Selective AI-assisted memory consolidation.
+- Selective AI-assisted preference extraction from explicit comments and personal instructions, and memory consolidation.
 - Subtle memory-saved notifications.
 - Learning from user drafts with consent.
 
@@ -945,6 +1034,44 @@ Potential scope:
 - Controlled personalization experiments.
 
 Do not introduce global model training or complex personalization infrastructure without a demonstrated need.
+
+---
+
+### Implementation sequence
+
+#### 1. Generate feedback through the side panel
+
+- Add a D1 migration and update `apps/api/src/database/schema.sql`. Add a nullable `output_feature` to `usage_requests` and set it during successful settlement from each participating route. Use the settled request ID as `outputId` while each request returns one output. Legacy rows stay ineligible for feedback.
+- Create `reply_feedback` with a unique foreign key to the output request, a rating, optional reason codes and comment, and timestamps. Deleting the usage request cascades to feedback. Check ownership, successful settlement, a known output feature, and active account status in feedback mutations. Return the same not-found response for unknown and other-account outputs.
+- Add authenticated `GET`, `PUT`, and `DELETE /api/reply-feedback/:outputId`. Use PUT to replace the current rating and details and DELETE to clear it. Validate fixed reason codes, deduplicate them, cap the comment at 500 characters, and clear negative details when switching to thumbs up. Keep these calls outside the quota accounting path.
+- Pass optional `outputId` from `routes/generate.ts` through `extension/service-worker.js`. Change side-panel history entries to carry text and optional output identity. Keep sending plain strings in existing prompt history payloads. Distinguish identical AI text by output ID and give a manually edited revision no output ID.
+- Add accessible thumb controls beside the generated result in `extension/sidepanel.html` and `extension/sidepanel.js`. Load and cache feedback by signed-in account and output ID. Save the downvote immediately and let the user save optional details inline. Serialize saves for each output, reconcile errors against the server, and keep in-flight responses tied to their original output and account. A successful reply is still usable when feedback is unavailable.
+
+**Checkpoint:** Generate two outputs, including identical text, vote on one, and navigate back and forth through AI and manual revisions. Confirm that only the intended output displays the vote and that usage is unchanged by voting.
+
+#### 2. Extend feedback to Refine and Enhance
+
+- Pass `outputId` through the existing Refine response and history commit. In `extension/core/composer-enhance.js`, bind feedback to the current Enhance preview. A new preview gets its own identity, and saving feedback is independent of Apply.
+- Use the same feedback contract and reason labels for all three actions. Count eligible successful outputs and votes by feature for reporting. Keep raw comments out of traces and aggregate reports. The implementation expires optional comments 90 days after the last feedback update. Ratings and reason codes remain linked to the request until the vote is removed or its request is deleted. Account deletion removes all linked votes and preferences.
+- Deploy the additive migration and API ahead of the extension release. Show feedback controls only when an output reference is present. Verify both themes, keyboard and focus behavior, retries, account changes, and deletion.
+
+#### 3. Ship manual Reply Memory
+
+- Add dedicated D1 records for memory settings and preferences, authenticated settings and preference endpoints, and account deletion cleanup. Enforce the 40-entry and 160-character limits at the database write boundary. Provide opt-in, view, add, edit, remove, and confirmed clear in the extension settings.
+- Build one bounded preference formatter and integrate it into the three existing prompt paths. Apply up to six compatible preferences within 200 tokens. Within personalization guidance, user-entered Voice Profile guidance wins over a conflicting memory. Current instructions and selected options take precedence over both. Keep the generation path available when memory loading fails.
+- Verify that old clients still generate normally and that enabled, disabled, empty, and failed memory lookups behave correctly. Test current instruction conflicts and grammar-only Enhance before enabling automatic learning.
+
+#### 4. Add and evaluate structured learning
+
+- Reuse the current vote per output as evidence. Apply the three-output, two-day, 30-day rule to allowlisted style reasons. Record promotion evidence so a changed vote can retract support without making an established preference expire solely with time.
+- Store a memory reset boundary and a per-key deletion boundary. On automatic writes, check the latest enabled state and boundaries in the same atomic mutation as the update. At capacity, skip new learned preferences. Learning failures leave saved feedback available for retry.
+- Use a limited comparison rollout and review rating coverage, thumbs-up share, repeat style corrections, added tokens, latency, and meaning-preservation checks before expanding. Revisit extraction from comments, personal instructions and drafts after this rollout.
+
+Run the API typecheck and test suite from `apps/api`, and the extension test suite and build from `extension`. Verify fresh and migrated D1 databases. Use the current branch as the integration baseline, including its staged history, usage cache, and composer changes.
+
+The implementation uses migrations `0007` through `0011`. Apply them before publishing the Worker and extension updates. Review the 90-day comment retention setting before production rollout. Reply Memory starts off for every account. For a limited comparison rollout, set the Worker variable `REPLY_MEMORY_HOLDOUT_PERCENT` to the intended percentage of opted-in accounts with usable preferences, up to 50. The default is zero. Admin Observability shows the applied and comparison groups and excludes feedback comments.
+
+Local verification covered all three reply actions through the packaged Chrome extension, a local API, and a simulated AI provider. It also verified that two identical generated replies retain their separate ratings through undo and redo. Production validation on a signed-in X session and the comparison rollout are release steps.
 
 ---
 
@@ -1106,13 +1233,11 @@ The result should be a product that becomes progressively more useful without be
 
 ### Pending Technical and Product Decisions
 
-- Exact database schema.
-- Final preference extraction strategy.
-- Memory confidence thresholds.
-- Exact memory and token limits.
-- Data retention policy.
+- Evaluate extraction from inputs beyond the structured style reasons.
+- Validate the proposed memory limits and learning threshold during the limited rollout.
+- Review the 90-day comment retention default before production rollout.
 - Subscription-tier availability.
-- Final UI design.
-- Implementation and release timing.
+- Decide whether to show memory applied to an individual reply or notify users about newly learned preferences.
+- Production release timing.
 
-This is a planned future feature. Preserve the current production roadmap and implement it only when the foundational OneReply experience is stable and the implementation phase has been approved.
+The agent handoff records implemented behavior and release status. The remaining decisions apply to rollout or future iterations.

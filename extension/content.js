@@ -359,14 +359,37 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       } else {
         authorName = userText.split("\n")[0].trim();
       }
+    } else {
+      const profileLink = [...article.querySelectorAll('a[href^="/"]')].find((a) => {
+        const seg = a.pathname.slice(1);
+        return /^[A-Za-z0-9_]{1,15}$/.test(seg) && !RESERVED_PATHS.has(seg.toLowerCase());
+      });
+      if (profileLink) {
+        authorHandle = profileLink.pathname.slice(1);
+        const linkText = (profileLink.innerText || "").split("\n")[0].trim();
+        authorName = linkText.replace(/^@/, "") || authorHandle;
+      }
+      if (!authorHandle) {
+        const handleMatch = (article.innerText || "").match(/@([A-Za-z0-9_]{1,15})/);
+        if (handleMatch) authorHandle = handleMatch[1];
+      }
     }
 
     const authorAvatarUrl = extractAuthorAvatar(article, authorHandle, getLoggedInHandle());
 
     // 3. Main post text & quoted tweet separation
-    const allTextNodes = [
+    let allTextNodes = [
       ...article.querySelectorAll('[data-testid="tweetText"]'),
     ];
+    if (!allTextNodes.length) {
+      const candidates = [...article.querySelectorAll('[lang], [dir="auto"]')].filter((el) =>
+        !el.closest('[role="group"], a[href*="/status/"], a[href*="/analytics"]') &&
+        (el.innerText || "").trim().length > 0,
+      );
+      allTextNodes = candidates.filter(
+        (el) => !candidates.some((other) => other !== el && other.contains(el)),
+      );
+    }
 
     // Find any quote-tweet wrapper inside the article
     const quoteContainer = article.querySelector(
@@ -1199,7 +1222,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
           }
 
           if (targetArticle) {
-            const replyBtn = targetArticle.querySelector('[data-testid="reply"]');
+            const replyBtn = targetArticle.querySelector('[data-testid="reply"], button[aria-label*="Reply" i], [role="button"][aria-label*="Reply" i]');
             if (replyBtn) {
               replyBtn.click();
               // Poll up to 1000ms for X's modal or inline composer to mount
@@ -1221,7 +1244,9 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
           logInsertionStage(LogStage.TARGET_IDENTIFIED, opId, { type: composerType });
 
           try {
-            const currentContent = composer.textContent || composer.innerText || "";
+            const currentContent = (composer.tagName === "TEXTAREA" || composer.tagName === "INPUT"
+              ? composer.value
+              : composer.textContent || composer.innerText) || "";
             const decision = determineInsertionAction(currentContent, textToInsert, lastInsertedDraft);
 
             if (decision.action === "skip") {
@@ -1330,7 +1355,9 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     if (composer.closest('[role="dialog"]')) return null;
     const id = location.pathname.match(/^\/[^/]+\/status\/(\d+)/)?.[1];
     if (!id) return null;
-    const article = [...document.querySelectorAll('article[data-testid="tweet"]')].find(a => [...a.querySelectorAll('a[href*="/status/"] time')].some(t => t.closest('article') === a && t.closest('a')?.pathname.match(/\/status\/(\d+)/)?.[1] === id));
+    const article = [...document.querySelectorAll('article[data-testid="tweet"], article')].find(a =>
+      [...a.querySelectorAll('a[href*="/status/"]')].some(link => link.closest('article') === a && link.pathname.match(/\/status\/(\d+)/)?.[1] === id)
+    );
     return article ? (getPost(article)?.text?.slice(0, 4000) || null) : null;
   } });
 

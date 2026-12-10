@@ -1682,6 +1682,8 @@ video {
         -webkit-user-select: text;
       }
       .app-body {
+        height: 100dvh;
+        overflow: clip;
         background: var(--page-bg);
         color: var(--fg);
         transition:
@@ -1748,6 +1750,7 @@ video {
 
       .shell {
         position: relative;
+        overflow: clip;
         isolation: isolate;
         display: flex;
         flex-direction: column;
@@ -2526,6 +2529,15 @@ video {
         );
         opacity: 0.7;
       }
+      #account-sheet {
+        max-height: 86%;
+      }
+      #account-sheet-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+      }
       .sheet-backdrop {
         background: var(--sheet-backdrop);
         -webkit-backdrop-filter: blur(3px);
@@ -3237,4 +3249,245 @@ html.light [role="radio"]:focus-visible {
 
 .focus\:border-\[var\(--accent\)\]:focus {
   border-color: var(--accent);
+}
+
+.memory-settings {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--soft-bg);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.memory-settings [hidden] {
+  display: none !important;
+}
+
+.memory-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: inherit;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.memory-heading::-webkit-details-marker {
+  display: none;
+}
+
+.memory-heading:hover {
+  background: var(--soft-bg);
+}
+
+.memory-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  flex: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+.memory-chevron {
+  margin-inline-start: auto;
+  flex: none;
+  color: var(--muted-strong);
+}
+
+.memory-settings[open] .memory-chevron {
+  transform: rotate(180deg);
+}
+
+.memory-body {
+  padding: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.memory-switch-row,
+.memory-list-heading,
+.memory-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.memory-switch-row {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.memory-label {
+  font-weight: 600;
+}
+
+.memory-muted {
+  margin-top: 2px;
+  color: var(--muted-strong);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.memory-list-heading {
+  margin-block: 10px 6px;
+}
+
+.memory-count {
+  flex: none;
+  color: var(--muted-strong);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-form {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.memory-form + .memory-form,
+#memory-list:not(:empty) + #memory-add {
+  margin-top: 5px;
+}
+
+.memory-form-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.memory-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--inner-bg);
+  color: inherit;
+  font: inherit;
+}
+
+.memory-action {
+  flex: none;
+  min-height: 32px;
+  padding-inline: 9px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.memory-remove {
+  display: grid;
+  width: 32px;
+  place-items: center;
+  padding: 0;
+}
+
+.memory-disclosure {
+  margin-top: 8px;
+}
+
+.memory-clear {
+  margin-top: 5px;
+  padding-block: 4px;
+  color: var(--muted-strong);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.memory-clear:hover {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.memory-status-row {
+  color: var(--muted-strong);
+  font-size: 11px;
+}
+
+.memory-status-row:has(#memory-state:not(:empty)) {
+  margin-top: 8px;
+}
+
+#memory-state[data-error] {
+  color: var(--danger-fg);
+}
+
+.memory-settings :is(summary, button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.voice-memory-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--soft-bg);
+}
+
+.voice-memory-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.voice-memory-label input {
+  accent-color: var(--accent);
+}
+
+.voice-memory-review {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-memory-review:hover {
+  text-decoration: underline;
+}
+
+.voice-memory-option :is(input, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.voice-memory-help {
+  flex-basis: 100%;
+  color: var(--muted-strong);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.memory-note-learning {
+  margin-top: 10px;
+}
+
+#memory-list .memory-form {
+  flex-wrap: wrap;
+}
+
+.memory-source {
+  flex: 0 0 100%;
+  color: var(--muted-strong);
+  font-size: 11px;
 }

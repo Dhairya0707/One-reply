@@ -1,3 +1,4 @@
+import { selectReplyMemory } from "../services/reply-memory";
 import { Hono } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
@@ -179,10 +180,11 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
 
   // 4. Execute generation with failover and deterministic linting
   const startedMs = Date.now();
+  const memory = await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT);
   let result: Awaited<ReturnType<typeof executeGeneration>>;
   try {
     result = await executeGeneration(c.env, {
-      prompt,
+      prompt: [prompt, memory.block].filter(Boolean).join("\n\n"),
       imageUrl: body.imageUrl,
       maxLen,
       userTake: body.take,
@@ -232,7 +234,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   // 5. Settle successful reservation in D1
   let nextUsageCount = currentUsage + 1;
   if (db) {
-    await settleQuotaSuccess(db, requestId, userId, "generation", dateUtc, traceId);
+    await settleQuotaSuccess(db, requestId, userId, "generation", dateUtc, traceId, "generate", memory.exposure);
     const updatedRow: any = await db
       .prepare(`SELECT generation_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
       .bind(userId, dateUtc)
@@ -289,6 +291,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
 
   return c.json({
     success: true,
+    outputId: db ? requestId : undefined,
     ...result,
     usage: {
       plan: effectivePlan,

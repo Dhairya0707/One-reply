@@ -14,7 +14,11 @@ export class SqliteD1 {
       bind: (...values) => wrap(values),
       first: async (column) => { const row = statement.get(...args) ?? null; return column && row ? row[column] : row; },
       all: async () => ({ success: true, results: statement.all(...args) }),
-      run: async () => { const result = statement.run(...args); return { success: true, meta: { changes: Number(result.changes) } }; },
+      run: async () => {
+        if (statement.columns().length) return { success: true, results: statement.all(...args), meta: { changes: 0 } };
+        const result = statement.run(...args);
+        return { success: true, results: [], meta: { changes: Number(result.changes) } };
+      },
     });
     return wrap();
   }

@@ -1,3 +1,4 @@
+import { selectReplyMemory } from "../services/reply-memory";
 import { Hono } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
@@ -216,10 +217,11 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   const prompt = promptParts.join("\n\n");
 
   const startedMs = Date.now();
+  const memory = await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT);
   let result: Awaited<ReturnType<typeof executeGeneration>>;
   try {
     result = await executeGeneration(c.env, {
-      prompt,
+      prompt: [prompt, memory.block].filter(Boolean).join("\n\n"),
       imageUrl: body.imageUrl,
       maxLen: lengthInfo.maxLen,
       userTake: body.take,
@@ -263,7 +265,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
 
   let nextRefineCount = currentRefines + 1;
   if (db) {
-    await settleQuotaSuccess(db, requestId, userId, "refine", dateUtc, traceId);
+    await settleQuotaSuccess(db, requestId, userId, "refine", dateUtc, traceId, "refine", memory.exposure);
     const updatedRow: any = await db
       .prepare(`SELECT refine_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
       .bind(userId, dateUtc)
@@ -314,6 +316,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
 
   return c.json({
     success: true,
+    outputId: db ? requestId : undefined,
     text: result.text,
     intent,
     freshness: result.freshness,

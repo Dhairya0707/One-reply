@@ -80,15 +80,16 @@ export function isElementVisible(el) {
  * Locates the active X/Twitter reply composer.
  * Prioritizes modal dialog over background/timeline composer.
  */
+const COMPOSER_SELECTOR =
+  'div[data-testid="tweetTextarea_0"], div[role="textbox"][contenteditable="true"], textarea[placeholder*="reply" i], textarea[aria-label*="reply" i], textarea[placeholder*="post" i]';
+
 export function findActiveComposer(rootDoc = document) {
   if (!rootDoc) return { element: null, type: "none" };
 
   // 1. Modal dialog reply box takes priority (when replying via modal popup)
   const modal = rootDoc.querySelector('[role="dialog"]');
   if (modal) {
-    const modalComposer = modal.querySelector(
-      'div[data-testid="tweetTextarea_0"], div[role="textbox"][contenteditable="true"]',
-    );
+    const modalComposer = modal.querySelector(COMPOSER_SELECTOR);
     if (modalComposer && isElementVisible(modalComposer)) {
       return { element: modalComposer, type: "modal" };
     }
@@ -97,18 +98,14 @@ export function findActiveComposer(rootDoc = document) {
   // 2. Primary column / focal reply box (thread detail page)
   const primaryCol = rootDoc.querySelector('[data-testid="primaryColumn"]');
   if (primaryCol) {
-    const inlineComposer = primaryCol.querySelector(
-      'div[data-testid="tweetTextarea_0"], div[role="textbox"][contenteditable="true"]',
-    );
+    const inlineComposer = primaryCol.querySelector(COMPOSER_SELECTOR);
     if (inlineComposer && isElementVisible(inlineComposer)) {
       return { element: inlineComposer, type: "inline" };
     }
   }
 
-  // 3. Fallback to any visible tweetTextarea_0 in document
-  const anyComposer = rootDoc.querySelector(
-    'div[data-testid="tweetTextarea_0"], div[role="textbox"][contenteditable="true"]',
-  );
+  // 3. Fallback to any visible composer in document
+  const anyComposer = rootDoc.querySelector(COMPOSER_SELECTOR);
   if (anyComposer && isElementVisible(anyComposer)) {
     return { element: anyComposer, type: "document" };
   }
@@ -174,6 +171,23 @@ export function determineInsertionAction(currentComposerText, textToInsert, last
 export function dispatchPasteEvent(composer, textToInsert, mode = "cursor") {
   composer.focus();
 
+  if (composer.tagName === "TEXTAREA" || composer.tagName === "INPUT") {
+    const proto = composer.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+    const current = composer.value || "";
+    let nextValue = textToInsert;
+    if (mode !== "replace" && current.length > 0) {
+      const start = typeof composer.selectionStart === "number" ? composer.selectionStart : current.length;
+      const end = typeof composer.selectionEnd === "number" ? composer.selectionEnd : current.length;
+      nextValue = current.slice(0, start) + textToInsert + current.slice(end);
+    }
+    if (setter) setter.call(composer, nextValue);
+    else composer.value = nextValue;
+    composer.dispatchEvent(new Event("input", { bubbles: true }));
+    composer.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+
   if (mode === "replace") {
     // Select all content within editor bounds via browser editing command.
     // This updates Draft.js SelectionState to cover all blocks WITHOUT destroying
@@ -226,9 +240,13 @@ export function dispatchPasteEvent(composer, textToInsert, mode = "cursor") {
 export async function verifyComposerContent(composer, textToInsert, maxWaitMs = 180, exact = false) {
   if (!composer || !textToInsert) return false;
   const targetSnippet = textToInsert.trim().slice(0, 30);
-  const readText = () => (exact
-    ? composer.innerText ?? composer.textContent ?? ""
-    : composer.textContent || composer.innerText || "").trim();
+  const readText = () => (
+    composer.tagName === "TEXTAREA" || composer.tagName === "INPUT"
+      ? (composer.value ?? "")
+      : (exact
+          ? composer.innerText ?? composer.textContent ?? ""
+          : composer.textContent || composer.innerText || "")
+  ).trim();
   const start = Date.now();
 
   while (Date.now() - start < maxWaitMs) {

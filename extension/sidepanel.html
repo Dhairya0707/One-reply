@@ -446,6 +446,7 @@
                 id="draft-footer"
                 class="px-3.5 pb-3 pt-2 hairline-t space-y-2 shrink-0"
               >
+                <div id="draft-feedback" hidden></div>
                 <div class="flex items-center justify-between text-[12px] px-0.5">
                   <div
                     id="signal-meta"
@@ -1044,6 +1045,17 @@
                   </div>
                 </div>
 
+                <div class="voice-memory-option">
+                  <label class="voice-memory-label">
+                    <input id="voice-include-reply-memory" type="checkbox" aria-describedby="voice-memory-help">
+                    Include Reply Memory
+                  </label>
+                  <button id="voice-review-reply-memory" type="button" class="voice-memory-review">Review preferences</button>
+                  <p id="voice-memory-help" class="voice-memory-help">
+                    Uses your enabled preferences. Edit or rebuild the saved voice profile to remove their influence later.
+                  </p>
+                </div>
+
                 <button
                   id="btnBuildProfile"
                   type="button"
@@ -1514,7 +1526,8 @@
         aria-modal="true"
         aria-label="Account Settings"
         tabindex="-1"
-        class="sheet sheet-closed absolute inset-x-2.5 bottom-2.5 z-30 max-h-[75%] rounded-[22px] p-[3px] flex flex-col overflow-hidden"
+        inert
+        class="sheet sheet-closed absolute inset-x-2.5 bottom-2.5 z-30 rounded-[22px] p-[3px] flex flex-col overflow-hidden"
       >
         <div class="sheet-inner flex min-h-0 flex-1 flex-col overflow-hidden rounded-[19px]">
           <div class="px-4 pt-2 pb-2.5 hairline-b shrink-0 flex items-center justify-between">
@@ -1532,7 +1545,7 @@
               </svg>
             </button>
           </div>
-          <div class="p-4 space-y-4">
+          <div id="account-sheet-content" class="p-4 space-y-4">
             <div class="p-3 rounded-xl bg-[var(--soft-bg)] border border-[var(--border)] space-y-1">
               <div class="flex items-center justify-between">
                 <span id="account-menu-email" class="text-xs font-semibold t-fg">Signed-in account</span>
@@ -1564,6 +1577,51 @@
                 <div><div class="text-[12px] font-medium t-fg">Show inline OneReply button</div><div class="text-[11px] t-muted">Add a quick action to X posts</div></div>
                 <button id="btn-toggle-inline" type="button" aria-pressed="true" class="feat-toggle feat interactive-btn px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer shrink-0">On</button>
               </div>
+              <details id="reply-memory" class="memory-settings">
+                <summary class="memory-heading">
+                  <span class="memory-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M6 19V5a2 2 0 0 1 2-2h10v18H8a2 2 0 1 1 0-4h10M10 7h4m-4 4h4"/>
+                    </svg>
+                  </span>
+                  <span>Reply Memory</span>
+                  <svg class="memory-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div class="memory-body">
+                  <div id="memory-controls" hidden>
+                    <div class="memory-switch-row">
+                      <div>
+                        <div id="memory-toggle-label" class="memory-label">Personalize replies</div>
+                        <p id="memory-toggle-help" class="memory-muted">Use saved preferences and learn from repeated style feedback.</p>
+                      </div>
+                      <button id="memory-enabled" type="button" aria-pressed="false" aria-labelledby="memory-toggle-label" aria-describedby="memory-toggle-help" class="feat interactive-btn px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer shrink-0">Off</button>
+                    </div>
+                    <div class="memory-switch-row memory-note-learning">
+                      <div>
+                        <div id="memory-notes-label" class="memory-label">Learn from feedback notes</div>
+                        <p id="memory-notes-help" class="memory-muted">Share notes you submit with our AI provider to discover writing preferences. Requires personalization.</p>
+                      </div>
+                      <button id="memory-learn-notes" type="button" aria-pressed="false" aria-labelledby="memory-notes-label" aria-describedby="memory-notes-help" class="feat interactive-btn px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer shrink-0">Off</button>
+                    </div>
+                    <div class="memory-list-heading">
+                      <span class="memory-label">Saved preferences</span>
+                      <span id="memory-count" class="memory-count"></span>
+                    </div>
+                    <div id="memory-list"></div>
+                    <form id="memory-add" class="memory-form">
+                      <label for="memory-preference" class="memory-form-label">New preference</label>
+                      <input id="memory-preference" class="memory-input" maxlength="160" required placeholder="e.g. Keep replies concise">
+                      <button class="memory-action btn-primary interactive-btn" type="submit">Add</button>
+                    </form>
+                    <p class="memory-muted memory-disclosure">When enabled, relevant preferences are shared with our AI providers when you request a reply.</p>
+                    <button id="memory-clear" type="button" class="memory-clear">Clear preferences</button>
+                  </div>
+                  <div class="memory-status-row">
+                    <span id="memory-state" role="status"></span>
+                    <button id="memory-retry" type="button" class="memory-action btn-ghost" hidden>Retry</button>
+                  </div>
+                </div>
+              </details>
               <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
                 <label
                   for="input-manual-token"
@@ -1602,6 +1660,6 @@
       </section>
     </aside>
 
-    <script src="sidepanel.js"></script>
+    <script type="module" src="sidepanel.js"></script>
   </body>
 </html>

@@ -177,6 +177,34 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
     } finally { globalThis.fetch = originalFetch; }
   });
 
+  it("Voice synthesis includes only enabled preferences from the requesting account when selected", async () => {
+    const originalFetch = globalThis.fetch;
+    const request = (user, path, method, body) => app.request(path, {
+      method, headers: { Authorization: `Bearer ${createTestClerkToken(user)}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }, mockEnv);
+    let prompt = "";
+    globalThis.fetch = async (_url, options) => {
+      prompt = JSON.parse(options.body).messages[0].content[0].text;
+      return Response.json({ choices: [{ message: { content: "### Writing Voice\n- Short and direct" } }] });
+    };
+    try {
+      for (const [user, enabled, includeReplyMemory, preference, expected] of [
+        ["voice_memory_selected", true, true, "Favor restrained humor.", 1],
+        ["voice_memory_disabled", false, true, "Prefer vivid examples.", 0],
+        ["voice_memory_unselected", true, false, "Prefer rhetorical questions.", 0],
+      ]) {
+        assert.equal((await request(user, "/api/reply-memory", "PUT", { enabled })).status, 200);
+        assert.equal((await request(user, "/api/reply-memory/preferences", "POST", { preference })).status, 201);
+        const response = await request(user, "/api/voice/analyze", "POST", { posts: ["A sample"], includeReplyMemory });
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).replyMemoryCount, expected);
+        assert.equal(prompt.includes(preference), Boolean(expected));
+        if (user !== "voice_memory_selected") assert.doesNotMatch(prompt, /Favor restrained humor/);
+      }
+    } finally { globalThis.fetch = originalFetch; }
+  });
+
   it("POST /api/voice/analyze falls back from Super VL to Lightning", async () => {
     const token = createTestClerkToken("user_voice_fallback");
     const originalFetch = globalThis.fetch;

@@ -404,6 +404,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (
     ![
+      "REPLY_MEMORY",
+      "REPLY_FEEDBACK",
       "ANALYZE_VOICE",
       "GENERATE_REPLY",
       "REFINE_REPLY",
@@ -419,6 +421,42 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   (async () => {
     const { headers, apiBase } = await getApiConfig();
+
+    if (message.type === "REPLY_MEMORY") {
+      const { method, id, preference, enabled, learnFromNotes } = message;
+      const fromPanel = sender.url === chrome.runtime.getURL("sidepanel.html");
+      const validId = id === undefined || (typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id));
+      if (!fromPanel || !validId || !["GET", "POST", "PUT", "DELETE"].includes(method)) {
+        sendResponse({ error: "Invalid Reply Memory request." });
+        return;
+      }
+      const suffix = id ? `/preferences/${id}` : method === "POST" ? "/preferences" : "";
+      const body = method === "POST" || method === "PUT"
+        ? JSON.stringify(id || method === "POST" ? { preference } : { enabled, learnFromNotes })
+        : undefined;
+      const response = await fetch(`${apiBase}/api/reply-memory${suffix}`, {
+        headers, method, body, signal: AbortSignal.timeout(10000),
+      });
+      const result = await response.json();
+      sendResponse(response.ok ? result : { error: typeof result.error === "string" ? result.error : "Reply Memory unavailable." });
+      return;
+    }
+
+    if (message.type === "REPLY_FEEDBACK") {
+      const { outputId, method, body } = message;
+      if (typeof outputId !== "string" || !outputId || outputId.length > 256 ||
+          !["GET", "PUT", "DELETE"].includes(method)) {
+        sendResponse({ error: "Invalid feedback request." });
+        return;
+      }
+      const response = await fetch(`${apiBase}/api/reply-feedback/${encodeURIComponent(outputId)}`, {
+        headers, method,
+        body: method === "PUT" ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(10000),
+      });
+      sendResponse(response.ok ? await response.json() : { error: "Feedback unavailable." });
+      return;
+    }
 
     // 1. Analyze Voice Profile (Voice Studio)
     if (message.type === "ANALYZE_VOICE") {
@@ -444,7 +482,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         res = await fetch(`${apiBase}/api/voice/analyze`, {
           method: "POST",
           headers,
-          body: JSON.stringify({ posts, replies, notes }),
+          body: JSON.stringify({ posts, replies, notes, includeReplyMemory: message.includeReplyMemory === true }),
           signal: AbortSignal.timeout(120_000),
         });
       } catch (error) {
@@ -476,7 +514,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       const data = await res.json();
-      sendResponse({ profile: data.profile, reasoning: data.reasoning });
+      sendResponse({ profile: data.profile, reasoning: data.reasoning, replyMemoryCount: data.replyMemoryCount });
       return;
     }
 
@@ -509,7 +547,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         patchCachedGenerationUsage(activeToken, data.usage).catch(() => {});
       }
       chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
-      sendResponse({ text: data.text, usage: data.usage });
+      sendResponse({ text: data.text, outputId: data.outputId, usage: data.usage });
       return;
     }
 
@@ -584,6 +622,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       sendResponse({
         text: data.text,
+        outputId: data.outputId,
         takeaway: data.takeaway,
         intent: data.intent,
         mood: data.mood,
@@ -661,6 +700,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       sendResponse({
         text: data.text,
+        outputId: data.outputId,
         intent: data.intent,
         freshness: data.freshness,
         reasoning: data.reasoning || "",
