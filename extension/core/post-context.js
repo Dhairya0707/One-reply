@@ -123,3 +123,16 @@ export function replyContextPayload(post) {
     threadComments: post.threadComments || [],
   };
 }
+
+export function recoverFocalCaption(text, { authorName, authorHandle, postId, metadataUrl, title }) {
+  const normalized = (value) => (value || "").normalize("NFKC").trim().toLowerCase().replace(/^@/, "");
+  const captured = normalized(text);
+  if (captured && captured !== normalized(authorName) && captured !== normalized(authorHandle)) return text;
+
+  // X updates titles during SPA navigation. Only use metadata that identifies the same post.
+  if (!postId || getStatusId(metadataUrl) !== postId) return "";
+  const match = title?.match(/^(.+?) on (?:X|Twitter):\s*["“]([\s\S]+?)["”](?:\s*\/\s*(?:X|Twitter))?$/i);
+  if (!match || ![normalized(authorName), normalized(authorHandle)].includes(normalized(match[1]))) return "";
+  const caption = match[2].trim();
+  return [normalized(authorName), normalized(authorHandle)].includes(normalized(caption)) ? "" : caption;
+}

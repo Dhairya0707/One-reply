@@ -18,4 +18,8 @@ OneReply is a small, human-controlled writing companion for replies on X. These 
 - [Reply Orchestration Architecture](reply-orchestration-architecture.md): end-to-end single-pass prompt pipeline, deterministic linting, and quality scoring rubric.
 - [Skills Inventory & Download Guide](skills-inventory-and-downloads.md): catalog of external skills (`x-skills`, `humanizer`), GitHub repos, and download instructions.
 
+### Reviews (external / AI-assisted)
+
+- [Grok improvement recommendations](grok-improvement-recommendations.md): prioritized engineering, security, and product improvements from a Grok (xAI) codebase review in Cursor, 2026-12-10.
+
 The docs describe the intended product separately from what the prototype has actually demonstrated. Do not treat X page scraping as reliable until verified against current X UI behavior.

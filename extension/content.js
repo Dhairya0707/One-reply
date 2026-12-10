@@ -12,7 +12,7 @@ import {
 import { startInlineButtons } from "./core/inline-buttons.js";
 import { replaceDraftText, startComposerEnhance } from "./core/composer-enhance.js";
 import { extractAuthorAvatar } from "./core/avatar-extractor.js";
-import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLink, getPostTextNodes, getQuoteContainer, getStatusId } from "./core/post-context.js";
+import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLink, getPostTextNodes, getQuoteContainer, getStatusId, recoverFocalCaption } from "./core/post-context.js";
 
 (() => {
   if (window.__ONE_REPLY_CONTENT_INITIALIZED__) {
@@ -375,6 +375,17 @@ import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLin
         })
         .filter(Boolean)
         .join("\n\n");
+    }
+
+    if (article === focalArticle) {
+      text = recoverFocalCaption(text, {
+        authorName,
+        authorHandle,
+        postId: id,
+        metadataUrl: document.querySelector('meta[property="og:url"]')?.content ||
+          document.querySelector('link[rel="canonical"]')?.href,
+        title: document.title,
+      });
     }
 
     let quoteContext = null;

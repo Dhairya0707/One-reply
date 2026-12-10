@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectParentContext, findFocalPost, getPostTextNodes, getReplyTargetId, replyContextPayload } from "../core/post-context.js";
+import { collectParentContext, findFocalPost, getPostTextNodes, getReplyTargetId, replyContextPayload, recoverFocalCaption } from "../core/post-context.js";
 
 function articleFixture() {
   const author = {};
@@ -104,4 +104,18 @@ test("opening the reply popup keeps the original status target", () => {
   assert.equal(getReplyTargetId("/compose/post", `?in_reply_to=${id}`), id);
   assert.equal(getReplyTargetId("/compose/post"), null);
   assert.equal(getReplyTargetId("/home", `?in_reply_to=${id}`), null);
+});
+
+test("recovers the Jensen caption only from metadata for the current post", () => {
+  const caption = "Whenever life gets stressful, just remember Jensen Huang";
+  const metadata = {
+    authorName: "Syed Khaliq Hussain",
+    authorHandle: "KhaliqHussainnn",
+    postId: "2131018600332841284",
+    title: `Syed Khaliq Hussain on X: "${caption}" / X`,
+    metadataUrl: "https://x.com/KhaliqHussainnn/status/2131018600332841284",
+  };
+  assert.equal(recoverFocalCaption(metadata.authorName, metadata), caption);
+  assert.equal(recoverFocalCaption("Actual text from the page", metadata), "Actual text from the page");
+  assert.equal(recoverFocalCaption(metadata.authorName, { ...metadata, postId: "99" }), "");
 });

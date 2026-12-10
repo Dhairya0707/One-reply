@@ -169,7 +169,11 @@ export async function executeGeneration(
     .trim();
 
   const firstBreak = rawReply.indexOf("\n");
-  if (firstBreak > 15) {
+  if (options.isPostQuestion && replyMatch) {
+    // A provider may put each part of the answer on its own line.
+    rawReply = rawReply.split(/\r?\n\s*(?:VIBE|MOOD|FIT|TAKEAWAY|INTENT|REPLY):/i)[0]
+      .replace(/\s*\r?\n\s*/g, " ");
+  } else if (firstBreak > 15) {
     rawReply = rawReply.slice(0, firstBreak).trim();
   }
 

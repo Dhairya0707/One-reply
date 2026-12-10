@@ -9,8 +9,10 @@ import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlement
 import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure } from "../services/accounting";
 import { emitLangfuseMetadata } from "../services/observability";
 import {
+  formatReplySources,
   isQuestionPost,
   NATURAL_REPLY_RULES,
+  MEDIA_PREMISE_RULES,
   USER_MEANING_RULES,
   USER_STEERING_RULES,
   resolveLengthConstraints,
@@ -184,7 +186,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
 
   const isCustomEdit = body.action === "custom" && Boolean(body.take?.trim());
   const isPostQ = isQuestionPost(body.post);
-  const lengthInfo = resolveLengthConstraints(body.length, isPostQ && body.action !== "question");
+  const lengthInfo = resolveLengthConstraints(body.length, isPostQ && body.action !== "question", body.post);
 
   let userProfile = "";
   let userGuidance = "";
@@ -203,13 +205,12 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   const promptParts = [
     "You are an expert X (Twitter) reply editor. Rewrite the draft according to the instruction.",
     `REWRITE INSTRUCTION: ${actionInstruction}`,
-    `ORIGINAL POST: "${body.post || ""}"${body.authorHandle ? ` by @${body.authorHandle}` : ""}${body.quoteContext ? ` (Quoting: "${body.quoteContext}")` : ""}`,
-    body.parentContext ? `CONVERSATION CONTEXT:\n${body.parentContext}\nUse the earlier posts to resolve references and keep the reply aimed at the selected post.` : "",
-    body.contextAware && body.threadComments.length
-      ? `NEARBY REPLIES (background only):\n${body.threadComments.map(({ handle, text }) => `${handle}: ${text}`).join("\n")}`
-      : "",
+    formatReplySources({
+      ...body,
+      threadComments: body.contextAware ? body.threadComments : undefined,
+    }),
     body.hasLink || body.linkDomain ? `LINK CONTEXT: ${body.linkDomain || body.linkUrl || "link"}${body.cardTitle ? ` ("${body.cardTitle}")` : ""}.` : "",
-    body.hasImage || body.hasVideo || body.isGif ? `MEDIA CONTEXT: Author attached media${body.imageAlt ? ` ("${body.imageAlt}")` : ""}.` : "",
+    body.hasImage || body.hasVideo || body.isGif ? `MEDIA CONTEXT: Author attached media${body.imageAlt ? ` ("${body.imageAlt}")` : ""}. ${MEDIA_PREMISE_RULES} Use this understanding only within the scope of the requested edit.` : "",
     isCustomEdit
       ? `USER STEERING: ${body.take?.trim()}\n${USER_STEERING_RULES} If the user supplies a new point, replace conflicting or stronger claims from the old draft and build the reply around that point. For a formatting-only request, preserve the draft's wording, meaning and numbers except where the requested formatting requires a change. The user's input takes precedence over the draft and style defaults.`
       : body.take?.trim()
