@@ -1,5 +1,7 @@
+import { replyContextPayload } from "./post-context.js";
+
 import { mountReplyFeedback } from "./reply-feedback.js";
-import { verifyComposerContent } from "./composer-insertion.js";
+import { getEditableComposer, NATIVE_COMPOSER, registerReplyEditor, verifyComposerContent } from "./composer-insertion.js";
 
 function getDraftText(composer) {
   if (!composer) return "";
@@ -63,6 +65,13 @@ function findToolbar(composer, selector) {
   return null;
 }
 
+// Mirrors the sidepanel angle box: a typed instruction enhances the existing
+// draft when one is present, otherwise it generates from the post context.
+export function resolveSteerMode(draftText, post) {
+  if (String(draftText || "").trim()) return "enhance";
+  return post ? "generate" : "none";
+}
+
 export function canApplyEnhancement(composer, snapshot, revision, currentRevision) {
   return Boolean(composer?.isConnected && revision === currentRevision && getDraftText(composer) === snapshot);
 }
@@ -70,17 +79,29 @@ export function canApplyEnhancement(composer, snapshot, revision, currentRevisio
 export function startComposerEnhance({ send, openPanel, getPostContext }) {
   const instances = new Map();
   const selector = [
-    '[data-testid="tweetTextarea_0"][contenteditable="true"]',
-    '[role="textbox"][contenteditable="true"][data-testid^="tweetTextarea"]',
+    NATIVE_COMPOSER,
     'textarea[placeholder*="reply" i]',
     'textarea[aria-label*="reply" i]',
     'textarea[placeholder*="post" i]',
   ].join(', ');
   let timer;
+  // X does not always wrap the reply box in a dialog, and the URL can stay on
+  // the timeline. A nearby "Replying to" label is the most reliable cue.
+  function hasReplyCue(composer) {
+    let scope = composer.parentElement;
+    for (let depth = 0; scope && depth < 8; depth++, scope = scope.parentElement) {
+      if (scope.closest('[role="dialog"]')) return false;
+      if (/replying to/i.test((scope.innerText || "").slice(0, 200))) return true;
+      if (scope.matches("article, main, body")) return false;
+    }
+    return false;
+  }
   function mount(composer) {
     if (instances.has(composer) || !composer.isConnected) return;
     const dialog = composer.closest('[role="dialog"]');
-    const isReply = dialog ? Boolean(dialog.querySelector('article, [data-testid="reply"]') || /replying to/i.test(dialog.textContent || "")) : /\/status\/\d+/.test(location.pathname);
+    const isReply = dialog
+      ? Boolean(dialog.querySelector('article, [data-testid="reply"]') || /replying to/i.test(dialog.textContent || ""))
+      : /\/status\/\d+/.test(location.pathname) || hasReplyCue(composer);
     if (!isReply) return;
     const toolbar = findToolbar(composer, selector);
     const anchorParent = toolbar ? toolbar.parentElement : composer.parentElement?.parentElement;
@@ -100,7 +121,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
 
     const host = document.createElement("div");
     host.dataset.onereplyEnhance = "true";
-    host.hidden = true;
+    host.hidden = false;
     host.style.cssText = "width:100%;min-width:0;align-self:stretch;box-sizing:border-box";
     if (toolbar) toolbar.before(host);
     else composer.parentElement.after(host);
@@ -117,6 +138,12 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     }
     host.style.setProperty("--one-reply-text", foreground);
     host.style.setProperty("--one-reply-font", editorStyle.fontFamily);
+    // X's composer container focuses its own editor on pointer and key events.
+    // The events of this panel must not reach it, or typing goes to X instead
+    // of the instruction field. Bubble phase: the panel's own buttons run first.
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "keydown", "keypress", "keyup", "beforeinput", "input"]) {
+      host.addEventListener(type, (event) => event.stopPropagation());
+    }
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>
       :host { display:block; min-inline-size:0; max-inline-size:100%; padding-block:4px 8px;
@@ -129,12 +156,12 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         --muted:color-mix(in srgb, currentColor 58%, transparent); }
       :host([hidden]), [hidden], .message:empty { display:none !important; }
       * { box-sizing:border-box; }
-      .shell { display:flex; flex-direction:column; gap:0; padding:7px;
+      .shell { display:flex; flex-direction:column; gap:0; padding:8px;
         border:1px solid var(--border); border-radius:14px; background:var(--surface);
         box-shadow:0 2px 10px -3px color-mix(in srgb, currentColor 8%, transparent); }
-      .bar { display:flex; align-items:stretch; gap:7px; }
+      .bar { display:flex; align-items:flex-start; gap:8px; }
       .brand { display:inline-flex; align-items:center; justify-content:center;
-        inline-size:26px; border-radius:9px; flex:none;
+        inline-size:28px; block-size:28px; border-radius:8px; flex:none;
         background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
         border:1px solid color-mix(in srgb, var(--accent) 20%, transparent);
         color:var(--accent); }
@@ -200,9 +227,31 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         color:var(--muted); font-weight:500; }
       .secondary:hover:not(:disabled) { color:inherit; background:color-mix(in srgb, currentColor 5%, transparent); }
       .account { align-self:flex-start; margin-top:2px; }
+      .steer-block { display:flex; flex-direction:column; gap:6px; margin-top:9px; padding-top:9px;
+        border-top:1px solid var(--border); }
+      .steer-label { margin:0; padding-inline-start:1px; font-size:10px; font-weight:600;
+        letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+      .steer-form { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:7px; }
+      .steer-input { min-inline-size:0; inline-size:100%; min-block-size:34px; padding:0 11px; border-radius:9px;
+        border:1px solid var(--border-strong); background:color-mix(in srgb, currentColor 2%, transparent);
+        color:inherit; font:inherit; font-size:12px; transition:border-color .15s ease, background .15s ease; }
+      .steer-input:hover:not(:disabled) { border-color:color-mix(in srgb, var(--accent) 32%, transparent); }
+      .steer-input:focus { border-color:color-mix(in srgb, var(--accent) 55%, transparent);
+        background:color-mix(in srgb, var(--accent) 4%, transparent); outline:none; }
+      .steer-input::placeholder { color:var(--muted); }
+      .steer-input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+      .steer-input:disabled { opacity:.6; }
+      .steer-submit { flex:none; inline-size:34px; block-size:34px; min-block-size:34px; padding:0; border-radius:9px;
+        background:linear-gradient(180deg, #745ef7, #5e47e5); color:#fff;
+        box-shadow:0 1px 2px rgba(96,73,232,.28); }
+      .steer-submit svg { inline-size:14px; block-size:14px; }
+      .steer-submit:hover:not(:disabled) { background:linear-gradient(180deg, #6850f2, #523ad9); }
+      .steer-submit:disabled { background:var(--chip-bg); color:var(--muted); box-shadow:none; }
       @media (pointer:coarse) {
         .actions, .row { gap:6px; }
         button { min-block-size:38px; padding:0 10px; }
+        .steer-input, .steer-submit { min-block-size:38px; }
+        .steer-submit { inline-size:38px; block-size:38px; padding:0; }
       }
     </style>
     <div class="shell">
@@ -211,6 +260,18 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
           <svg viewBox="0 0 122 126" aria-hidden="true"><path d="M33.5 0C15 0 0 13 0 29v27h34V29H19C19 20 25 10 33.5 0ZM81.5 0C63 0 48 13 48 29v27h34V29H67c0-9 6-19 14.5-29ZM42 71l80-7v35l-27 27V85H42Z"/></svg>
         </span>
         <div class="actions" role="group" aria-label="Enhance reply with OneReply"></div>
+      </div>
+      <div class="steer-block">
+        <p class="steer-label">Or type an instruction</p>
+        <div class="steer-form" role="group" aria-label="Instruction for OneReply">
+          <input class="steer-input" type="text" maxlength="500" autocomplete="off" spellcheck="false"
+            enterkeyhint="send"
+            placeholder="Steer this draft (e.g. punchier, no emojis)…"
+            aria-label="Instruction for OneReply — enhances your draft, or drafts a reply from the post when the composer is empty" />
+          <button class="steer-submit" type="button" title="Apply instruction (Enter)" aria-label="Apply instruction" disabled>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10h13m-4-4 4 4-4 4"/></svg>
+          </button>
+        </div>
       </div>
       <div class="divider-area" hidden>
         <div class="status-line">
@@ -247,6 +308,9 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     const dismiss = root.querySelector(".dismiss");
     const contextIndicator = root.querySelector('.context-indicator');
     const account = root.querySelector(".account");
+    const steerForm = root.querySelector(".steer-form");
+    const steerInput = root.querySelector(".steer-input");
+    const steerSubmit = root.querySelector(".steer-submit");
     let revision = 0, busy = false, applying = false, snapshot = "", requestRevision = 0, result = "";
     let selectedAction = null;
     let streamTimer = null;
@@ -290,15 +354,45 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       dividerArea.hidden = !showDivider;
       dot.hidden = !hasMessage && !busy;
       dot.dataset.busy = String(busy);
-      host.hidden = empty && !focused && !busy && !hasResult && !hasMessage;
+      // The panel stays visible for as long as a reply composer is open. It is
+      // only mounted in reply contexts, so focus is not a reliable signal:
+      // X replaces the editable node on re-render and focus moves off it.
+      host.hidden = false;
       actions.querySelectorAll("button").forEach(button => {
         button.disabled = busy || applying || empty;
         button.setAttribute("aria-pressed", String(button.dataset.action === selectedAction));
       });
+      // The instruction field stays usable with an empty composer (generate mode);
+      // it is only blocked while a request is running.
+      steerInput.disabled = busy || applying;
+      steerSubmit.disabled = busy || applying || !steerInput.value.trim();
+      steerInput.placeholder = empty
+        ? "Describe your reply… (e.g. congrats, ask about pricing)"
+        : "Steer this draft (e.g. punchier, no emojis)…";
       if (!applying && result && !canApplyEnhancement(composer, snapshot, requestRevision, revision)) {
         apply.disabled = true;
         message.textContent = "Your draft changed. Choose an action to try again.";
       }
+    }
+    function handleResult(response, error, { post, successMessage, onSuccess } = {}) {
+      busy = false;
+      shimmer.hidden = true;
+      if (!composer.isConnected || !host.isConnected) return;
+      const errText = typeof error === "string" && error.trim()
+        ? error
+        : error?.message || (typeof response?.error === "string" ? response.error : response?.error?.message) || "";
+      if (error || response?.error || !response?.text) {
+        message.textContent = errText || 'Could not enhance this draft. Try again.';
+        account.hidden = !([401, 403, 429].includes(response?.status) || /sign in/i.test(errText));
+        update();
+        return;
+      }
+      contextIndicator.hidden = !post;
+      showFeedback(response.outputId);
+      result = response.text; resultFoot.hidden = preview.hidden = row.hidden = false; apply.disabled = false; message.textContent = successMessage || 'Review your enhanced reply.';
+      onSuccess?.();
+      update();
+      streamPreview(result);
     }
     const events = new AbortController();
     composer.addEventListener('focusin', () => { focused = true; update(); }, { signal: events.signal });
@@ -347,21 +441,55 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         if (busy || !getDraftText(composer).trim()) return;
         stopStream();
         showFeedback(undefined);
-        const post = getPostContext?.(composer) || null;
+        const post = getPostContext?.(composer)?.text?.slice(0, 4000) || null;
         contextIndicator.hidden = true;
         selectedAction = action; snapshot = getDraftText(composer); requestRevision = revision; result = ''; resultFoot.hidden = preview.hidden = row.hidden = true; shimmer.hidden = false; account.hidden = true; busy = true; message.textContent = 'Enhancing…'; update();
-        send({ type: 'ENHANCE_DRAFT', draft: snapshot, action, post, requestId: crypto.randomUUID() }, (response, error) => {
-          busy = false;
-          shimmer.hidden = true;
-          if (!composer.isConnected || !host.isConnected) return;
-          if (error || response?.error || !response?.text) { message.textContent = error || response?.error || 'Could not enhance this draft. Try again.'; account.hidden = ![401, 403, 429].includes(response?.status); update(); return; }
-          contextIndicator.hidden = !post;
-          showFeedback(response.outputId);
-          result = response.text; resultFoot.hidden = preview.hidden = row.hidden = false; apply.disabled = false; message.textContent = 'Review your enhanced reply.'; update(); streamPreview(result);
-        });
+        send({ type: 'ENHANCE_DRAFT', draft: snapshot, action, post, requestId: crypto.randomUUID() }, (response, error) =>
+          handleResult(response, error, { post, successMessage: 'Review your enhanced reply.' }));
       });
     }
+    steerInput.addEventListener('input', () => update());
+    steerInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey) return;
+      event.preventDefault();
+      submitSteer();
+    });
+    steerSubmit.addEventListener('click', () => submitSteer());
+    function submitSteer() {
+      if (busy || applying) return;
+      const instruction = steerInput.value.trim();
+      if (!instruction) { steerInput.focus(); return; }
+      stopStream();
+      showFeedback(undefined);
+      const context = getPostContext?.(composer);
+      const post = context?.text?.slice(0, 4000) || null;
+      const draftText = getDraftText(composer);
+      const mode = resolveSteerMode(draftText, post);
+      if (mode === "none") {
+        message.textContent = "Write a draft first — or open the post you're replying to.";
+        account.hidden = false;
+        update();
+        return;
+      }
+      contextIndicator.hidden = true;
+      selectedAction = mode === "enhance" ? "custom" : null;
+      snapshot = mode === "enhance" ? draftText : "";
+      requestRevision = revision; result = ''; resultFoot.hidden = preview.hidden = row.hidden = true; shimmer.hidden = false; account.hidden = true; busy = true;
+      message.textContent = mode === "enhance" ? 'Steering…' : 'Drafting your reply…';
+      update();
+      const onSuccess = () => { if (steerInput.value.trim() === instruction) steerInput.value = ""; };
+      if (mode === "enhance") {
+        send({ type: 'ENHANCE_DRAFT', draft: snapshot, action: 'custom', instruction, post, requestId: crypto.randomUUID() }, (response, error) =>
+          handleResult(response, error, { post, successMessage: 'Review your enhanced reply.', onSuccess }));
+      } else {
+        send({ type: 'GENERATE_REPLY', ...replyContextPayload(context), post, take: instruction, requestId: crypto.randomUUID() }, (response, error) =>
+          handleResult(response, error, { post, successMessage: 'Review your reply.', onSuccess }));
+      }
+    }
     instances.set(composer, { host, events });
+    registerReplyEditor(composer, host);
+    // Small counter so a missing panel can be told apart from a failed mount.
+    window.__onereplyEnhanceMounted = (window.__onereplyEnhanceMounted || 0) + 1;
     update();
   }
   function scan() {
@@ -374,7 +502,20 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         instances.delete(composer);
       }
     }
-    document.querySelectorAll(selector).forEach(mount);
+    const seen = new Set();
+    document.querySelectorAll(selector).forEach((element) => {
+      // A wrapper can match before its editable child; use the real field and
+      // mount each field only once.
+      const field = getEditableComposer(element);
+      if (!field || seen.has(field)) return;
+      seen.add(field);
+      try {
+        mount(field);
+      } catch (error) {
+        // One unusual composer must not stop the others from mounting.
+        console.warn("[OneReply] Could not mount the enhancement panel.", error);
+      }
+    });
   }
   const observer = new MutationObserver(mutations => {
     if (mutations.every(m => m.target instanceof Element && m.target.closest('[data-onereply-enhance]'))) return;

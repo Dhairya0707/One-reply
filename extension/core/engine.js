@@ -20,8 +20,15 @@ export const QUESTION_ANGLES = [
 export function isQuestionPost(postText) {
   if (!postText) return false;
   const s = postText.trim();
-  if (/\?/.test(s)) return true;
-  return /^(if\b.*?\b(what|how|would|will)|what|why|how|who|where|when|which|is it|can\b|could\b|do you|would\b|anyone\b)/i.test(s);
+  const interrogativeLead = /^(if\b.*?\b(what|how|would|will)|what|why|how|who|where|when|which|whose|whom|is\b|are\b|am\b|can\b|could\b|do\b|does\b|did\b|would\b|should\b|will\b|anyone\b|anybody\b)/i.test(s);
+  const questionMarks = (s.match(/\?/g) || []).length;
+  if (questionMarks === 0) return interrogativeLead;
+  if (interrogativeLead) return true;
+  // Excited disbelief ("free??", "wtfff ???!!") is a reaction, not a question.
+  if (!/\b(what|why|how|who|where|when|which|whose|whom)\b/i.test(s)) {
+    return questionMarks === 1 && /\?\s*$/.test(s);
+  }
+  return questionMarks === 1;
 }
 
 export const TACTIC_INSTRUCTIONS = {
@@ -85,7 +92,9 @@ export function resolveToneInstruction(tone, isPostQuestion = false) {
   else if (key.includes("empathetic") || key.includes("supportive")) baseTone = TONE_INSTRUCTIONS.empathetic;
   else if (key.includes("pro") || key.includes("expert")) baseTone = TONE_INSTRUCTIONS.pro;
 
-  return isPostQuestion ? `${baseTone} ZERO counter-questions.` : baseTone;
+  const playful = key.includes("witty") || key.includes("humor");
+  const humorHint = playful ? "" : " No joke, sarcasm, or punchline unless the post itself is joking.";
+  return `${baseTone}${humorHint}${isPostQuestion ? " ZERO counter-questions." : ""}`;
 }
 
 export function resolveStyleInstruction(style) {
@@ -194,6 +203,17 @@ export function lintReply(
     .replace(/\bstands as\b/gi, "is")
     .replace(/\bboasts\b/gi, "has")
     .replace(/\bfeatures\b/gi, "has");
+
+  // 5c. Strip forced skeptical punchlines and stock internet clichés
+  const forcedClosers = [
+    /\s*(?:and|but|so)?\s*(?:what'?s|where'?s|what is|where is) the catch\b[^.?!]*(?:[.?!]+)?\s*$/i,
+    /\s*(?:and|but|so)?\s*nothing is ever free(?: on the internet)?\b[^.?!]*(?:[.?!]+)?\s*$/i,
+    /\s*(?:but|and|so)?\s*(?:it|this) sounds? too good to be true\b[^.?!]*(?:[.?!]+)?\s*$/i,
+  ];
+  for (const closer of forcedClosers) {
+    const trimmed = text.replace(closer, "").trim();
+    if (trimmed !== text && trimmed.length >= 20) text = trimmed;
+  }
 
   // 6. Safeguard for Question Posts: Never end with or deflect with a counter-question unless explicitly requested
   if (isPostQuestion && !allowQuestion && text.includes("?")) {
@@ -333,7 +353,7 @@ export function assembleReplyPrompt({
     : "";
 
   const linkRuleBlock = hasLink || linkDomain || cardContext
-    ? `LINK CONTEXT: ${linkDomain || linkUrl || "link"}${cardTitle ? ` ("${cardTitle}")` : ""}${cardContext ? ` - ${cardContext.slice(0, 80)}` : ""}. Directly engage with what is linked.`
+    ? `LINK CONTEXT: ${linkDomain || linkUrl || "link"}${cardTitle ? ` ("${cardTitle}")` : ""}${cardContext ? ` - ${cardContext.slice(0, 80)}` : ""}. The author shared this link, so make it clear you noticed it: name the ${linkDomain ? "domain" : "link"} or the thing it points to in your own words. Do not claim you opened it and do not invent features, prices, or specs. Do not paste the full URL.`
     : "";
 
   const mediaRuleBlock = hasImage || hasVideo || isGif
@@ -357,7 +377,7 @@ export function assembleReplyPrompt({
     : "";
 
   const emojiInstruction = allowEmoji !== false
-    ? "EMOJI: Include 1 natural, fitting conversational emoji (e.g. 😭, 💀, 🫠, 👀, ✈️, 🫡, 😂, 😮‍💨). Placed naturally where a human on X would put it. Never use corporate hype emojis (🤝, ✨, 🚀)."
+    ? "EMOJI: Optional. Use one only when it fits the selected tone."
     : "EMOJI: Strictly zero emojis.";
 
   const voiceBlock = useMyVoice && userProfile
@@ -368,7 +388,12 @@ export function assembleReplyPrompt({
     ? `CUSTOM GUIDANCE: ${userGuidance}`
     : "";
 
-  const postRule = isPostQuestion
+  const ordinaryReply = /^(plain)?$/i.test(style || "") &&
+    /^(friendly|casual|warm)?$/i.test(tone || "") &&
+    /^(auto)?$/i.test(tactic || "") && !algoMode && !spinBlock;
+  const postRule = ordinaryReply
+    ? "Use an ordinary, natural conversational reaction that matches the post's genuine mood. Answer a real question when the context supports an answer. Keep excitement casual and human. Do NOT be cynical, snarky, sarcastic, or force a witty punchline or a stock 'what's the catch' joke. Do not repeat stock internet lines like 'nothing is ever free' or 'too good to be true'. Humor belongs only to the Witty tone. The selected tone takes precedence over the post's mood and habitual voice."
+    : isPostQuestion
     ? "QUESTION POST RULE: Direct answer, dry insight, or vivid analogy. NEVER answer with another question (zero question marks)."
     : `CADENCE RULE: Pick the single most natural angle:
 • 1-BEAT PUNCH: Single sharp thought, deadpan observation, or dry twist (<85 chars).
@@ -412,7 +437,8 @@ export function assembleReplyPrompt({
     diversityBlock,
     `CORE WRITING RULES:
 - Hook onto ONE specific detail, word, number, or claim in their post so it's clear you actually read it.
-- Sound like a real person typing quickly on their phone on X: conversational, punchy, zero corporate filler or generic advice.
+- Sound like a real person typing quickly on their phone on X: conversational, zero corporate filler or generic advice.
+- Do not repeat stock internet lines like "nothing is ever free", "what's the catch", or "too good to be true".
 - No hashtags. No em dashes. No rhetorical AI patterns (never write "not just X, but Y", "it's not about X, it's Y", "at its core", or "here's the thing").
 - Do not start with an @mention or a greeting ("Hey", "Great post").`,
     `OUTPUT FORMAT:
@@ -422,7 +448,7 @@ MOOD: [one lowercase word]
 FIT: [High fit | Okay fit | Unfit]
 TAKEAWAY: [4-8 word takeaway]
 INTENT: [1-Beat | Perspective | Take | Analogy | Question]
-REPLY: [reply text matching this exact VIBE and cadence]`,
+REPLY: [reply text in the selected tone]`,
   ].filter(Boolean);
 
   return {

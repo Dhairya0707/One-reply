@@ -1,3 +1,5 @@
+import { getPostStatusLink, getStatusId } from "./post-context.js";
+
 export function startInlineButtons({ onClick }) {
   let enabled = true, timer;
   const pending = new Set();
@@ -33,23 +35,12 @@ export function startInlineButtons({ onClick }) {
   function add(article) {
     if (!enabled || !article.isConnected) return;
     const existing = article.querySelector('[data-onereply-inline]');
-    const statusId = location.pathname.match(/\/status\/(\d+)(?:\/|$)/)?.[1];
+    const statusId = getStatusId(location.pathname);
     if (statusId) {
-      const timestamp = [...article.querySelectorAll('a[href*="/status/"] time')].find(time =>
-        time.closest(selector) === article && !time.closest(quotedPostSelector)
-      );
-      const timePath = timestamp?.closest('a')?.pathname;
-      const statusLinks = [...article.querySelectorAll('a[href*="/status/"]')].filter(link =>
-        link.closest(selector) === article && !link.closest(quotedPostSelector)
-      );
-      const statusOf = path => path?.match(/\/status\/(\d+)(?:\/|$)/)?.[1];
-      // Expanded posts can show a date without linking it. Media and analytics
-      // links may still identify the post even when the first status link does not.
-      const matchesPost = timePath
-        ? statusOf(timePath) === statusId
-        : statusLinks.some(link => statusOf(link.pathname) === statusId);
+      const link = getPostStatusLink(article, statusId);
+      const matchesPost = getStatusId(link?.pathname) === statusId;
       const primary = article.closest('[data-testid="primaryColumn"]');
-      const unlinkedFocalPost = !statusLinks.length && primary?.querySelector(selector) === article;
+      const unlinkedFocalPost = !link && primary?.querySelector(selector) === article;
       if (!matchesPost && !unlinkedFocalPost) {
         existing?.remove();
         return;

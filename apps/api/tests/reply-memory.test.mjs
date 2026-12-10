@@ -172,6 +172,11 @@ test("Generate, Refine and Enhance apply enabled memory and return rateable outp
     assert.equal((await request(user, "/api/enhance", "POST", { draft: "Existing draft", action: "grammar" })).status, 200);
     assert.doesNotMatch(prompts.at(-1), /Favor understated wordplay/);
 
+    // Regression: freeform angle input sends action "custom" (e.g. "add emoji").
+    const customRefine = await request(user, "/api/refine", "POST", { draft: "Existing draft", action: "custom", take: "add emoji" });
+    assert.equal(customRefine.status, 200, "custom refine accepted");
+    assert.match(prompts.at(-1), /add emoji/);
+
     await request(user, "/api/reply-memory", "PUT", { enabled: false });
     assert.equal((await request(user, "/api/generate", "POST", inputs[0][1])).status, 200);
     assert.doesNotMatch(prompts.at(-1), /Favor understated wordplay/);
@@ -200,8 +205,12 @@ test("adaptive note learning discovers, merges, stages manual conflicts, and ret
   const originalFetch = globalThis.fetch;
   const classifierPrompts = [];
   let classifierResponse = null;
+  let invalidPrimary = false;
 
   globalThis.fetch = async (_url, options) => {
+    if (invalidPrimary && String(_url).includes("nvidia.com")) {
+      return Response.json({ choices: [{ message: { content: "{incomplete" } }] });
+    }
     const body = JSON.parse(options.body);
     const content = body.messages[0].content;
     classifierPrompts.push(Array.isArray(content) ? content[0].text : content);
@@ -211,7 +220,7 @@ test("adaptive note learning discovers, merges, stages manual conflicts, and ret
   };
 
   try {
-    const bindings = { NVIDIA_API_KEY: "mock_nvidia", NVIDIA_MODEL: "mock-model" };
+    const bindings = { NVIDIA_API_KEY: "mock_nvidia", NVIDIA_MODEL: "mock-model", GROQ_API_KEY: "mock_groq" };
     const request = featureRequest(app, db, bindings);
     const user = "adaptive_owner";
     db.sqlite.exec(`INSERT INTO users(id) VALUES ('${user}'), ('adaptive_other');
@@ -272,6 +281,7 @@ test("adaptive note learning discovers, merges, stages manual conflicts, and ret
       ],
       conflicts: [],
     };
+    invalidPrimary = true;
     const analyzeRes = await request(user, "/api/reply-memory/analyze", "POST");
     assert.equal(analyzeRes.status, 200);
     const analyzeSummary = await analyzeRes.json();

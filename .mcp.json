@@ -3,10 +3,7 @@
     "wensity": {
       "type": "stdio",
       "command": "npx",
-      "args": [
-        "-y",
-        "@wensity/mcp@0.1.2"
-      ],
+      "args": ["-y", "@wensity/mcp@0.1.2"],
       "env": {}
     }
   }

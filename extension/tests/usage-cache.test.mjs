@@ -258,3 +258,61 @@ test("429 from API marks cachedUsage remaining=0 and blocks subsequent calls", a
   assert.match(secondRes.error, /Daily generation allowance reached/);
   assert.equal(fetchCalls, 1);
 });
+
+test("ENHANCE_DRAFT forwards a custom instruction to /api/enhance", async () => {
+  let listener;
+  const store = { clerk_token: createFakeToken("user_custom_1") };
+  const chrome = {
+    runtime: {
+      onInstalled: { addListener() {} },
+      onMessage: { addListener(fn) { listener = fn; } },
+      sendMessage: async () => {},
+    },
+    storage: {
+      local: {
+        get: async (keys) => {
+          const list = Array.isArray(keys) ? keys : [keys];
+          return Object.fromEntries(list.filter((k) => k in store).map((k) => [k, store[k]]));
+        },
+        set: async (obj) => { Object.assign(store, obj); },
+        remove: async (keys) => {
+          for (const k of Array.isArray(keys) ? keys : [keys]) delete store[k];
+        },
+      },
+    },
+  };
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ text: "Steered draft.", outputId: "out_1", usage: { plan: "free", remaining: 19 } }),
+    };
+  };
+
+  vm.runInNewContext(await readFile(new URL("../service-worker.js", import.meta.url), "utf8"), {
+    chrome,
+    fetch,
+    URL,
+    AbortSignal,
+    atob: (b64) => Buffer.from(b64, "base64").toString("binary"),
+  });
+
+  const res = await new Promise((resolve) =>
+    listener({ type: "ENHANCE_DRAFT", draft: "My draft", action: "custom", instruction: "add emoji", post: "A post", requestId: "req_custom" }, {}, resolve)
+  );
+  assert.equal(res.text, "Steered draft.");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/api\/enhance$/);
+  assert.equal(calls[0].body.action, "custom");
+  assert.equal(calls[0].body.instruction, "add emoji");
+  assert.equal(calls[0].body.draft, "My draft");
+
+  // Preset actions carry no instruction field.
+  await new Promise((resolve) =>
+    listener({ type: "ENHANCE_DRAFT", draft: "My draft", action: "shorter", requestId: "req_shorter" }, {}, resolve)
+  );
+  assert.equal(calls.at(-1).body.action, "shorter");
+  assert.equal(calls.at(-1).body.instruction, undefined);
+});

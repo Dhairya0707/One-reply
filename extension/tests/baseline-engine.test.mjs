@@ -29,6 +29,13 @@ describe("OneReply Baseline Engine — Unit & Regression Test Suite", () => {
       assert.equal(isQuestionPost("do you prefer monorepos or polyrepos"), true);
     });
 
+    it("should treat excited disbelief as a statement, not a question", () => {
+      assert.equal(isQuestionPost("wtfff ???!! its free?? skinsui.dev"), false);
+      assert.equal(isQuestionPost("no way this is free!!"), false);
+      assert.equal(isQuestionPost("anyone tried this?"), true);
+      assert.equal(isQuestionPost("Is this real?"), true);
+    });
+
     it("should return false for pure statements", () => {
       assert.equal(isQuestionPost("Just deployed v2 to production."), false);
       assert.equal(isQuestionPost("Shipping fast is the only moat in SaaS."), false);
@@ -113,6 +120,15 @@ describe("OneReply Baseline Engine — Unit & Regression Test Suite", () => {
       const preserved = lintReply(natural, 280, "", true);
       assert.equal(preserved.includes("🫡"), true);
       assert.equal(preserved.includes("😭"), true);
+    });
+
+    it("should strip forced skeptical punchlines and stock cliches", () => {
+      const cleaned = lintReply("free skins?? nothing is ever free on the internet 😅 what's the catch");
+      assert.equal(/what'?s the catch/i.test(cleaned), false);
+      assert.ok(cleaned.length > 20);
+
+      const tooGood = "the whole site is free and fast, it sounds too good to be true";
+      assert.equal(/too good to be true/i.test(lintReply(tooGood)), false);
     });
 
     it("should enforce Question Post safeguard (zero counter-questions)", () => {
@@ -221,6 +237,22 @@ describe("OneReply Baseline Engine — Unit & Regression Test Suite", () => {
       assert.ok(result.prompt.includes("EMOJI: Strictly zero emojis."));
       assert.equal(result.isPostQuestion, false);
       assert.equal(result.maxLen, 215);
+    });
+
+    it("should require the reply to mention a shared link", () => {
+      const result = assembleReplyPrompt({
+        post: "wtfff ???!! its free?? skinsui.dev",
+        linkDomain: "skinsui.dev",
+        hasLink: true,
+        tone: "Friendly",
+        style: "Plain",
+        length: "Short",
+      });
+
+      assert.ok(result.prompt.includes("LINK CONTEXT: skinsui.dev"));
+      assert.ok(result.prompt.includes("make it clear you noticed it"));
+      assert.ok(result.prompt.includes("No joke, sarcasm, or punchline"));
+      assert.equal(result.isPostQuestion, false);
     });
   });
 

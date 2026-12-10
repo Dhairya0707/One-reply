@@ -1,6 +1,7 @@
 export function mountReplyMemory(root) {
   const find = selector => root.querySelector(selector);
   const status = find("#memory-state");
+  const summaryState = find("#memory-summary-state");
   const controls = find("#memory-controls");
   const enabled = find("#memory-enabled");
   const learnNotes = find("#memory-learn-notes");
@@ -18,19 +19,47 @@ export function mountReplyMemory(root) {
     return data;
   }
 
+  function setToggle(button, on) {
+    button.setAttribute("aria-pressed", String(on));
+    button.querySelector(".memory-toggle-text").textContent = on ? "On" : "Off";
+  }
+
   function render(data) {
     controls.hidden = false;
-    enabled.setAttribute("aria-pressed", String(data.enabled));
-    enabled.textContent = data.enabled ? "On" : "Off";
-    learnNotes.setAttribute("aria-pressed", String(data.learnFromNotes === true));
-    learnNotes.textContent = data.learnFromNotes ? "On" : "Off";
+    setToggle(enabled, Boolean(data.enabled));
+    setToggle(learnNotes, data.learnFromNotes === true);
+    summaryState.textContent = data.enabled ? "On" : "Off";
+    summaryState.dataset.state = data.enabled ? "on" : "off";
     find("#memory-count").textContent = `${data.preferences.length} of ${data.limit}`;
     add.hidden = data.preferences.length >= data.limit;
     clear.hidden = data.preferences.length === 0;
     list.replaceChildren();
+
+    if (data.preferences.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "memory-empty";
+      empty.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a5 5 0 0 1 5 5c0 2-1 2.7-1 4H8c0-1.3-1-2-1-4a5 5 0 0 1 5-5Z"/><path d="M9 16h6M10 19h4"/></svg><p><strong>No rules yet</strong><span>Rate a reply or add a rule below. OneReply will use it in your next drafts.</span></p>';
+      list.append(empty);
+    }
+
     for (const entry of data.preferences) {
       const row = document.createElement("form");
-      row.className = "memory-form";
+      row.className = "memory-item";
+      const head = document.createElement("div");
+      head.className = "memory-item-head";
+      const source = document.createElement("span");
+      source.className = "memory-source";
+      source.dataset.source = entry.source;
+      source.textContent = entry.source === "learned" ? "Learned from feedback" : "Added by you";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+      remove.className = "memory-remove interactive-btn";
+      remove.title = "Remove preference";
+      remove.setAttribute("aria-label", `Remove preference: ${entry.preference}`);
+      head.append(source, remove);
+      const field = document.createElement("div");
+      field.className = "memory-item-field";
       const text = document.createElement("input");
       text.className = "memory-input";
       text.value = entry.preference;
@@ -40,16 +69,8 @@ export function mountReplyMemory(root) {
       const save = document.createElement("button");
       save.textContent = "Save";
       save.className = "memory-action btn-ghost interactive-btn";
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
-      remove.className = "memory-action memory-remove btn-ghost interactive-btn";
-      remove.title = "Remove preference";
-      remove.setAttribute("aria-label", `Remove preference: ${entry.preference}`);
-      const source = document.createElement("span");
-      source.className = "memory-source";
-      source.textContent = entry.source === "learned" ? "Learned from feedback" : "Added by you";
-      row.append(text, save, remove, source);
+      field.append(text, save);
+      row.append(head, field);
       row.addEventListener("submit", event => {
         event.preventDefault();
         update("PUT", { id: entry.id, preference: text.value });

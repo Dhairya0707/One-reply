@@ -34,10 +34,16 @@ async function learnFromVote(db: D1Database, user: string, output: string) {
 feedbackRoute.get("/api/reply-feedback", clerkAuth, async (c) => {
   const rows = await c.env.DB.prepare(`SELECT f.output_id AS outputId, r.output_feature AS feature,
       r.memory_exposure AS memoryExposure, f.rating, f.reasons, f.comment,
-      f.created_at AS createdAt, f.updated_at AS updatedAt
+      f.created_at AS createdAt, f.updated_at AS updatedAt,
+      CASE
+        WHEN e.output_id IS NULL THEN NULL
+        WHEN e.processed_at IS NULL THEN 'queued'
+        ELSE 'analyzed'
+      END AS noteStatus
     FROM reply_feedback f
     JOIN usage_requests r ON r.request_id = f.output_id
     JOIN users u ON u.id = r.user_id
+    LEFT JOIN reply_memory_note_evidence e ON e.output_id = f.output_id
     WHERE r.user_id = ? AND u.status = 'active' AND r.status = 'succeeded' AND r.output_feature IS NOT NULL
     ORDER BY f.updated_at DESC, f.output_id DESC LIMIT 50`)
     .bind(c.get("userId"))
@@ -50,6 +56,7 @@ feedbackRoute.get("/api/reply-feedback", clerkAuth, async (c) => {
       comment: string;
       createdAt: number;
       updatedAt: number;
+      noteStatus: "queued" | "analyzed" | null;
     }>();
   c.header("Cache-Control", "private, no-store");
   return c.json({

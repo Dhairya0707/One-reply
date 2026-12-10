@@ -25,6 +25,25 @@ function getTokenAccountId(token) {
   return parseTokenPayload(token)?.sub || "guest";
 }
 
+// API errors can be a string, a list of issues, or a validation object. Always
+// return a short readable message so the UI never shows "[object Object]".
+function apiErrorMessage(data, fallback) {
+  const raw = data?.error ?? data?.message;
+  if (typeof raw === "string" && raw.trim()) return raw;
+  if (Array.isArray(raw) && raw[0]?.message) return String(raw[0].message);
+  if (raw && typeof raw === "object") {
+    if (Array.isArray(raw.issues) && raw.issues[0]?.message) return String(raw.issues[0].message);
+    if (typeof raw.message === "string") {
+      try {
+        const list = JSON.parse(raw.message);
+        if (Array.isArray(list) && list[0]?.message) return String(list[0].message);
+      } catch {}
+      if (raw.message.trim()) return raw.message;
+    }
+  }
+  return fallback;
+}
+
 function withProfileUsage(usageData, profile = {}) {
   return {
     ...usageData,
@@ -232,14 +251,14 @@ async function fetchAndCacheUsage(apiBase, token, profile = {}) {
         "cachedUsage",
       ])?.catch?.(() => {});
       const errData = await res.json().catch(() => ({}));
-      const err = new Error(errData.error || `Session expired (${res.status})`);
+      const err = new Error(apiErrorMessage(errData, `Session expired (${res.status})`));
       err.authError = true;
       throw err;
     }
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || `Failed to fetch usage (${res.status})`);
+      throw new Error(apiErrorMessage(errData, `Failed to fetch usage (${res.status})`));
     }
 
     const data = await res.json();
@@ -526,7 +545,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       const res = await fetch(`${apiBase}/api/enhance`, {
         method: "POST", headers: { ...headers, "Idempotency-Key": message.requestId },
-        body: JSON.stringify({ draft: message.draft, action: message.action, post: message.post || null }),
+        body: JSON.stringify({ draft: message.draft, action: message.action, post: message.post || null, ...(message.instruction ? { instruction: String(message.instruction).slice(0, 500) } : {}) }),
         signal: AbortSignal.timeout(120_000),
       });
       const data = await res.json().catch(() => ({}));
@@ -537,7 +556,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await patchCachedOperationQuota(activeToken, "generation", 0, data);
         }
         if (res.status === 429 || res.status === 403) chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
-        const error = res.status === 401 ? "Sign in to OneReply to enhance your draft." : (data.error || "Could not enhance this draft. Try again.");
+        const error = res.status === 401 ? "Sign in to OneReply to enhance your draft." : apiErrorMessage(data, "Could not enhance this draft. Try again.");
         sendResponse({ error, status: res.status });
         return;
       }
@@ -609,9 +628,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
           const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
           await patchCachedOperationQuota(activeToken, "generation", 0, errData);
-          throw new Error(errData.error || "Daily generation allowance reached. Resets at midnight UTC.");
+          throw new Error(apiErrorMessage(errData, "Daily generation allowance reached. Resets at midnight UTC."));
         }
-        throw new Error(errData.error || `Generation failed (${res.status})`);
+        throw new Error(apiErrorMessage(errData, `Generation failed (${res.status})`));
       }
 
       const data = await res.json();
@@ -689,7 +708,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
           await patchCachedOperationQuota(activeToken, "refine", 0, errData);
         }
-        throw new Error(errData.error || `Refinement failed (${res.status})`);
+        throw new Error(apiErrorMessage(errData, `Refinement failed (${res.status})`));
       }
 
       const data = await res.json();
@@ -740,7 +759,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const errData = await verifyRes.json().catch(() => ({}));
           sendResponse({
             success: false,
-            error: errData.error || "Token rejected by server. Please sign in again on the Dashboard.",
+            error: apiErrorMessage(errData, "Token rejected by server. Please sign in again on the Dashboard."),
           });
           return;
         }
@@ -805,7 +824,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const res = await fetch(`${apiBase}/api/preferences`, fetchOpts);
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `Preferences sync failed (${res.status})`);
+        throw new Error(apiErrorMessage(errData, `Preferences sync failed (${res.status})`));
       }
 
       const data = await res.json();
@@ -843,7 +862,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const res = await fetch(`${apiBase}/api/voice`, fetchOpts);
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `Voice sync failed (${res.status})`);
+        throw new Error(apiErrorMessage(errData, `Voice sync failed (${res.status})`));
       }
 
       const data = await res.json();

@@ -1,3 +1,5 @@
+import { getPostStatusLink, getReplyTargetId, getStatusId } from "./post-context.js";
+
 /**
  * OneReply — High-Precision X Reply Composer Insertion Engine
  *
@@ -80,37 +82,77 @@ export function isElementVisible(el) {
  * Locates the active X/Twitter reply composer.
  * Prioritizes modal dialog over background/timeline composer.
  */
-const COMPOSER_SELECTOR =
-  'div[data-testid="tweetTextarea_0"], div[role="textbox"][contenteditable="true"], textarea[placeholder*="reply" i], textarea[aria-label*="reply" i], textarea[placeholder*="post" i]';
+export const NATIVE_COMPOSER = '[data-testid^="tweetTextarea"]';
+export const EDITABLE_COMPOSER = 'textarea, input, [contenteditable="true"]';
 
-export function findActiveComposer(rootDoc = document) {
+export function getEditableComposer(element) {
+  return element.matches(EDITABLE_COMPOSER) ? element : element.querySelector(EDITABLE_COMPOSER);
+}
+const FALLBACK_COMPOSER =
+  '[role="textbox"][contenteditable="true"], textarea[placeholder*="reply" i], textarea[aria-label*="reply" i], textarea[placeholder*="post" i]';
+const DIALOG = '[role="dialog"]';
+
+// The inline enhancement panel already resolves the real X editor. Reuse that
+// mapping for insertion, especially when the empty editable has no layout box.
+const mountedReplyEditors = new WeakMap();
+
+export function registerReplyEditor(editor, host) {
+  mountedReplyEditors.set(editor, host);
+}
+
+function hasMountedReplyPanel(editor) {
+  return Boolean(mountedReplyEditors.get(editor)?.isConnected);
+}
+
+function findComposerIn(root, accept) {
+  const candidates = [
+    ...root.querySelectorAll(NATIVE_COMPOSER),
+    ...root.querySelectorAll(FALLBACK_COMPOSER),
+  ].map(getEditableComposer).filter((element) =>
+    element && !element.closest('[data-onereply-enhance], [hidden], [inert]') &&
+    isElementVisible(element) && accept(element),
+  );
+
+  return candidates.find(hasMountedReplyPanel) || candidates.find((element) => {
+    if (element.closest('[aria-hidden="true"]')) return false;
+    // Draft.js may give empty editable children no box inside a visible wrapper.
+    const nativeRoot = element.closest(NATIVE_COMPOSER);
+    const layoutNode = nativeRoot || element;
+    return !layoutNode.getClientRects || layoutNode.getClientRects().length > 0;
+  }) || null;
+}
+
+export function findActiveComposer(rootDoc = document, accept = () => true) {
   if (!rootDoc) return { element: null, type: "none" };
 
-  // 1. Modal dialog reply box takes priority (when replying via modal popup)
-  const modal = rootDoc.querySelector('[role="dialog"]');
-  if (modal) {
-    const modalComposer = modal.querySelector(COMPOSER_SELECTOR);
-    if (modalComposer && isElementVisible(modalComposer)) {
-      return { element: modalComposer, type: "modal" };
-    }
+  for (const dialog of rootDoc.querySelectorAll(DIALOG)) {
+    const composer = findComposerIn(dialog, accept);
+    if (composer) return { element: composer, type: "modal" };
   }
 
-  // 2. Primary column / focal reply box (thread detail page)
+  const inline = (element) => !element.closest(DIALOG) && accept(element);
   const primaryCol = rootDoc.querySelector('[data-testid="primaryColumn"]');
   if (primaryCol) {
-    const inlineComposer = primaryCol.querySelector(COMPOSER_SELECTOR);
-    if (inlineComposer && isElementVisible(inlineComposer)) {
-      return { element: inlineComposer, type: "inline" };
-    }
+    const composer = findComposerIn(primaryCol, inline);
+    if (composer) return { element: composer, type: "inline" };
   }
 
-  // 3. Fallback to any visible composer in document
-  const anyComposer = rootDoc.querySelector(COMPOSER_SELECTOR);
-  if (anyComposer && isElementVisible(anyComposer)) {
-    return { element: anyComposer, type: "document" };
+  const composer = findComposerIn(rootDoc, inline);
+  return composer ? { element: composer, type: "document" } : { element: null, type: "none" };
+}
+export function matchesReplyComposer(element, targetPostId, { pathname, search }, replaceExisting) {
+  if (!targetPostId) return true;
+  const dialog = element.closest(DIALOG);
+  if (dialog) {
+    if (pathname === "/compose/post") return getReplyTargetId(pathname, search) === targetPostId;
+    const article = dialog.querySelector("article");
+    return getStatusId(article && getPostStatusLink(article, targetPostId)?.pathname) === targetPostId;
   }
+  if (getStatusId(pathname) !== targetPostId) return false;
+  if (!replaceExisting) return true;
 
-  return { element: null, type: "none" };
+  return hasMountedReplyPanel(element) ||
+    Boolean(element.closest(NATIVE_COMPOSER) || element.closest('[data-testid="primaryColumn"]'));
 }
 
 /**
@@ -119,15 +161,22 @@ export function findActiveComposer(rootDoc = document) {
  * @param {string} currentComposerText - Text currently inside the composer
  * @param {string} textToInsert - New generated reply text to insert
  * @param {string|null} lastInsertedText - Previously inserted draft text by OneReply (if any)
- * @returns {object} { action: "skip" | "replace_previous" | "insert_empty" | "insert_at_cursor", reason: string }
+ * @param {object} options - Insertion behavior requested by the caller
+ * @returns {object} The insertion action and reason
  */
-export function determineInsertionAction(currentComposerText, textToInsert, lastInsertedText = null) {
+export function determineInsertionAction(currentComposerText, textToInsert, lastInsertedText = null, { replaceExisting = false } = {}) {
   const current = (currentComposerText || "").trim();
   const target = (textToInsert || "").trim();
   const last = (lastInsertedText || "").trim();
 
-  // Rule 1: Never append or re-insert the exact same generated reply if already present
-  if (current.includes(target) && target.length > 0) {
+  if (!target) return { action: "skip", reason: "empty_draft" };
+
+  if (replaceExisting && current && current !== target) {
+    return { action: "replace_existing", reason: "replacing_composer_text" };
+  }
+
+  // Cursor insertion keeps a draft that is already present in the composer.
+  if (current.includes(target)) {
     return {
       action: "skip",
       reason: "already_present",
@@ -160,6 +209,22 @@ export function determineInsertionAction(currentComposerText, textToInsert, last
   };
 }
 
+export function selectComposerContents(composer) {
+  const selection = composer.ownerDocument.defaultView?.getSelection();
+  if (!selection) return false;
+  const range = composer.ownerDocument.createRange();
+  range.selectNodeContents(composer);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return true;
+}
+
+export function readComposerText(composer) {
+  return composer.tagName === "TEXTAREA" || composer.tagName === "INPUT"
+    ? composer.value ?? ""
+    : composer.innerText ?? composer.textContent ?? "";
+}
+
 /**
  * Dispatches a native-like ClipboardEvent ('paste') with a DataTransfer payload.
  * Draft.js handles this natively via its internal editOnPaste / handlePastedText handler.
@@ -188,18 +253,7 @@ export function dispatchPasteEvent(composer, textToInsert, mode = "cursor") {
     return true;
   }
 
-  if (mode === "replace") {
-    // Select all content within editor bounds via browser editing command.
-    // This updates Draft.js SelectionState to cover all blocks WITHOUT destroying
-    // the parent <div data-contents="true"> container.
-    if (typeof document !== "undefined") {
-      const selection = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(composer);
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
-  }
+  if (mode === "replace" && !selectComposerContents(composer)) return false;
 
   let dataTransfer;
   try {
@@ -239,21 +293,17 @@ export function dispatchPasteEvent(composer, textToInsert, mode = "cursor") {
  */
 export async function verifyComposerContent(composer, textToInsert, maxWaitMs = 180, exact = false) {
   if (!composer || !textToInsert) return false;
-  const targetSnippet = textToInsert.trim().slice(0, 30);
-  const readText = () => (
-    composer.tagName === "TEXTAREA" || composer.tagName === "INPUT"
-      ? (composer.value ?? "")
-      : (exact
-          ? composer.innerText ?? composer.textContent ?? ""
-          : composer.textContent || composer.innerText || "")
-  ).trim();
+  const target = textToInsert.trim();
+  const targetSnippet = target.slice(0, 30);
+  const matches = () => {
+    if (composer.isConnected === false) return false;
+    const text = readComposerText(composer).trim();
+    return exact ? text === target : text.includes(targetSnippet);
+  };
   const start = Date.now();
 
   while (Date.now() - start < maxWaitMs) {
-    const text = readText();
-    if (exact ? text === textToInsert.trim() : text.includes(targetSnippet)) {
-      return true;
-    }
+    if (matches()) return true;
     // Yield to let React re-render
     await new Promise((resolve) => {
       if (typeof requestAnimationFrame !== "undefined") {
@@ -264,6 +314,5 @@ export async function verifyComposerContent(composer, textToInsert, maxWaitMs = 
     });
   }
 
-  const finalCheck = readText();
-  return exact ? finalCheck === textToInsert.trim() : finalCheck.includes(targetSnippet);
+  return matches();
 }

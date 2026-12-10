@@ -4,6 +4,8 @@ import {
   determineInsertionAction,
   checkAndMarkOpId,
   findActiveComposer,
+  matchesReplyComposer,
+  registerReplyEditor,
   verifyComposerContent,
 } from "../core/composer-insertion.js";
 
@@ -74,43 +76,62 @@ test("OneReply Composer Insertion — Unit & Regression Test Suite", async (t) =
     });
   });
 
+  await t.test("explicit replacement removes all existing reply text", async () => {
+    const options = { replaceExisting: true };
+    const draft = "rent: ₹0 🏠\ncommute: ₹0 🚲";
+    const current = `Earlier text\n${draft}`;
+    assert.equal(determineInsertionAction(current, draft, null, options).action, "replace_existing");
+    assert.equal(determineInsertionAction("Manually typed reply", draft, null, options).action, "replace_existing");
+    assert.equal(determineInsertionAction(draft, draft, null, options).reason, "already_present");
+    assert.equal(determineInsertionAction(current, " ", null, options).reason, "empty_draft");
+
+    const composer = { innerText: current, isConnected: true };
+    assert.equal(await verifyComposerContent(composer, draft, 0, true), false);
+    composer.innerText = draft;
+    assert.equal(await verifyComposerContent(composer, draft, 0, true), true);
+  });
+
   await t.test("3. Composer Detection & Priority Hierarchy (findActiveComposer)", async (t2) => {
-    // Mock DOM root for testing
     const createMockDocument = (html) => {
-      const elements = [];
+      const composer = (id) => ({ id, isConnected: true, closest: () => null, matches: () => true });
+      const region = (...elements) => ({
+        querySelectorAll: (selector) => selector === '[data-testid^="tweetTextarea"]' ? elements : [],
+      });
+      const primary = html.includes("primary_composer")
+        ? region(composer("primary-composer"))
+        : null;
+      const modal = html.includes("dialog_composer") ? region(composer("modal-composer")) : null;
       return {
-        querySelector(selector) {
-          if (selector === '[role="dialog"]') {
-            return html.includes('role="dialog"')
-              ? {
-                  querySelector(innerSelector) {
-                    return html.includes('dialog_composer')
-                      ? { isConnected: true, id: "modal-composer", getAttribute: () => "tweetTextarea_0" }
-                      : null;
-                  },
-                }
-              : null;
-          }
-          if (selector === '[data-testid="primaryColumn"]') {
-            return html.includes('data-testid="primaryColumn"')
-              ? {
-                  querySelector(innerSelector) {
-                    return html.includes('primary_composer')
-                      ? { isConnected: true, id: "primary-composer" }
-                      : null;
-                  },
-                }
-              : null;
-          }
-          if (selector.includes('data-testid="tweetTextarea_0"')) {
-            return html.includes('any_composer')
-              ? { isConnected: true, id: "document-composer" }
-              : null;
-          }
-          return null;
-        },
+        querySelector: (selector) => selector === '[data-testid="primaryColumn"]' ? primary : null,
+        querySelectorAll: (selector) => selector === '[role="dialog"]' && modal ? [modal] : [],
       };
     };
+
+    await t2.test("finds the native inline reply when OneReply's own textarea appears first", () => {
+      const steer = {
+        isConnected: true,
+        matches: () => true,
+        closest: (selector) => selector.includes("[data-onereply-enhance]") ? {} : null,
+      };
+      const hiddenEditor = {
+        isConnected: true, closest: () => null, getClientRects: () => [], matches: () => true,
+      };
+      const reply = {
+        id: "inline-reply", isConnected: true, closest: () => null, getClientRects: () => [{}],
+        matches: () => true,
+      };
+      const root = {
+        querySelector: () => null,
+        querySelectorAll: (selector) => {
+          if (selector === '[role="dialog"]') return [];
+          if (selector === '[data-testid^="tweetTextarea"]') return [hiddenEditor, { matches: () => false, querySelector: () => reply }];
+          return [steer];
+        },
+      };
+
+      assert.equal(findActiveComposer(root).element, reply);
+      assert.equal(findActiveComposer(root, (element) => element !== reply).element, null);
+    });
 
     await t2.test("should prioritize modal composer over background timeline composer", () => {
       const mockDoc = createMockDocument(`
@@ -156,4 +177,44 @@ test("OneReply Composer Insertion — Unit & Regression Test Suite", async (t) =
       assert.equal(verified, false);
     });
   });
+});
+
+test("replacement targets the inline editor of a regular post or nested reply only", () => {
+  for (const id of ["123", "2131017026017919263"]) {
+    // X can place the editable child inside a native wrapper and the focal article.
+    const focalArticle = { querySelector: () => null, querySelectorAll: () => [] };
+    const field = {
+      closest(selector) {
+        if (selector === "article") return focalArticle;
+        if (selector === '[data-testid^="tweetTextarea"]') return {};
+        return null;
+      },
+    };
+    const page = { pathname: `/author/status/${id}`, search: "" };
+    assert.equal(matchesReplyComposer(field, id, page, true), true);
+    assert.equal(matchesReplyComposer(field, "999", page, true), false);
+    assert.equal(matchesReplyComposer(field, id, { pathname: "/home", search: "" }, true), false);
+  }
+});
+
+test("an empty editable with a mounted OneReply panel remains a valid insertion target", () => {
+  const id = "2130999247361466547";
+  const editor = {
+    isConnected: true,
+    closest: () => null,
+    matches: () => true,
+    getClientRects: () => [],
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: (selector) => selector === '[data-testid^="tweetTextarea"]' ? [editor] : [],
+  };
+  const page = { pathname: `/Lokesh_Uncut/status/${id}`, search: "" };
+  const matches = (candidate) => matchesReplyComposer(candidate, id, page, true);
+  assert.equal(findActiveComposer(document, matches).element, null);
+  const host = { isConnected: true };
+  registerReplyEditor(editor, host);
+  assert.equal(findActiveComposer(document, matches).element, editor);
+  host.isConnected = false;
+  assert.equal(findActiveComposer(document, matches).element, null);
 });

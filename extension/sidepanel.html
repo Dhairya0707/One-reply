@@ -1584,7 +1584,11 @@
                       <path d="M6 19V5a2 2 0 0 1 2-2h10v18H8a2 2 0 1 1 0-4h10M10 7h4m-4 4h4"/>
                     </svg>
                   </span>
-                  <span>Reply Memory</span>
+                  <span class="memory-heading-text">
+                    <span class="memory-heading-title">Reply Memory</span>
+                    <span class="memory-heading-sub">Your writing rules</span>
+                  </span>
+                  <span id="memory-summary-state" class="memory-badge" data-state="off">Off</span>
                   <svg class="memory-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </summary>
                 <div class="memory-body">
@@ -1594,14 +1598,14 @@
                         <div id="memory-toggle-label" class="memory-label">Personalize replies</div>
                         <p id="memory-toggle-help" class="memory-muted">Use saved preferences and learn from repeated style feedback.</p>
                       </div>
-                      <button id="memory-enabled" type="button" aria-pressed="false" aria-labelledby="memory-toggle-label" aria-describedby="memory-toggle-help" class="feat interactive-btn px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer shrink-0">Off</button>
+                      <button id="memory-enabled" type="button" aria-pressed="false" aria-labelledby="memory-toggle-label" aria-describedby="memory-toggle-help" class="memory-toggle interactive-btn"><span class="memory-toggle-dot" aria-hidden="true"></span><span class="memory-toggle-text">Off</span></button>
                     </div>
                     <div class="memory-switch-row memory-note-learning">
                       <div>
                         <div id="memory-notes-label" class="memory-label">Learn from feedback notes</div>
                         <p id="memory-notes-help" class="memory-muted">Share notes you submit with our AI provider to discover writing preferences. Requires personalization.</p>
                       </div>
-                      <button id="memory-learn-notes" type="button" aria-pressed="false" aria-labelledby="memory-notes-label" aria-describedby="memory-notes-help" class="feat interactive-btn px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer shrink-0">Off</button>
+                      <button id="memory-learn-notes" type="button" aria-pressed="false" aria-labelledby="memory-notes-label" aria-describedby="memory-notes-help" class="memory-toggle interactive-btn"><span class="memory-toggle-dot" aria-hidden="true"></span><span class="memory-toggle-text">Off</span></button>
                     </div>
                     <div class="memory-list-heading">
                       <span class="memory-label">Saved preferences</span>

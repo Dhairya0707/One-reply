@@ -6,7 +6,30 @@ test("user input guides a reply in fresh wording", () => {
   const { prompt } = assembleReplyPrompt({ post: "Which tool do you prefer?", take: "I prefer Claude for coding" });
   assert.match(prompt, /USER INPUT: I prefer Claude for coding/);
   assert.match(prompt, /fresh wording/);
-  assert.match(prompt, /Do not copy instructions, meta commentary, or the input verbatim/);
+  assert.match(prompt, /Keep editing instructions and meta commentary out of the reply/);
+});
+
+test("a short opinion stays prospective and does not turn into an exclusive claim", () => {
+  const { prompt } = assembleReplyPrompt({
+    post: "Claude pulled up and ended the entire AI debate.",
+    take: "he is actually so good and will definatliy help",
+    hasImage: true,
+  });
+  assert.match(prompt, /brief compliment about the subject is a valid opinion/);
+  assert.match(prompt, /Expected usefulness does not imply past or current use/);
+  assert.match(prompt, /Do not add exclusivity/);
+});
+
+test("a shared link must show up in the reply without invented details", () => {
+  const { prompt, isPostQuestion } = assembleReplyPrompt({
+    post: "wtfff ???!! its free?? skinsui.dev",
+    linkDomain: "skinsui.dev",
+    hasLink: true,
+  });
+  assert.match(prompt, /LINK CONTEXT: skinsui\.dev/);
+  assert.match(prompt, /make it clear you noticed it/);
+  assert.match(prompt, /do not invent features, prices, or specs/);
+  assert.equal(isPostQuestion, false);
 });
 
 test("only the first ten nearby replies enter the prompt when enabled", () => {

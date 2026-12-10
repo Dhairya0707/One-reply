@@ -1,15 +1,18 @@
 import {
   findActiveComposer,
+  matchesReplyComposer,
   determineInsertionAction,
   dispatchPasteEvent,
+  readComposerText,
   verifyComposerContent,
   checkAndMarkOpId,
   logInsertionStage,
   LogStage,
 } from "./core/composer-insertion.js";
 import { startInlineButtons } from "./core/inline-buttons.js";
-import { startComposerEnhance } from "./core/composer-enhance.js";
+import { replaceDraftText, startComposerEnhance } from "./core/composer-enhance.js";
 import { extractAuthorAvatar } from "./core/avatar-extractor.js";
+import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLink, getPostTextNodes, getQuoteContainer, getStatusId } from "./core/post-context.js";
 
 (() => {
   if (window.__ONE_REPLY_CONTENT_INITIALIZED__) {
@@ -295,55 +298,36 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   let selectedInlinePost = null;
   let inlineDraftRequested = false;
   let selectedPath = location.pathname;
-  const getPost = (selectedArticle = null) => {
+  const getPost = (selectedArticle = null, { useInlineSelection = true } = {}) => {
     if (selectedPath !== location.pathname) { selectedInlinePost = null; inlineDraftRequested = false; selectedPath = location.pathname; }
-    if (!selectedArticle && selectedInlinePost) {
-      if (!selectedInlinePost.article.isConnected) return selectedInlinePost.post;
-      const link = selectedInlinePost.article.querySelector('a[href*="/status/"] time')?.closest("a");
-      if (link && link.getAttribute("href")?.includes(`/status/${selectedInlinePost.post.id}`)) selectedArticle = selectedInlinePost.article;
-      else return selectedInlinePost.post;
-    }
-    const statusMatch = location.pathname.match(/\/status\/(\d+)/);
+    const statusId = getReplyTargetId(location.pathname, location.search);
+    const primaryColumn = document.querySelector('[data-testid="primaryColumn"]');
+    const pageArticles = statusId
+      ? [...(primaryColumn || document).querySelectorAll("article")].filter(
+          (article) => !article.parentElement?.closest("article") && !article.closest('[role="dialog"]'),
+        )
+      : [];
+    const focalArticle = statusId && (
+      findFocalPost(pageArticles, statusId) ||
+      (location.pathname === "/compose/post" ? document.querySelector('[role="dialog"] article') : null)
+    );
 
-    // Only extract post context when viewing a specific post page.
-    // On the home feed, profile pages, notifications, etc., there is no
-    // single focal post to detect, so return null to avoid broadcasting
-    // a random tweet from the timeline as the "current post".
-    if (!statusMatch && !selectedArticle) return null;
+    if (!selectedArticle && useInlineSelection && selectedInlinePost) {
+      const { article, post } = selectedInlinePost;
+      const articleId = article === focalArticle
+        ? statusId
+        : getStatusId(getPostStatusLink(article)?.pathname);
+      if (!article.isConnected || articleId !== post.id) return post;
+      selectedArticle = article;
+    }
 
-    let article = selectedArticle;
-    if (statusMatch && !article) {
-      article = [...document.querySelectorAll("article")].find((a) =>
-        a.querySelector(`a[href*="/status/${statusMatch[1]}"]`),
-      );
-      if (!article) {
-        // Fallback: on status page, the focal tweet is the primary article in the main column
-        const primaryCol = document.querySelector('[data-testid="primaryColumn"]');
-        if (primaryCol) {
-          article =
-            primaryCol.querySelector('article[data-testid="tweet"]') ||
-            primaryCol.querySelector("article");
-        }
-      }
-    }
-    if (!article) {
-      article = [...document.querySelectorAll("article")].find((a) => {
-        const r = a.getBoundingClientRect();
-        return r.top < innerHeight && r.bottom > 80;
-      });
-    }
+    const article = selectedArticle || focalArticle;
     if (!article) return null;
 
-    // 1. Post ID and Canonical Link
-    const link = article.querySelector('a[href*="/status/"] time')?.closest("a") || article.querySelector('a[href*="/status/"]');
-    const href = link ? link.getAttribute("href") : "";
-    const idMatch =
-      (href && href.match(/\/status\/(\d+)/)) ||
-      location.pathname.match(/\/status\/(\d+)/);
-    const id = idMatch ? idMatch[1] : null;
-    const canonicalUrl = link
-      ? new URL(href, location.origin).href
-      : location.href;
+    // On a detail page the URL identifies the focal post even if its date is unlinked.
+    const link = getPostStatusLink(article, statusId);
+    const id = article === focalArticle ? statusId : getStatusId(link?.pathname);
+    const canonicalUrl = article === focalArticle || !link ? location.href : link.href;
 
     // 2. Author display name, @handle & profile picture
     const userElem = article.querySelector('[data-testid="User-Name"]');
@@ -378,34 +362,8 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     const authorAvatarUrl = extractAuthorAvatar(article, authorHandle, getLoggedInHandle());
 
     // 3. Main post text & quoted tweet separation
-    let allTextNodes = [
-      ...article.querySelectorAll('[data-testid="tweetText"]'),
-    ];
-    if (!allTextNodes.length) {
-      const candidates = [...article.querySelectorAll('[lang], [dir="auto"]')].filter((el) =>
-        !el.closest('[role="group"], a[href*="/status/"], a[href*="/analytics"]') &&
-        (el.innerText || "").trim().length > 0,
-      );
-      allTextNodes = candidates.filter(
-        (el) => !candidates.some((other) => other !== el && other.contains(el)),
-      );
-    }
-
-    // Find any quote-tweet wrapper inside the article
-    const quoteContainer = article.querySelector(
-      '[data-testid="quoteTweet"], [data-testid="quotedTweet"]'
-    );
-
-    let mainNodes = [];
-    let quoteNodes = [];
-
-    if (quoteContainer) {
-      mainNodes = allTextNodes.filter((node) => !quoteContainer.contains(node));
-      quoteNodes = allTextNodes.filter((node) => quoteContainer.contains(node));
-    } else {
-      mainNodes = allTextNodes.length > 0 ? [allTextNodes[0]] : [];
-      quoteNodes = allTextNodes.slice(1);
-    }
+    const quoteContainer = getQuoteContainer(article);
+    const { main: mainNodes, quoted: quoteNodes } = getPostTextNodes(article, quoteContainer, authorName);
 
     let text = "";
     if (mainNodes.length > 0) {
@@ -425,12 +383,8 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
         .map((n) => extractTextFromNode(n))
         .filter(Boolean)
         .join("\n\n");
-      const quoteUserElem = article.querySelector(
-        '[role="link"] [data-testid="User-Name"], [data-testid="quoteTweet"] [data-testid="User-Name"]'
-      );
-      const quoteUser = quoteUserElem
-        ? (quoteUserElem.innerText.match(/@([A-Za-z0-9_]{1,15})/) || [])[1]
-        : "";
+      const quoteUserElem = quoteContainer?.querySelector('[data-testid="User-Name"]');
+      const quoteUser = (quoteUserElem?.innerText || "").match(/@([A-Za-z0-9_]{1,15})/)?.[1];
       quoteContext = quoteBody
         ? quoteUser
           ? `@${quoteUser}: ${quoteBody}`
@@ -453,7 +407,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       if (rawCard) {
         cardContext = rawCard.replace(/\r?\n+/g, " · ");
       }
-      const cardLink = cardElem.querySelector("a[href]");
+      const cardLink = cardElem.closest("a[href]") || cardElem.querySelector("a[href]");
       if (cardLink) {
         linkUrl = cardLink.getAttribute("href") || "";
       }
@@ -478,16 +432,25 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
     // Also check links inside the tweet text itself
     const tweetLinks = [
-      ...article.querySelectorAll('[data-testid="tweetText"] a[href]'),
-    ];
+      ...article.querySelectorAll('a[href]'),
+    ].filter(a => {
+      if (a.closest('article') !== article || quoteContainer?.contains(a)) return false;
+      if (a.closest('[role="group"], [data-testid="User-Name"]')) return false;
+      try {
+        const url = new URL(a.href);
+        return /^https?:$/.test(url.protocol) && !/(^|\.)(x|twitter)\.com$/i.test(url.hostname);
+      } catch { return false; }
+    });
+
     for (const a of tweetLinks) {
       const href = a.getAttribute("href") || "";
       const aText = (a.innerText || "").trim();
       // Skip mentions (@user) and hashtags (#tag)
       if (aText.startsWith("@") || aText.startsWith("#")) continue;
 
-      if (!linkUrl && href) {
-        linkUrl = href;
+      if (!linkUrl && /^https?:\/\//i.test(href)) {
+        const expanded = a.getAttribute("title") || "";
+        linkUrl = /^https?:\/\/[^\s]+$/i.test(expanded) ? expanded : href;
       }
       // If the link text is a domain or URL, capture it
       if (!linkDomain && aText) {
@@ -515,14 +478,14 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
         const candidate = domainMatch[1].toLowerCase().replace(/^www\./, "").replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]+$/, "");
         if (!candidate.includes("twitter.com") && !candidate.includes("x.com") && !candidate.includes("t.co")) {
           linkDomain = candidate;
-          if (!linkUrl || linkUrl.includes("t.co")) {
+          if (!linkUrl) {
             linkUrl = `https://${linkDomain}`;
           }
         }
       }
     }
 
-    if (linkDomain && (!linkUrl || linkUrl.includes("t.co"))) {
+    if (linkDomain && !linkUrl) {
       linkUrl = `https://${linkDomain}`;
     }
 
@@ -541,7 +504,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       ),
     );
     const isGif = Boolean(
-      article.querySelector('[aria-label*="GIF"], [aria-label*="gif"]') ||
+      article.querySelector('[data-testid="videoPlayer"] [aria-label*="GIF" i], [data-testid="videoComponent"] [aria-label*="GIF" i]') ||
       (videoElem &&
         videoElem.hasAttribute("loop") &&
         !article.querySelector('[data-testid="playButton"]')),
@@ -585,33 +548,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       images.unshift(videoPoster);
     }
 
-    // 5b. Conversation Parentage (The thread context above this post)
-    let parentContext = null;
-    try {
-      const sid = statusMatch ? statusMatch[1] : null;
-      if (sid && id === sid && !article.closest('[role="dialog"]')) {
-        const pageArticles = [...document.querySelectorAll('article[data-testid="tweet"], article')].filter(
-          (a) => !a.closest('[role="dialog"]')
-        );
-        const focalIndex = pageArticles.indexOf(article);
-        if (focalIndex > 0) {
-          const parentArt = pageArticles[focalIndex - 1];
-          const pUserElem = parentArt.querySelector('[data-testid="User-Name"]');
-          const pTextElem = parentArt.querySelector('[data-testid="tweetText"]');
-          if (pTextElem) {
-            let pHandle = "";
-            if (pUserElem) {
-              const m = (pUserElem.innerText || "").match(/@([A-Za-z0-9_]{1,15})/);
-              if (m) pHandle = m[1];
-            }
-            const pText = extractTextFromNode(pTextElem).slice(0, 400);
-            if (pText) {
-              parentContext = pHandle ? `@${pHandle}: "${pText}"` : `"${pText}"`;
-            }
-          }
-        }
-      }
-    } catch {}
+    const parentContext = collectParentContext(pageArticles, article, extractTextFromNode, isAdOrPromotedArticle);
 
     // Fallback if text is empty but card or media is attached
     if (!text) {
@@ -628,12 +565,11 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
     const threadComments = [];
     const contextArticles = [];
     try {
-      if (isContextAwarenessEnabled && statusMatch && id === statusMatch[1]) {
-        const allArticles = [...document.querySelectorAll('article[data-testid="tweet"], article')];
-        const mainIndex = allArticles.indexOf(article);
+      if (isContextAwarenessEnabled && article === focalArticle) {
+        const mainIndex = pageArticles.indexOf(article);
         if (mainIndex !== -1) {
           // Collect up to 10 loaded replies, skipping promoted posts.
-          const subsequentArticles = allArticles.slice(mainIndex + 1, mainIndex + 51);
+          const subsequentArticles = pageArticles.slice(mainIndex + 1, mainIndex + 51);
           for (const replyArticle of subsequentArticles) {
             if (threadComments.length >= 10) break;
             if (isAdOrPromotedArticle(replyArticle)) continue;
@@ -647,8 +583,10 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
               const parts = (replyUserEl.innerText || "").split("@");
               if (parts[0]) replyName = parts[0].trim();
             }
-            const replyTextEl = replyArticle.querySelector('[data-testid="tweetText"]');
-            let replyText = replyTextEl ? extractTextFromNode(replyTextEl) : "";
+            let replyText = getPostTextNodes(replyArticle).main
+              .map(extractTextFromNode)
+              .filter(Boolean)
+              .join("\n\n");
 
             const replyGif = replyArticle.querySelector('[aria-label*="GIF"], [aria-label*="gif"]');
             const replyImg = replyArticle.querySelector('img[alt]');
@@ -696,7 +634,9 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       linkDomain: linkDomain || null,
       hasLink,
       quoteContext: quoteContext || null,
-      parentContext: parentContext || null,
+      parentContext: parentContext.text,
+      parentImageUrl: parentContext.imageUrl,
+      parentCount: parentContext.count,
       hasImage,
       hasVideo,
       isGif,
@@ -715,19 +655,15 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   const syncContextAwarenessSetting = () => {
     try {
       chrome.storage?.local?.get(["oneReplyDials", "dials"], (res) => {
-        const val =
-          res?.oneReplyDials?.contextAware ?? res?.dials?.contextAware;
-        if (typeof val === "boolean") {
-          isContextAwarenessEnabled = val;
-          if (!isContextAwarenessEnabled) {
-            clearThreadContextHighlights();
-          }
+        const saved = res?.oneReplyDials || res?.dials;
+        const enabled = (saved?.contextAware ?? saved?.features?.context) !== false;
+        if (enabled !== isContextAwarenessEnabled) {
+          isContextAwarenessEnabled = enabled;
+          publishPostContext();
         }
       });
     } catch {}
   };
-
-  syncContextAwarenessSetting();
 
   try {
     chrome.storage?.onChanged?.addListener((changes, areaName) => {
@@ -1163,6 +1099,12 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       const opId = message.opId || `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const textToInsert = message.text || "";
       const targetPostId = message.postId || null;
+      const replaceExisting = message.replaceExisting === true;
+
+      if (!textToInsert.trim() || (replaceExisting && !targetPostId)) {
+        sendResponse({ success: false, error: "Open an X post and select a draft first." });
+        return false;
+      }
 
       logInsertionStage(LogStage.RECEIVED, opId);
 
@@ -1177,66 +1119,21 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
       (async () => {
         logInsertionStage(LogStage.OPERATION_STARTED, opId);
 
-        // 1. Locate active X reply composer (modal popup has priority over background inline)
-        let { element: composer, type: composerType } = findActiveComposer(document);
+        const matchesTarget = (element) =>
+          matchesReplyComposer(element, targetPostId, location, replaceExisting);
 
-        // Do not insert into an unrelated open composer.
-        if (composer && targetPostId) {
-          const dialog = composer.closest('[role="dialog"]');
-          const matchesDialog = dialog?.querySelector(`a[href*="/status/${targetPostId}"] time`);
-          const matchesPage = !dialog && location.pathname.match(/\/status\/(\d+)/)?.[1] === targetPostId;
-          if (!matchesDialog && !matchesPage) {
-            sendResponse({ success: false, error: "Close the open reply composer, then try again." });
-            return;
-          }
+        const active = findActiveComposer(document);
+        if (active.type === "modal" && !matchesTarget(active.element)) {
+          sendResponse({ success: false, error: "Close the reply dialog for the other post, then try again." });
+          return;
         }
-
-        // 2. If no composer is mounted, locate the focal tweet and click its native reply button
+        const { element: composer, type: composerType } = findActiveComposer(document, matchesTarget);
         if (!composer) {
-          let targetArticle = null;
-          if (targetPostId) {
-            targetArticle = [...document.querySelectorAll("article")].find((a) =>
-              a.querySelector(`a[href*="/status/${targetPostId}"] time`),
-            );
-          }
-          if (!targetArticle && targetPostId) {
-            sendResponse({ success: false, error: "The selected post is no longer visible. Open it again to insert your reply." });
-            return;
-          }
-          if (!targetArticle) {
-            const statusMatch = location.pathname.match(/\/status\/(\d+)/);
-            if (statusMatch) {
-              const primaryCol = document.querySelector('[data-testid="primaryColumn"]');
-              if (primaryCol) {
-                targetArticle =
-                  primaryCol.querySelector('article[data-testid="tweet"]') ||
-                  primaryCol.querySelector("article");
-              }
-            }
-          }
-          if (!targetArticle) {
-            targetArticle = [...document.querySelectorAll("article")].find((a) => {
-              const r = a.getBoundingClientRect();
-              return r.top < innerHeight && r.bottom > 80;
-            });
-          }
-
-          if (targetArticle) {
-            const replyBtn = targetArticle.querySelector('[data-testid="reply"], button[aria-label*="Reply" i], [role="button"][aria-label*="Reply" i]');
-            if (replyBtn) {
-              replyBtn.click();
-              // Poll up to 1000ms for X's modal or inline composer to mount
-              for (let i = 0; i < 20; i++) {
-                await new Promise((r) => setTimeout(r, 50));
-                const found = findActiveComposer(document);
-                if (found.element) {
-                  composer = found.element;
-                  composerType = found.type;
-                  break;
-                }
-              }
-            }
-          }
+          sendResponse({
+            success: false,
+            error: "Open the post and wait for its reply box to load, then try again.",
+          });
+          return;
         }
 
         // 3. If composer found, safely focus and insert using Draft.js native pipeline
@@ -1244,10 +1141,9 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
           logInsertionStage(LogStage.TARGET_IDENTIFIED, opId, { type: composerType });
 
           try {
-            const currentContent = (composer.tagName === "TEXTAREA" || composer.tagName === "INPUT"
-              ? composer.value
-              : composer.textContent || composer.innerText) || "";
-            const decision = determineInsertionAction(currentContent, textToInsert, lastInsertedDraft);
+            const decision = determineInsertionAction(
+              readComposerText(composer), textToInsert, lastInsertedDraft, { replaceExisting },
+            );
 
             if (decision.action === "skip") {
               logInsertionStage(LogStage.COMPLETED, opId, { skipped: true, reason: decision.reason });
@@ -1255,22 +1151,14 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
               return;
             }
 
-            const pasteMode = decision.action === "replace_previous" ? "replace" : "cursor";
+            const pasteMode = replaceExisting || decision.action === "replace_previous" ? "replace" : "cursor";
+            const verifyExact = pasteMode === "replace";
 
-            // Dispatch single native-like paste event with DataTransfer payload.
-            // Draft.js intercepts this via its internal editOnPaste / handlePastedText handler.
-            // Because this is a synthetic event (isTrusted: false), Chrome never triggers
-            // native DOM insertion, preventing double text insertion.
-            // Draft.js updates its EditorState cleanly:
-            // - Preserves <div data-contents="true"> and <span data-offset-key>
-            // - Automatically hides the .public-DraftEditorPlaceholder-root
-            // - Enables the native "Reply" button ([data-testid="tweetButtonInline"])
-            // - Preserves single-character Backspace / Delete behavior
             logInsertionStage(LogStage.UPDATE_DISPATCHED, opId, { mode: pasteMode, action: decision.action });
             dispatchPasteEvent(composer, textToInsert, pasteMode);
 
             // Wait for React to process batched render and reconcile into DOM
-            const isVerified = await verifyComposerContent(composer, textToInsert, 220);
+            const isVerified = await verifyComposerContent(composer, textToInsert, 220, verifyExact);
             logInsertionStage(LogStage.VERIFIED, opId, { verified: isVerified });
 
             if (isVerified) {
@@ -1281,21 +1169,32 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
               return;
             }
 
-            // Fallback ONLY if paste event was completely ignored (isVerified === false after waiting)
-            // Use execCommand('insertText') without destroying DOM nodes
-            logInsertionStage(LogStage.UPDATE_DISPATCHED, opId, { mode: "execCommand_fallback" });
-            if (pasteMode === "replace") {
-              document.execCommand("selectAll", false, null);
+            // Retry against the same composer. Scope the selection to the editor.
+            if (!composer.isConnected || !matchesTarget(composer) || findActiveComposer(document, matchesTarget).element !== composer) {
+              sendResponse({ success: false, error: "The X reply composer changed. Try inserting again." });
+              return;
             }
-            document.execCommand("insertText", false, textToInsert);
+            logInsertionStage(LogStage.UPDATE_DISPATCHED, opId, { mode: "editor_fallback" });
+            if (verifyExact) {
+              replaceDraftText(composer, textToInsert);
+            } else {
+              composer.focus();
+              if (composer.ownerDocument.activeElement === composer) {
+                composer.ownerDocument.execCommand("insertText", false, textToInsert);
+              }
+            }
 
-            const fallbackVerified = await verifyComposerContent(composer, textToInsert, 150);
+            const fallbackVerified = await verifyComposerContent(composer, textToInsert, 150, verifyExact);
             logInsertionStage(LogStage.VERIFIED, opId, { fallbackVerified });
+            if (!fallbackVerified) {
+              sendResponse({ success: false, error: "Could not verify the draft in the X reply box." });
+              return;
+            }
 
             lastInsertedDraft = textToInsert;
             composer.scrollIntoView({ behavior: "smooth", block: "nearest" });
             logInsertionStage(LogStage.COMPLETED, opId, { success: true, fallback: true });
-            sendResponse({ success: true, opId, inserted: true, verified: fallbackVerified });
+            sendResponse({ success: true, opId, inserted: true, verified: true });
             return;
           } catch (err) {
             logInsertionStage(LogStage.FAILED, opId, { error: err.message });
@@ -1333,12 +1232,8 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
 
     if (message?.type === "SET_CONTEXT_AWARENESS") {
       isContextAwarenessEnabled = Boolean(message.enabled);
-      if (!isContextAwarenessEnabled) {
-        clearThreadContextHighlights();
-      } else {
-        lastPostKey = "";
-        publishPostContext();
-      }
+      if (!isContextAwarenessEnabled) clearThreadContextHighlights();
+      publishPostContext();
       sendResponse({ success: true, enabled: isContextAwarenessEnabled });
       return false;
     }
@@ -1352,13 +1247,16 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   });
 
   if (isXPage) startComposerEnhance({ send: safeSendMessage, openPanel: () => safeSendMessage({ type: "OPEN_INLINE_REPLY" }), getPostContext: (composer) => {
-    if (composer.closest('[role="dialog"]')) return null;
-    const id = location.pathname.match(/^\/[^/]+\/status\/(\d+)/)?.[1];
-    if (!id) return null;
-    const article = [...document.querySelectorAll('article[data-testid="tweet"], article')].find(a =>
-      [...a.querySelectorAll('a[href*="/status/"]')].some(link => link.closest('article') === a && link.pathname.match(/\/status\/(\d+)/)?.[1] === id)
-    );
-    return article ? (getPost(article)?.text?.slice(0, 4000) || null) : null;
+    const dialog = composer.closest('[role="dialog"]');
+    if (dialog) {
+      // Reply modal: the post being replied to is the article inside the dialog.
+      const article = dialog.querySelector('article[data-testid="tweet"], article');
+      if (!article) return null;
+      const modalPost = getPost(article);
+      const pagePost = getPost(null, { useInlineSelection: false });
+      return modalPost?.id && pagePost?.id === modalPost.id ? pagePost : modalPost;
+    }
+    return getPost(null, { useInlineSelection: false });
   } });
 
   startInlineButtons({
@@ -1380,7 +1278,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   let lastPostKey = "";
   const publishPostContext = () => {
     const post = getPost();
-    const key = post ? JSON.stringify([post.id || post.url, post.text, post.threadComments]) : "";
+    const key = post ? JSON.stringify(post) : "";
     if (key === lastPostKey) return;
     clearThreadContextHighlights();
     lastPostKey = key;
@@ -1394,6 +1292,7 @@ import { extractAuthorAvatar } from "./core/avatar-extractor.js";
   });
 
   publishPostContext();
+  syncContextAwarenessSetting();
   new MutationObserver(() => {
     clearTimeout(window.__onereplyTimer);
     window.__onereplyTimer = setTimeout(publishPostContext, 250);

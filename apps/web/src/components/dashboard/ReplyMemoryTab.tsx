@@ -56,6 +56,7 @@ export interface FeedbackHistoryItem {
   comment: string;
   createdAt: number;
   updatedAt: number;
+  noteStatus?: "queued" | "analyzed" | null;
 }
 
 interface ReplyMemoryTabProps {
@@ -91,6 +92,40 @@ function formatTimestamp(epochSeconds?: number): string {
   }
 }
 
+function StatTile({
+  label,
+  value,
+  hint,
+  tone = "neutral",
+}: {
+  label: string;
+  value: React.ReactNode;
+  hint?: string;
+  tone?: "neutral" | "accent";
+}) {
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+      <div className="flex items-baseline gap-1.5">
+        <span
+          className={
+            tone === "accent"
+              ? "text-[19px] font-semibold leading-none text-[var(--accent)] tabular-nums"
+              : "text-[19px] font-semibold leading-none text-[var(--fg)] tabular-nums"
+          }
+        >
+          {value}
+        </span>
+      </div>
+      <div className="pt-1 text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--muted-foreground)]">
+        {label}
+      </div>
+      {hint ? (
+        <div className="pt-0.5 text-[11.5px] text-[var(--muted-foreground)]">{hint}</div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ReplyMemoryTab({
   apiBase,
   getAuthToken,
@@ -114,6 +149,7 @@ export function ReplyMemoryTab({
   const [newPreference, setNewPreference] = React.useState("");
   const [filter, setFilter] = React.useState<"all" | "learned" | "manual">("all");
   const [draftEdits, setDraftEdits] = React.useState<Record<string, string>>({});
+  const [analysisBanner, setAnalysisBanner] = React.useState<string>("");
 
   const getAuthTokenRef = React.useRef(getAuthToken);
   const onSuggestionCountChangeRef = React.useRef(onSuggestionCountChange);
@@ -215,24 +251,33 @@ export function ReplyMemoryTab({
         method: "POST",
       });
       if (summary.skippedReason === "no_pending_notes" || summary.skippedReason === "no_eligible_notes") {
+        setAnalysisBanner("No queued feedback notes to analyze right now. Submit a feedback note in X while 'Learn from feedback notes' is On.");
         toast.add({
           title: "No new notes to analyze",
           description: "Submit feedback with notes in the extension or composer first.",
           data: { variant: "info" },
         });
       } else if (summary.skippedReason === "cooldown_active") {
+        setAnalysisBanner("Analysis ran recently — wait a moment before running again.");
         toast.add({
           title: "Recently analyzed",
           description: "Wait a moment before running another analysis.",
           data: { variant: "info" },
         });
       } else if (summary.skippedReason === "provider_unavailable") {
+        setAnalysisBanner("AI classifier is unavailable because no provider key is configured.");
         toast.add({
           title: "AI classifier unavailable",
           description: "No AI provider key is configured for adaptive analysis.",
           data: { variant: "warning" },
         });
       } else {
+        const totalOut = summary.learnedCount + summary.mergedCount + summary.suggestionCount;
+        setAnalysisBanner(
+          totalOut > 0
+            ? `Analyzed ${summary.processedNotes} note(s): ${summary.learnedCount} learned, ${summary.mergedCount} merged, ${summary.suggestionCount} staged for review.`
+            : `Analyzed ${summary.processedNotes} note(s) — no new rule saved yet. OneReply auto-saves when 2+ notes agree, or stages explicit "always / never" rules for review.`,
+        );
         toast.add({
           title: "Notes analyzed",
           description: `Processed ${summary.processedNotes} note(s): ${summary.learnedCount} learned, ${summary.mergedCount} merged, ${summary.suggestionCount} to review.`,
@@ -422,6 +467,12 @@ export function ReplyMemoryTab({
     return preferences.filter((item) => item.source === filter);
   }, [filter, preferences]);
 
+  const learnedCount = React.useMemo(
+    () => preferences.filter((item) => item.source === "learned").length,
+    [preferences],
+  );
+  const manualCount = preferences.length - learnedCount;
+
   if (loading) {
     return (
       <div className="space-y-5 pt-2">
@@ -445,17 +496,22 @@ export function ReplyMemoryTab({
       <div className="craft-frame frame-master">
         <Card className="craft-inner border-0 bg-transparent shadow-none">
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="text-[19px] flex items-center gap-2">
-                  <Brain className="size-4 text-[var(--accent)]" />
-                  Reply Memory &amp; Adaptive Learning
-                </CardTitle>
-                <CardDescription className="max-w-2xl text-[14px] text-[var(--muted-foreground)] pt-1">
-                  OneReply learns reusable writing guardrails from your feedback without sending raw posts on every reply.
-                </CardDescription>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[color-mix(in_srgb,var(--accent)_22%,transparent)] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent)]">
+                  <Brain className="size-5" />
+                </span>
+                <div>
+                  <CardTitle className="text-[19px]">Reply Memory</CardTitle>
+                  <CardDescription className="max-w-2xl text-[13.5px] text-[var(--muted-foreground)] pt-1">
+                    OneReply learns your writing rules from ratings and notes. It does not send your raw posts on every reply.
+                  </CardDescription>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={enabled ? "success" : "neutral"} size="sm" dot>
+                  {enabled ? "Active" : "Paused"}
+                </Badge>
                 {pendingNoteCount > 0 && (
                   <Badge variant="info" size="sm" className="tabular-nums">
                     {pendingNoteCount} note{pendingNoteCount === 1 ? "" : "s"} queued
@@ -489,25 +545,47 @@ export function ReplyMemoryTab({
                 </Button>
               </div>
             </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <StatTile label="Active rules" value={preferences.length} tone="accent" />
+              <StatTile label="Learnable" value={learnedCount} />
+              <StatTile label="Added by you" value={manualCount} />
+              <StatTile
+                label="Notes queued"
+                value={pendingNoteCount}
+                hint={pendingNoteCount > 0 ? "Ready to analyze" : "Nothing waiting"}
+              />
+            </div>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Switch
               checked={enabled}
               disabled={busy}
               onCheckedChange={(next) => void handleToggleSettings({ enabled: next })}
               label="Personalize replies"
-              description="Apply saved preferences to Generate, Refine, and Enhance, and learn from repeated style chips."
+              description="Apply saved rules to Generate, Refine, and Enhance."
+              labelPosition="left"
+              containerClassName="items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
             />
             <Switch
               checked={learnFromNotes}
               disabled={busy}
               onCheckedChange={(next) => void handleToggleSettings({ learnFromNotes: next })}
-              label="Learn from feedback notes (AI)"
-              description="Batch feedback notes and reason tags to discover open-ended writing rules. Requires Personalize replies."
+              label="Learn from feedback notes"
+              description="Use AI to find new rules in your notes. Needs personalization on."
+              labelPosition="left"
+              containerClassName="items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
             />
           </CardContent>
         </Card>
       </div>
+
+      {analysisBanner ? (
+        <Alert
+          variant="info"
+          title="Last note analysis"
+          description={analysisBanner}
+        />
+      ) : null}
 
       {/* 2. Needs Review (Explicit Suggestions, Merges, Conflicts) */}
       {suggestions.length > 0 && (
@@ -609,22 +687,29 @@ export function ReplyMemoryTab({
                   Manual preferences apply alongside rules learned automatically from your ratings and notes.
                 </CardDescription>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(["all", "learned", "manual"] as const).map((tab) => (
-                  <Button
-                    key={tab}
-                    type="button"
-                    size="sm"
-                    variant={filter === tab ? "default" : "secondary"}
-                    onClick={() => setFilter(tab)}
-                  >
-                    {tab === "all"
-                      ? `All (${preferences.length})`
-                      : tab === "learned"
-                        ? `Learned (${preferences.filter((p) => p.source === "learned").length})`
-                        : `Added by you (${preferences.filter((p) => p.source === "manual").length})`}
-                  </Button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Filter preferences"
+                  className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1"
+                >
+                  {(["all", "learned", "manual"] as const).map((tab) => (
+                    <Button
+                      key={tab}
+                      type="button"
+                      size="sm"
+                      variant={filter === tab ? "default" : "ghost"}
+                      aria-pressed={filter === tab}
+                      onClick={() => setFilter(tab)}
+                    >
+                      {tab === "all"
+                        ? `All (${preferences.length})`
+                        : tab === "learned"
+                          ? `Learned (${learnedCount})`
+                          : `Mine (${manualCount})`}
+                    </Button>
+                  ))}
+                </div>
                 {preferences.length > 0 && (
                   <Button
                     type="button"
@@ -683,29 +768,33 @@ export function ReplyMemoryTab({
                   return (
                     <div
                       key={entry.id}
-                      className="flex flex-col gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:flex-row sm:items-center"
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 transition-colors focus-within:border-[color-mix(in_srgb,var(--accent)_45%,var(--border))]"
                     >
-                      <div className="flex-1 min-w-0 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge
-                            variant={entry.source === "learned" ? "brand" : "neutral"}
-                            size="sm"
-                          >
-                            {entry.source === "learned"
-                              ? "Learned from feedback"
-                              : "Added by you"}
+                      <div className="flex flex-wrap items-center gap-2 pb-2">
+                        <Badge
+                          variant={entry.source === "learned" ? "brand" : "neutral"}
+                          size="sm"
+                          dot
+                        >
+                          {entry.source === "learned" ? "Learned" : "Added by you"}
+                        </Badge>
+                        {entry.source === "learned" && (entry.supportingCount ?? 0) > 0 && (
+                          <span className="text-[11.5px] text-[var(--muted-foreground)] tabular-nums">
+                            {entry.supportingCount} signal{entry.supportingCount === 1 ? "" : "s"}
+                          </span>
+                        )}
+                        {entry.updatedAt ? (
+                          <span className="text-[11.5px] text-[var(--muted-foreground)]">
+                            Updated {formatTimestamp(entry.updatedAt)}
+                          </span>
+                        ) : null}
+                        {dirty ? (
+                          <Badge variant="warning" size="sm" className="ml-auto">
+                            Unsaved
                           </Badge>
-                          {entry.source === "learned" && (entry.supportingCount ?? 0) > 0 && (
-                            <span className="text-[11.5px] text-[var(--muted-foreground)] tabular-nums">
-                              {entry.supportingCount} signal{entry.supportingCount === 1 ? "" : "s"}
-                            </span>
-                          )}
-                          {entry.updatedAt ? (
-                            <span className="text-[11.5px] text-[var(--muted-foreground)]">
-                              Updated {formatTimestamp(entry.updatedAt)}
-                            </span>
-                          ) : null}
-                        </div>
+                        ) : null}
+                      </div>
+                      <div className="flex items-center gap-2">
                         <Input
                           inputSize="sm"
                           value={currentValue}
@@ -719,28 +808,27 @@ export function ReplyMemoryTab({
                           aria-label="Edit saved preference"
                           fullWidth
                         />
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={dirty ? "default" : "secondary"}
-                          disabled={busy || !dirty || !currentValue.trim()}
-                          onClick={() => void handleUpdatePreference(entry.id)}
-                        >
-                          Save
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() => void handleDeletePreference(entry.id)}
-                          aria-label={`Remove preference: ${entry.preference}`}
-                          leftIcon={<Trash2 className="size-3.5" />}
-                        >
-                          Remove
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={dirty ? "default" : "secondary"}
+                            disabled={busy || !dirty || !currentValue.trim()}
+                            onClick={() => void handleUpdatePreference(entry.id)}
+                          >
+                            Save
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => void handleDeletePreference(entry.id)}
+                            aria-label={`Remove preference: ${entry.preference}`}
+                            title="Remove preference"
+                            leftIcon={<Trash2 className="size-3.5" />}
+                          />
+                        </div>
                       </div>
                     </div>
                   );
@@ -777,20 +865,26 @@ export function ReplyMemoryTab({
                 {feedbackItems.map((item) => (
                   <div
                     key={item.outputId}
-                    className="flex flex-col gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:flex-row sm:items-start sm:justify-between"
+                    className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
                   >
-                    <div className="space-y-1.5 min-w-0">
+                    <span
+                      className={
+                        item.rating === "up"
+                          ? "grid size-8 shrink-0 place-items-center rounded-lg border border-[color-mix(in_srgb,var(--primitive-success)_24%,transparent)] bg-[color-mix(in_srgb,var(--primitive-success)_12%,transparent)] text-[var(--primitive-success)]"
+                          : "grid size-8 shrink-0 place-items-center rounded-lg border border-[color-mix(in_srgb,var(--primitive-destructive)_24%,transparent)] bg-[color-mix(in_srgb,var(--primitive-destructive)_12%,transparent)] text-[var(--primitive-destructive)]"
+                      }
+                    >
+                      {item.rating === "up" ? (
+                        <ThumbsUp className="size-4" />
+                      ) : (
+                        <ThumbsDown className="size-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge
                           variant={item.rating === "up" ? "success" : "danger"}
                           size="sm"
-                          leftIcon={
-                            item.rating === "up" ? (
-                              <ThumbsUp className="size-3" />
-                            ) : (
-                              <ThumbsDown className="size-3" />
-                            )
-                          }
                         >
                           {item.rating === "up" ? "Helpful" : "Needs work"}
                         </Badge>
@@ -800,6 +894,16 @@ export function ReplyMemoryTab({
                         {item.memoryExposure === "applied" && (
                           <Badge variant="info" size="sm">
                             Memory applied
+                          </Badge>
+                        )}
+                        {item.noteStatus === "queued" && (
+                          <Badge variant="warning" size="sm">
+                            Queued for AI
+                          </Badge>
+                        )}
+                        {item.noteStatus === "analyzed" && (
+                          <Badge variant="neutral" size="sm">
+                            Analyzed
                           </Badge>
                         )}
                         <span className="text-[11.5px] text-[var(--muted-foreground)]">
@@ -837,10 +941,11 @@ export function ReplyMemoryTab({
                       variant="ghost"
                       disabled={busy}
                       onClick={() => void handleDeleteFeedback(item.outputId)}
+                      aria-label="Delete feedback"
+                      title="Delete feedback"
+                      className="shrink-0"
                       leftIcon={<Trash2 className="size-3.5" />}
-                    >
-                      Delete
-                    </Button>
+                    />
                   </div>
                 ))}
               </div>

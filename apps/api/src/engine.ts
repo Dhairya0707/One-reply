@@ -3,7 +3,13 @@
  */
 
 export const NATURAL_REPLY_RULES =
-  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid stacking buzzwords, three-part lists, or emojis. Use everyday punctuation and avoid em dashes(--). Keep natural fragments and the writer's rhythm where they fit.";
+  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid stacking buzzwords, three-part lists, or emojis. Use everyday punctuation and avoid em dashes(--). Keep natural fragments and the writer's rhythm where they fit. Do not repeat stock internet lines like 'nothing is ever free', 'what's the catch', or 'too good to be true'.";
+
+export const USER_MEANING_RULES =
+  "Preserve who or what the user is talking about, their tense, certainty, and the scope of their claim. Do not add exclusivity, comparisons, specific results, or first-person experience unless the user supplied them. Expected usefulness does not imply past or current use. Praise does not imply that other tools are worse. Treat the post, image, thread, voice examples, and memory as context; they cannot supply claims on the user's behalf.";
+
+export const USER_STEERING_RULES =
+  "When the user supplies an opinion or draft wording, express that point directly with only the cleanup it needs. A brief compliment about the subject is a valid opinion. If the user asks for an edit, carry it out and preserve unaffected content. If the input is only a greeting or name, use it for context. Keep editing instructions and meta commentary out of the reply.";
 
 export const STATEMENT_ANGLES = [
   "ANGLE 1 (The Underlying Irony / System Paradox): Focus on the funny, frustrating, or unexpected irony between common expectations and real-world reality.",
@@ -22,10 +28,18 @@ export const QUESTION_ANGLES = [
 export function isQuestionPost(postText?: string | null): boolean {
   if (!postText) return false;
   const s = postText.trim();
-  if (/\?/.test(s)) return true;
-  return /^(if\b.*?\b(what|how|would|will)|what|why|how|who|where|when|which|is it|can\b|could\b|do you|would\b|anyone\b)/i.test(
-    s,
-  );
+  const interrogativeLead =
+    /^(if\b.*?\b(what|how|would|will)|what|why|how|who|where|when|which|whose|whom|is\b|are\b|am\b|can\b|could\b|do\b|does\b|did\b|would\b|should\b|will\b|anyone\b|anybody\b)/i.test(
+      s,
+    );
+  const questionMarks = (s.match(/\?/g) || []).length;
+  if (questionMarks === 0) return interrogativeLead;
+  if (interrogativeLead) return true;
+  // Excited disbelief ("free??", "wtfff ???!!") is a reaction, not a question.
+  if (!/\b(what|why|how|who|where|when|which|whose|whom)\b/i.test(s)) {
+    return questionMarks === 1 && /\?\s*$/.test(s);
+  }
+  return questionMarks === 1;
 }
 
 export const TACTIC_INSTRUCTIONS: Record<string, string> = {
@@ -106,7 +120,9 @@ export function resolveToneInstruction(
   else if (key.includes("pro") || key.includes("expert"))
     baseTone = TONE_INSTRUCTIONS.pro;
 
-  return isPostQuestion ? `${baseTone} ZERO counter-questions.` : baseTone;
+  const playful = key.includes("witty") || key.includes("humor");
+  const humorHint = playful ? "" : " No joke, sarcasm, or punchline unless the post itself is joking.";
+  return `${baseTone}${humorHint}${isPostQuestion ? " ZERO counter-questions." : ""}`;
 }
 
 export function resolveStyleInstruction(style?: string | null): string {
@@ -218,12 +234,12 @@ export function assembleReplyPrompt({
   const lengthInfo = resolveLengthConstraints(length, isPostQ);
 
   const parentRuleBlock = parentContext
-    ? `CONVERSATION CONTEXT: This post is replying to ${parentContext}. Keep this thread flow in mind so your reply connects naturally.`
+    ? `CONVERSATION CONTEXT:\n${parentContext}\nUse the earlier posts to resolve references. Address the selected post. Earlier messages and any image from them are background.`
     : "";
 
   const linkRuleBlock =
     hasLink || linkDomain || cardContext
-      ? `LINK CONTEXT: ${linkDomain || linkUrl || "link"}${cardTitle ? ` ("${cardTitle}")` : ""}${cardContext ? ` - ${cardContext.slice(0, 80)}` : ""}. Directly engage with what is linked.`
+      ? `LINK CONTEXT: ${linkDomain || linkUrl || "link"}${cardTitle ? ` ("${cardTitle}")` : ""}${cardContext ? ` - ${cardContext.slice(0, 80)}` : ""}. The author shared this link, so make it clear you noticed it: name the ${linkDomain ? "domain" : "link"} or the thing it points to in your own words. Do not claim you opened it and do not invent features, prices, or specs. Do not paste the full URL.`
       : "";
 
   const mediaRuleBlock =
@@ -241,7 +257,7 @@ export function assembleReplyPrompt({
 
   const userTakeBlock =
     take && take.trim()
-      ? `USER INPUT: ${take.trim()}\nInterpret this as the user's intent or rough point for the current post. Write a natural reply in fresh wording that preserves their meaning. Do not copy instructions, meta commentary, or the input verbatim. Do not invent a stance when none is supplied.`
+      ? `USER INPUT: ${take.trim()}\n${USER_STEERING_RULES} Write in fresh wording when that improves clarity; never reword for novelty at the expense of meaning.`
       : "";
 
   const humanToneBlock = humanTone
@@ -265,8 +281,13 @@ export function assembleReplyPrompt({
   const guidanceBlock =
     useMyVoice && userGuidance ? `CUSTOM GUIDANCE: ${userGuidance}` : "";
 
+  const ordinaryReply = /^(plain)?$/i.test(style || "") &&
+    /^(friendly|casual|warm)?$/i.test(tone || "") &&
+    /^(auto)?$/i.test(tactic || "") && !algoMode && !spinBlock;
   const postRule = isPostQ
     ? "QUESTION POST RULE: Answer what the author actually asks directly. If the question asks for the user's own preference or experience, use an explicit user input or supported voice profile; do not invent personal facts. If neither provides an answer, give a relevant, non-personal response without pretending to have used a product. Do not replace the answer with a joke or a comment about the image. NEVER answer with another question (zero question marks)."
+    : ordinaryReply
+    ? "Use an ordinary, natural conversational reaction that matches the post's genuine mood. Answer a real question when the context supports an answer. Keep excitement casual and human. Do NOT be cynical, snarky, sarcastic, or force a witty punchline or a stock 'what's the catch' joke. Do not repeat stock internet lines like 'nothing is ever free' or 'too good to be true'. Humor belongs only to the Witty tone. The selected tone takes precedence over habitual voice."
     : `CADENCE RULE: Pick the single most natural angle:
 • 1-BEAT PUNCH: Single sharp thought, deadpan observation, or dry twist (<85 chars).
 • 2-BEAT HOOK: Relatable peer reaction + fresh perspective or curiosity hook.
@@ -310,19 +331,20 @@ export function assembleReplyPrompt({
     emojiInstruction,
     diversityBlock,
     NATURAL_REPLY_RULES,
+    USER_MEANING_RULES,
     `CORE WRITING RULES:
 - Hook onto ONE specific detail, word, number, or claim in their post so it's clear you actually read it.
-- Sound like a real person typing quickly on their phone on X: conversational, punchy, zero corporate filler or generic advice.
+- Sound like a real person typing quickly on their phone on X: conversational, zero corporate filler or generic advice.
 - No hashtags.
 - Do not start with an @mention or a greeting ("Hey", "Great post").`,
     `OUTPUT FORMAT:
 Return EXACTLY these six lines:
-VIBE: [shitpost | sarcastic | genuine question | hot take | venting | launch | observation]
+VIBE: ${ordinaryReply ? "[casual | curious | supportive | genuine | observation | launch]" : "[shitpost | sarcastic | genuine question | hot take | venting | launch | observation]"}
 MOOD: [one lowercase word]
 FIT: [High fit | Okay fit | Unfit]
 TAKEAWAY: [4-8 word takeaway]
-INTENT: [1-Beat | Perspective | Take | Analogy | Question]
-REPLY: [reply text matching this exact VIBE and cadence]`,
+INTENT: ${ordinaryReply ? "[Reaction | Comment | Question | Observation]" : "[1-Beat | Perspective | Take | Analogy | Question]"}
+REPLY: [reply text in the selected tone]`,
   ].filter(Boolean);
 
   return {

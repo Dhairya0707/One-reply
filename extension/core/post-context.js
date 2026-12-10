@@ -1,0 +1,125 @@
+const quoteSelector = '[data-testid="quoteTweet"], [data-testid="quotedTweet"]';
+const authorSelector = '[data-testid="User-Name"]';
+const metadataSelector = [
+  authorSelector,
+  '[data-testid="socialContext"]',
+  '[data-testid="tweetPhoto"]',
+  '[data-testid^="card."]',
+  '[role="group"]',
+  '[role="button"]',
+  'button',
+  'time',
+].join(", ");
+
+export function getQuoteContainer(article) {
+  const author = article.querySelector(authorSelector);
+  return [...article.querySelectorAll(`${quoteSelector}, [role="link"]`)].find(
+    (node) => node.closest("article") === article &&
+      (node.matches(quoteSelector) || (node.querySelector(authorSelector) && !node.contains(author))),
+  );
+}
+
+export function getPostTextNodes(article, quote = getQuoteContainer(article), authorName = "") {
+  const isQuote = (node) => Boolean(quote?.contains(node));
+  const belongsToPost = (node) => node.closest("article") === article || isQuote(node);
+  const textNodes = [...article.querySelectorAll('[data-testid="tweetText"]')]
+    .filter(belongsToPost);
+  const main = textNodes.filter((node) => !isQuote(node));
+  const quoted = textNodes.filter(isQuote);
+
+  if (!main.length || (quote && !quoted.length)) {
+    const fallbackExclusions = `${metadataSelector}, a[href*="/status/"], a[href*="/analytics"]`;
+    const fallback = [...article.querySelectorAll('[lang], [dir="auto"]')].filter((node) => {
+      if (!belongsToPost(node) || node.closest(fallbackExclusions) || node.querySelector(metadataSelector)) {
+        return false;
+      }
+      const text = (node.innerText || node.textContent || "").trim();
+      // Some X layouts expose the display name as a profile link outside User-Name.
+      return Boolean(text) && (isQuote(node) || !node.closest('a[href]') || text !== authorName);
+    });
+    const outermost = fallback.filter((node) => !fallback.some(
+      (other) => other !== node && isQuote(other) === isQuote(node) && other.contains(node),
+    ));
+    if (!main.length) main.push(...outermost.filter((node) => !isQuote(node)));
+    if (quote && !quoted.length) quoted.push(...outermost.filter(isQuote));
+  }
+  return { main, quoted };
+}
+
+export function getStatusId(path) {
+  return path?.match(/\/status\/(\d+)(?:[/?#]|$)/)?.[1] || null;
+}
+
+export function getReplyTargetId(pathname, search = "") {
+  const statusId = getStatusId(pathname);
+  if (statusId) return statusId;
+  if (pathname !== "/compose/post") return null;
+  const replyId = new URLSearchParams(search).get("in_reply_to");
+  return /^\d+$/.test(replyId || "") ? replyId : null;
+}
+
+export function getPostStatusLink(article, preferredId = null) {
+  const quote = getQuoteContainer(article);
+  const links = [...article.querySelectorAll('a[href*="/status/"]')].filter(
+    (link) => link.closest("article") === article &&
+      !quote?.contains(link) &&
+      getStatusId(link.pathname),
+  );
+  const timestamp = links.find((link) => link.querySelector("time"));
+  if (timestamp) return timestamp;
+  return links.find((link) => getStatusId(link.pathname) === preferredId) || links[0];
+}
+
+export function findFocalPost(articles, statusId) {
+  const focal = articles.find((article) =>
+    getStatusId(getPostStatusLink(article, statusId)?.pathname) === statusId,
+  );
+  const first = articles[0];
+  return focal || (first && !getPostStatusLink(first) ? first : null);
+}
+
+export function collectParentContext(articles, focalArticle, readText, isPromoted = () => false) {
+  const index = articles.indexOf(focalArticle);
+  if (index <= 0) return { text: null, imageUrl: null, count: 0 };
+
+  const posts = [];
+  let imageUrl = null;
+  for (const article of articles.slice(Math.max(0, index - 8), index)) {
+    if (isPromoted(article)) continue;
+    const author = article.querySelector(authorSelector)?.innerText || "";
+    const handle = author.match(/@[A-Za-z0-9_]{1,15}/)?.[0];
+    const body = getPostTextNodes(article).main.map(readText).filter(Boolean).join("\n\n");
+    const img = article.querySelector('[data-testid="tweetPhoto"] img[src*="pbs.twimg.com/media/"]');
+    const src = img?.currentSrc || img?.src;
+    const alt = img?.getAttribute("alt")?.trim();
+    const media = src ? ` [Attached image${alt && alt !== "Image" ? `: ${alt.slice(0, 250)}` : ""}]` : "";
+    if (!body && !media) continue;
+
+    if (src) imageUrl = src;
+    const truncated = article.querySelector('[data-testid="tweet-text-show-more-link"]');
+    posts.push(`${handle || "Earlier participant"}: ${body.slice(0, 1500)}${truncated ? " [Post text collapsed on X]" : ""}${media}`);
+  }
+  const text = posts.length ? `Earlier posts in order (oldest first):\n${posts.join("\n\n")}` : null;
+  return { text, imageUrl, count: posts.length };
+}
+
+export function replyContextPayload(post) {
+  return {
+    post: post.text,
+    postAuthor: post.authorName || post.authorHandle,
+    authorHandle: post.authorHandle,
+    cardContext: post.cardContext || null,
+    quoteContext: post.quoteContext || null,
+    parentContext: post.parentContext || null,
+    linkUrl: post.linkUrl || null,
+    linkDomain: post.linkDomain || null,
+    cardTitle: post.cardTitle || null,
+    hasLink: Boolean(post.hasLink),
+    hasImage: Boolean(post.hasImage),
+    hasVideo: Boolean(post.hasVideo),
+    isGif: Boolean(post.isGif),
+    imageAlt: post.imageAlt || null,
+    imageUrl: post.images?.[0] || post.videoPoster || post.parentImageUrl || null,
+    threadComments: post.threadComments || [],
+  };
+}

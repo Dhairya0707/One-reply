@@ -129,7 +129,7 @@ export async function executeGeneration(
   if (options.preserveDraft) {
     const text = rawOutput.trim();
     if (!text) throw new AiProviderError("The provider returned an empty result.", providerUsed, modelUsed);
-    return { text, takeaway: "", intent: "", mood: "", fit: "", vibe: "", freshness: 0, reasoning: "", provider: providerUsed, model: modelUsed, fallbackUsed, usage };
+    return { text, takeaway: "", intent: "", mood: "", fit: "", vibe: "", freshness: calculateNovelty(text, options.previousDrafts || []), reasoning: "", provider: providerUsed, model: modelUsed, fallbackUsed, usage };
   }
 
   // Parse structured single-pass output
@@ -275,6 +275,17 @@ export function lintReply(
     .replace(/\bstands as\b/gi, "is")
     .replace(/\bboasts\b/gi, "has")
     .replace(/\bfeatures\b/gi, "has");
+
+  // 5c. Strip forced skeptical punchlines and stock internet clichés
+  const forcedClosers = [
+    /\s*(?:and|but|so)?\s*(?:what'?s|where'?s|what is|where is) the catch\b[^.?!]*(?:[.?!]+)?\s*$/i,
+    /\s*(?:and|but|so)?\s*nothing is ever free(?: on the internet)?\b[^.?!]*(?:[.?!]+)?\s*$/i,
+    /\s*(?:but|and|so)?\s*(?:it|this) sounds? too good to be true\b[^.?!]*(?:[.?!]+)?\s*$/i,
+  ];
+  for (const closer of forcedClosers) {
+    const trimmed = text.replace(closer, "").trim();
+    if (trimmed !== text && trimmed.length >= 20) text = trimmed;
+  }
 
   // 6. Safeguard for Question Posts: Never end with or deflect with a counter-question unless requested
   if (isPostQuestion && !allowQuestion && text.includes("?")) {

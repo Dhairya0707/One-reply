@@ -1,3 +1,4 @@
+import { getReplyTargetId, replyContextPayload } from "./core/post-context.js";
 import { mountReplyMemory } from "./core/reply-memory.js";
 import { mountReplyFeedback } from "./core/reply-feedback.js";
 
@@ -436,7 +437,11 @@ function showToast(msg) {
   const toast = $("toast");
   const toastText = $("toast-text");
   if (!toast) return;
-  if (toastText) toastText.textContent = msg;
+  const text =
+    typeof msg === "string"
+      ? msg
+      : msg?.message || "Something went wrong. Try again.";
+  if (toastText) toastText.textContent = text;
   toast.classList.remove("opacity-0", "-translate-y-2");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -449,6 +454,7 @@ function showToast(msg) {
 // -----------------------------------------------------------------------------
 let currentPost = null;
 let currentPostId = null;
+let postRevision = 0;
 let lastDraftedPostId = null;
 let draftHistory = [];
 let historyIndex = -1;
@@ -781,6 +787,14 @@ function syncAnglePlaceholder() {
       ? "Steer or constrain existing draft"
       : "Set angle before drafting (optional)";
   }
+  const submitBtn = $("angle-submit");
+  if (submitBtn) {
+    const label = hasExistingDraft
+      ? "Refine this draft with your instruction (Enter)"
+      : "Apply angle (Enter)";
+    submitBtn.title = label;
+    submitBtn.setAttribute("aria-label", label);
+  }
 }
 
 // Contextual angle suggestion chips
@@ -1050,7 +1064,32 @@ function renderPost(post, { skipAutoStart = false } = {}) {
   currentPost = post;
   const newPostId =
     post?.id || post?.url || (post?.text ? post.text.slice(0, 50) : null);
-  currentPostId = newPostId;
+  if (newPostId !== currentPostId) {
+    currentPostId = newPostId;
+    postRevision++;
+    lastDraftedPostId = null;
+    isDrafting = false;
+    clearTimers();
+    clearTimeout(manualEditTimer);
+    draftHistory = [];
+    historyIndex = -1;
+    if (draftTextarea) draftTextarea.value = "";
+    if (angleInput) angleInput.value = "";
+    $("drafting-overlay")?.classList.add("hidden");
+    if ($("draft-timing")) $("draft-timing").textContent = "";
+    if ($("insert-btn")) $("insert-btn").disabled = false;
+    document.querySelectorAll("[data-refine]").forEach((button) => {
+      button.disabled = false;
+      button.classList.remove("is-loading");
+    });
+    updateHistoryUI();
+    showDraftFeedback(undefined);
+    syncAnglePlaceholder();
+    autoResizeAngleInput();
+    updateAngleTrayVisibility();
+    updateCharMetrics();
+    setShaderState("settled");
+  }
 
   const authorName = post?.authorName || post?.authorHandle || "Author";
   const authorHandle = post?.authorHandle ? `@${post.authorHandle}` : "";
@@ -1143,17 +1182,18 @@ function renderPost(post, { skipAutoStart = false } = {}) {
 
   if (mediaThumb) {
     mediaThumb.innerHTML = "";
-    if (hasMedia) {
+    if (hasMedia || post?.hasLink || post?.linkDomain || post?.linkUrl) {
       mediaThumb.classList.remove("hidden");
-      const mediaKind = post?.isGif
+      const linked = Boolean(post?.hasLink || post?.linkDomain || post?.linkUrl);
+      const mediaKind = linked ? (post.linkDomain || "Link") : post?.isGif
         ? "GIF"
         : post?.hasVideo
           ? "Video"
           : mediaImages.length > 1
             ? `${mediaImages.length} images`
             : "Image";
-      const iconKind = post?.hasVideo || post?.isGif ? "video" : "image";
-      mediaThumb.title = `${mediaKind} attached in post context`;
+      const iconKind = linked ? "link" : post?.hasVideo || post?.isGif ? "video" : "image";
+      mediaThumb.title = post?.linkDomain || `${mediaKind} attached in post context`;
       mediaThumb.innerHTML = `${mediaIconSvg(iconKind)}<span></span>`;
       mediaThumb.querySelector("span").textContent = mediaKind;
     } else {
@@ -1187,6 +1227,9 @@ function renderPost(post, { skipAutoStart = false } = {}) {
     }
     if (post?.quoteContext) {
       appendIconTag("quote", "Quoted tweet");
+    }
+    if (post?.parentCount) {
+      appendIconTag("replies", `${post.parentCount} earlier ${post.parentCount === 1 ? "post" : "posts"}`);
     }
     if (post?.threadComments && post.threadComments.length > 0) {
       appendIconTag("replies", `${post.threadComments.length} thread replies`);
@@ -1302,8 +1345,10 @@ $("btn-rescan-post")?.addEventListener("click", async () => {
 });
 
 let inlineDraftReady = false;
+let refreshRequest = 0;
 
 async function refreshPost(preloadedTab = null) {
+  const request = ++refreshRequest;
   try {
     const tab = preloadedTab || (await getActiveTab());
     const isXTab = Boolean(
@@ -1314,6 +1359,7 @@ async function refreshPost(preloadedTab = null) {
         type: "GET_POST",
         consumeInlineDraft: inlineDraftReady && !isDrafting,
       });
+      if (request !== refreshRequest) return;
       const post = response?.post || (response?.text ? response : null);
       if (post && (post.text || post.id)) {
         renderPost(post, { skipAutoStart: response.startDraft });
@@ -1325,13 +1371,14 @@ async function refreshPost(preloadedTab = null) {
       }
     }
   } catch (err) {
+    if (request !== refreshRequest) return;
     renderPost(null);
     if (!isGuest && $("notice-sub")) {
       $("notice-sub").textContent = "Refresh the X tab to reconnect OneReply.";
     }
     return;
   }
-  renderPost(null);
+  if (request === refreshRequest) renderPost(null);
 }
 
 // -----------------------------------------------------------------------------
@@ -1384,6 +1431,7 @@ async function generateReply(customAngle = null) {
   }
   if (isDrafting) return;
   isDrafting = true;
+  const revision = postRevision;
 
   // Refresh the exact context used by this request, including changes saved
   // from the dashboard while the side panel was already open.
@@ -1395,13 +1443,14 @@ async function generateReply(customAngle = null) {
         enabled: params.features.context,
       });
       const response = await sendTabMessage(tab.id, { type: "GET_POST" });
-      if (response?.post && response.post.id === currentPost.id)
+      if (revision === postRevision && response?.post && response.post.id === currentPostId)
         renderPost(response.post);
     }
   } catch {
     /* Keep the context already captured for this post. */
   }
 
+  if (revision !== postRevision) return;
   clearTimers();
   setShaderState("generating");
 
@@ -1428,29 +1477,8 @@ async function generateReply(customAngle = null) {
 
   const startTime = performance.now();
 
-  const focalImage =
-    currentPost.images &&
-    Array.isArray(currentPost.images) &&
-    currentPost.images.length > 0
-      ? currentPost.images[0]
-      : currentPost.videoPoster || null;
-
   const payload = {
-    post: currentPost.text,
-    postAuthor: currentPost.authorName || currentPost.authorHandle,
-    authorHandle: currentPost.authorHandle,
-    cardContext: currentPost.cardContext || null,
-    quoteContext: currentPost.quoteContext || null,
-    parentContext: currentPost.parentContext || null,
-    linkUrl: currentPost.linkUrl || null,
-    linkDomain: currentPost.linkDomain || null,
-    cardTitle: currentPost.cardTitle || null,
-    hasLink: Boolean(currentPost.hasLink),
-    hasImage: Boolean(currentPost.hasImage),
-    hasVideo: Boolean(currentPost.hasVideo),
-    isGif: Boolean(currentPost.isGif),
-    imageAlt: currentPost.imageAlt || null,
-    imageUrl: focalImage,
+    ...replyContextPayload(currentPost),
     take: customAngle || angleInput?.value.trim() || "",
     tone: params.tone,
     style: params.style,
@@ -1463,9 +1491,6 @@ async function generateReply(customAngle = null) {
     algoMode: params.features.algo,
     humanTone: params.features.human,
     contextAware: params.features.context,
-    threadComments: Array.isArray(currentPost.threadComments)
-      ? currentPost.threadComments
-      : [],
     previousDrafts: draftHistory.slice(-4).map(entry => entry.text),
   };
 
@@ -1473,12 +1498,12 @@ async function generateReply(customAngle = null) {
   if (params.features.context) {
     try {
       const tab = await getActiveTab();
-      if (tab?.id && /^https:\/\/(x|twitter)\.com\//i.test(tab.url || "")) {
+      if (revision === postRevision && tab?.id && /^https:\/\/(x|twitter)\.com\//i.test(tab.url || "")) {
         contextTabId = tab.id;
         await sendTabMessage(tab.id, {
           type: "SHOW_GENERATION_CONTEXT",
           enabled: true,
-          postId: currentPost.id,
+          postId: currentPostId,
           comments: payload.threadComments.slice(0, 10),
         });
       }
@@ -1487,11 +1512,13 @@ async function generateReply(customAngle = null) {
     }
   }
 
+  if (revision !== postRevision) return;
   chrome.runtime.sendMessage({ type: "GENERATE_REPLY", ...payload }, (res) => {
     if (contextTabId)
       sendTabMessage(contextTabId, { type: "CLEAR_GENERATION_CONTEXT" }).catch(
         () => {},
       );
+    if (revision !== postRevision) return;
     isDrafting = false;
     setShaderState("settled");
     if (draftingOverlay) draftingOverlay.classList.add("hidden");
@@ -1500,7 +1527,7 @@ async function generateReply(customAngle = null) {
     if (res?.error) {
       if (timingEl) timingEl.textContent = "Failed";
       showToast(res.error);
-      if (res.error.includes("Daily generation allowance reached")) {
+      if (String(res.error).includes("Daily generation allowance reached")) {
         creditsLeft = 0;
         updateCreditsUI();
         showDailyLimitNotice();
@@ -1545,6 +1572,7 @@ async function generateReply(customAngle = null) {
         } else {
           clearInterval(streamId);
           setTimeout(() => {
+            if (revision !== postRevision) return;
             polarityLayer.classList.add("hidden");
             if (draftTextarea) {
               draftTextarea.value = replyText;
@@ -1576,7 +1604,7 @@ async function generateReply(customAngle = null) {
 // -----------------------------------------------------------------------------
 // 9. DRAFT REFINEMENT ENGINE
 // -----------------------------------------------------------------------------
-function refineDraft(mode) {
+function refineDraft(mode, instruction = "") {
   if (isDrafting) return;
   if (isGuest || !currentPost) {
     showToast("Active post & sign-in required");
@@ -1593,6 +1621,7 @@ function refineDraft(mode) {
   }
 
   isDrafting = true;
+  const revision = postRevision;
   setShaderState("generating");
   const startTime = performance.now();
   const timingEl = $("draft-timing");
@@ -1624,14 +1653,8 @@ function refineDraft(mode) {
   const payload = {
     draft: currentDraft,
     action: mode,
-    post: currentPost.text,
-    postAuthor: currentPost.authorName,
-    authorHandle: currentPost.authorHandle,
-    hasImage: Boolean(currentPost.hasImage),
-    hasVideo: Boolean(currentPost.hasVideo),
-    isGif: Boolean(currentPost.isGif),
-    imageAlt: currentPost.imageAlt || null,
-    imageUrl: currentPost.images?.[0] || currentPost.videoPoster || null,
+    take: instruction || undefined,
+    ...replyContextPayload(currentPost),
     length: params.length,
     allowEmoji: params.features.emojis,
     useMyVoice: params.features.voice,
@@ -1642,30 +1665,26 @@ function refineDraft(mode) {
   };
 
   chrome.runtime.sendMessage({ type: "REFINE_REPLY", ...payload }, (res) => {
+    const error = chrome.runtime.lastError?.message || res?.error;
+    if (revision !== postRevision) return;
     setShaderState("settled");
     if (draftingOverlay) draftingOverlay.classList.add("hidden");
     if (insertBtn) insertBtn.disabled = false;
 
-    if (res?.error) {
+    const newText = res?.text?.trim();
+    if (error || !newText) {
       if (timingEl) timingEl.textContent = "Failed";
       if (draftTextarea) draftTextarea.classList.remove("opacity-0");
       finishRefine();
-      if (res.error.includes("Daily refinement allowance reached")) {
+      if (String(error).includes("Daily refinement allowance reached")) {
         refineLeft = 0;
       }
-      showToast(res.error);
+      showToast(error || "The edit returned no text. Try again.");
       return;
     }
 
     const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
     if (timingEl) timingEl.textContent = `${elapsed}s`;
-
-    const newText = res?.text || "";
-    if (!newText) {
-      if (draftTextarea) draftTextarea.classList.remove("opacity-0");
-      finishRefine();
-      return;
-    }
 
     if (polarityLayer) {
       polarityLayer.classList.remove("hidden");
@@ -1692,9 +1711,11 @@ function refineDraft(mode) {
           clearInterval(streamId);
           activeTimers = activeTimers.filter((id) => id !== streamId);
           setTimeout(() => {
+            if (revision !== postRevision) return;
             polarityLayer.classList.add("hidden");
             if (draftTextarea) {
               draftTextarea.value = newText;
+              draftTextarea.scrollTop = 0;
               draftTextarea.classList.remove("opacity-0");
             }
             finishRefine();
@@ -1704,6 +1725,7 @@ function refineDraft(mode) {
       activeTimers.push(streamId);
     } else if (draftTextarea) {
       draftTextarea.value = newText;
+      draftTextarea.scrollTop = 0;
       draftTextarea.classList.remove("opacity-0");
       updateCharMetrics();
       finishRefine();
@@ -1717,7 +1739,16 @@ function refineDraft(mode) {
     } else if (typeof refineLeft === "number" && refineLeft > 0) {
       refineLeft--;
     }
-    showToast(`Refined: ${mode}`);
+    if (mode === "custom" && instruction) {
+      if (angleInput?.value.trim() === instruction) {
+        angleInput.value = "";
+        autoResizeAngleInput();
+        updateAngleTrayVisibility();
+      }
+      showToast("Edited with your instruction");
+    } else {
+      showToast(`Refined: ${mode}`);
+    }
   });
 }
 
@@ -1736,6 +1767,12 @@ function submitAngle() {
     angleInput?.focus();
     return;
   }
+  // With a draft on screen, this instruction edits that draft. Without one, it
+  // sets the angle for a new draft.
+  if (draftTextarea?.value.trim()) {
+    refineDraft("custom", text);
+    return;
+  }
   generateReply(text);
 }
 
@@ -1751,6 +1788,8 @@ async function insertReply() {
     return;
   }
 
+  const revision = postRevision;
+  const postId = currentPostId;
   const opId = `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   console.log(`[OneReply][${opId}] Insert button clicked`);
 
@@ -1760,14 +1799,17 @@ async function insertReply() {
 
   try {
     const tab = await getActiveTab();
+    if (revision !== postRevision) return;
     if (tab && tab.id) {
       const res = await sendTabMessage(tab.id, {
         type: "INSERT_REPLY",
-        postId: currentPost?.id,
+        replaceExisting: true,
+        postId,
         text,
         opId,
       });
 
+      if (revision !== postRevision) return;
       console.log(`[OneReply][${opId}] Insertion response:`, res);
 
       const label = $("insert-label");
@@ -1779,13 +1821,17 @@ async function insertReply() {
         setTimeout(() => {
           if (label) label.textContent = "Insert into reply";
         }, 1500);
-      } else {
+      } else if (res?.success && res.inserted && res.verified) {
         if (label) label.textContent = "Inserted ✓";
         showToast("Inserted into X reply composer");
         setTimeout(() => {
           if (label) label.textContent = "Insert into reply";
         }, 1800);
+      } else {
+        showToast(res?.error || "Could not insert into X");
       }
+    } else {
+      showToast("Open an X post first");
     }
   } catch (err) {
     console.error(`[OneReply][${opId}] Insertion error:`, err.message);
@@ -3497,6 +3543,8 @@ $("txtVoiceNotes")?.addEventListener("input", () => {
 
 // Reactive Tab change listeners for Voice Studio
 chrome.tabs?.onActivated?.addListener(() => {
+  refreshRequest++;
+  renderPost(null);
   const voiceView = $("view-voice");
   if (voiceView && !voiceView.classList.contains("hidden")) {
     checkProfileTabGuard();
@@ -3507,6 +3555,10 @@ chrome.tabs?.onActivated?.addListener(() => {
 
 chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo, tab) => {
   if (!tab?.active) return;
+  if (changeInfo.url && currentPostId) {
+    const url = new URL(changeInfo.url);
+    if (getReplyTargetId(url.pathname, url.search) !== currentPostId) renderPost(null);
+  }
   if (changeInfo.status === "complete" || changeInfo.url) {
     const voiceView = $("view-voice");
     if (voiceView && !voiceView.classList.contains("hidden")) {
@@ -3531,7 +3583,9 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     }).catch(() => {});
   }
   if (message?.type === "POST_CONTEXT") {
-    renderPost(message.post || null);
+    getActiveTab().then((tab) => {
+      if (tab?.id === sender.tab?.id) renderPost(message.post || null);
+    }).catch(() => {});
   }
   if (message?.type === "VOICE_UPDATED") {
     if (!isEditingProfile) refreshVoiceStudio();

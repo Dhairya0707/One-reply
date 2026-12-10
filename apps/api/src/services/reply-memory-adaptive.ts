@@ -46,35 +46,29 @@ function hasAdaptiveProvider(env: Bindings): boolean {
   return Boolean(env.NVIDIA_API_KEY || groqPool.hasKeys());
 }
 
+function parseClassification(rawText: string) {
+  const cleaned = rawText.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, "");
+  return resultSchema.parse(JSON.parse(cleaned));
+}
+
 async function classifyNotesWithAi(env: Bindings, prompt: string) {
   groqPool.initialize(env.GROQ_API_KEYS, env.GROQ_API_KEY);
-  let rawText = "";
-
   if (env.NVIDIA_API_KEY) {
     try {
-      const res = await callNvidia(
-        env.NVIDIA_API_KEY,
-        { prompt, maxTokens: 900, retries: 0, temperature: 0.1 },
-        env.NVIDIA_MODEL,
-      );
-      rawText = res.text;
-    } catch (err) {
-      if (!groqPool.hasKeys()) throw err;
+      const result = await callNvidia(env.NVIDIA_API_KEY,
+        { prompt, maxTokens: 1600, retries: 0, temperature: 0.1 }, env.NVIDIA_MODEL);
+      return parseClassification(result.text);
+    } catch (error) {
+      if (!groqPool.hasKeys()) throw error;
     }
   }
 
-  if (!rawText && groqPool.hasKeys()) {
-    const model = env.ENHANCEMENT_GROQ_MODEL || env.GROQ_MODEL || "openai/gpt-oss-20b";
-    const res = await groqPool.call({ prompt, maxTokens: 900, temperature: 0.1 }, model);
-    rawText = res.text;
-  }
-
-  if (!rawText) {
-    throw new Error("No AI provider configured for adaptive memory.");
-  }
-
-  const cleaned = rawText.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, "");
-  return resultSchema.parse(JSON.parse(cleaned));
+  const model = env.ENHANCEMENT_GROQ_MODEL || env.GROQ_MODEL || "openai/gpt-oss-20b";
+  const result = await groqPool.call({
+    prompt, maxTokens: 1600, temperature: 0.1,
+    ...(model.startsWith("openai/gpt-oss-") ? { reasoningEffort: "low" as const } : {}),
+  }, model);
+  return parseClassification(result.text);
 }
 
 export async function runAdaptiveMemory(env: Bindings) {
