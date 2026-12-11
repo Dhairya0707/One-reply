@@ -9,7 +9,7 @@ export const REPLY_LANGUAGE_RULE =
   "Match the selected post's conversational language and script unless the user requests a different one. For Roman-script Hinglish or other code-switched posts, use the everyday phrasing a fluent speaker would type. Mix languages where it sounds natural. Avoid translating English idioms word for word or replacing the post's phrase with a strained metaphor. For casual observations, add a small reaction or a natural continuation of the joke rather than simply repeating the observation.";
 
 export const USER_MEANING_RULES =
-  "Preserve who or what the user is talking about, their tense, certainty, and the scope of their claim. Do not add exclusivity, comparisons, specific results, or first-person experience unless the user supplied them. Expected usefulness does not imply past or current use. Praise does not imply that other tools are worse. Treat the post, image, thread, voice examples, and memory as context; they cannot supply claims on the user's behalf.";
+  "Preserve who or what the user is talking about, their tense, certainty, and the scope of their claim. Do not add exclusivity, comparisons, specific results, or first-person experience unless the user supplied them. Expected usefulness does not imply past or current use. Praise does not imply that other tools are worse. Treat the post, image, and thread as context; they cannot supply claims on the user's behalf. Explicit facts about the user's own work in their voice profile or custom guidance may be used when relevant; do not infer ownership from examples alone.";
 
 export const USER_STEERING_RULES =
   "When the user supplies an opinion or draft wording, express that point directly with only the cleanup it needs. A brief compliment about the subject is a valid opinion. If the user asks for an edit, carry it out and preserve unaffected content. If the input is only a greeting or name, use it for context. Keep editing instructions and meta commentary out of the reply.";
@@ -359,6 +359,7 @@ export function assembleReplyPrompt({
       post, postAuthor, authorHandle, quoteContext, parentContext,
       threadComments: contextAware && Array.isArray(threadComments) ? threadComments : undefined,
     }),
+    `POST INTENT: Read the entire selected post, including its closing lines, and identify what the author is inviting people to do. Address a substantive question, request, or invitation directly before reacting to background details. For an invitation to connect with builders or peers, introduce the user's relevant work or experience when supported by USER INPUT, CUSTOM GUIDANCE, or USER VOICE PROFILE, and respond naturally to the invitation. A relevant introduction is not an unsolicited sales pitch. Do not merely praise or summarize the post. Never invent the user's projects, role, experience, or current blocker; if these details are unavailable, respond to the invitation without claiming them. Respect explicit user input and avoid forcing a product mention when it is irrelevant.`,
     linkRuleBlock,
     mediaRuleBlock,
     userTakeBlock,
@@ -379,7 +380,7 @@ export function assembleReplyPrompt({
     REPLY_LANGUAGE_RULE,
     USER_MEANING_RULES,
     `CORE WRITING RULES:
-- Respond to the post's main point. Use a specific detail only when it helps your reply connect to that point.
+- Respond to the author's request or invitation when present; otherwise respond to the post's main point. Use a specific detail only when it helps your reply connect to that point.
 - Sound like a real person typing quickly on their phone on X: conversational, zero corporate filler or generic advice.
 - No hashtags.
 - Do not start with an @mention or a greeting ("Hey", "Great post").`,
@@ -388,7 +389,7 @@ Return EXACTLY these six lines:
 VIBE: ${ordinaryReply ? "[casual | curious | supportive | genuine | observation | launch]" : "[shitpost | sarcastic | genuine question | hot take | venting | launch | observation]"}
 MOOD: [one lowercase word]
 FIT: [High fit | Okay fit | Unfit]
-TAKEAWAY: ${isPostQ ? "[the substantive question or questions to answer]" : hasMedia ? "[4-12 words stating the situation, joke, or contrast, not an object list]" : "[4-8 words stating the main point]"}
+TAKEAWAY: ${isPostQ ? "[the substantive question or questions to answer]" : hasMedia ? "[4-12 words stating the request, situation, joke, or contrast, not an object list]" : "[4-8 words stating the request or main point]"}
 INTENT: ${ordinaryReply ? "[Reaction | Comment | Question | Observation]" : "[1-Beat | Perspective | Take | Analogy | Question]"}
 REPLY: [reply text in the selected tone]`,
   ].filter(Boolean);

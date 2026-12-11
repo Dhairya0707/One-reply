@@ -30,11 +30,13 @@ export function replaceDraftText(composer, text) {
   return composer.ownerDocument.execCommand("insertText", false, text);
 }
 
-export const ENHANCEMENT_ACTIONS = [
-  ["grammar", "Fix grammar"], ["shorter", "Shorter"], ["longer", "Longer"],
-  ["rephrase", "Rephrase"], ["casual", "Casual"], ["witty", "Witty"],
-  ["professional", "Professional"], ["bolder", "Bolder"],
+export const EDIT_ACTIONS = [
+  ["grammar", "Fix grammar"], ["shorter", "Shorter"], ["longer", "Longer"], ["rephrase", "Rephrase"],
 ];
+export const TONE_ACTIONS = [
+  ["casual", "Casual"], ["witty", "Witty"], ["professional", "Professional"], ["bolder", "Bolder"],
+];
+export const ENHANCEMENT_ACTIONS = [...EDIT_ACTIONS, ...TONE_ACTIONS];
 
 const icons = {
   grammar: "M3 4h9M7.5 4v12m3-7 3 3 5-5",
@@ -159,24 +161,25 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       .shell { display:flex; flex-direction:column; gap:0; padding:8px;
         border:1px solid var(--border); border-radius:14px; background:var(--surface);
         box-shadow:0 2px 10px -3px color-mix(in srgb, currentColor 8%, transparent); }
-      .bar { display:flex; align-items:flex-start; gap:8px; }
+      .shell[data-empty="true"] { padding:6px 8px; }
+      .tools { display:flex; flex-direction:column; min-inline-size:0; }
+      .draft-head { display:flex; min-inline-size:0; inline-size:100%; }
+      .shell[data-empty="true"] .draft-head { display:none; }
+      .shell[data-empty="true"] .actions { display:none !important; }
+      .shell[data-empty="true"] .steer-block { margin:0; padding:0; border:0; }
       .brand { display:inline-flex; align-items:center; justify-content:center;
-        inline-size:28px; block-size:28px; border-radius:8px; flex:none;
-        background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
-        border:1px solid color-mix(in srgb, var(--accent) 20%, transparent);
-        color:var(--accent); }
-      .brand svg { inline-size:13px; block-size:13px; fill:currentColor; }
-      .actions { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px; min-inline-size:0; flex:1; }
-      @media (max-width: 460px) {
-        .actions { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-      }
+        inline-size:22px; block-size:22px; flex:none; color:var(--accent); opacity:.92; }
+      .brand svg { inline-size:14px; block-size:14px; fill:currentColor; }
+      .actions { display:flex; flex-direction:column; gap:6px; min-inline-size:0; flex:1; inline-size:100%; }
+      .action-row { display:flex; flex-wrap:wrap; gap:6px; min-inline-size:0; }
       .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
       button { appearance:none; display:inline-flex; gap:5px; align-items:center; justify-content:center;
         border:1px solid transparent; border-radius:8px; min-block-size:28px; padding:0 8px;
         background:transparent; color:inherit; font:inherit; font-weight:500; letter-spacing:-0.01em;
         white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer;
         transition:background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease; }
-      .chip { border-color:transparent; background:var(--chip-bg); font-size:11.5px; }
+      .chip { inline-size:auto; border-color:var(--border); border-radius:999px; background:var(--chip-bg);
+        font-size:12px; min-block-size:28px; padding:0 10px; }
       .chip:hover:not(:disabled) {
         background:color-mix(in srgb, currentColor 7%, transparent);
         border-color:var(--border-strong); }
@@ -186,7 +189,8 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         color:var(--accent); font-weight:600;
         box-shadow:0 1px 3px color-mix(in srgb, var(--accent) 14%, transparent); }
       button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-      button:disabled { opacity:.7; cursor:default; }
+      button:disabled { opacity:.38; cursor:not-allowed; }
+      .primary:disabled, .secondary:disabled { opacity:.55; cursor:default; }
       .chip svg { inline-size:12.5px; block-size:12.5px; flex:none; opacity:.75; }
       .chip:hover:not(:disabled) svg, .chip[aria-pressed="true"] svg { opacity:1; }
 
@@ -227,50 +231,58 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         color:var(--muted); font-weight:500; }
       .secondary:hover:not(:disabled) { color:inherit; background:color-mix(in srgb, currentColor 5%, transparent); }
       .account { align-self:flex-start; margin-top:2px; }
-      .steer-block { display:flex; flex-direction:column; gap:6px; margin-top:9px; padding-top:9px;
+      .steer-block { display:flex; flex-direction:column; margin-top:8px; padding-top:8px;
         border-top:1px solid var(--border); }
-      .steer-label { margin:0; padding-inline-start:1px; font-size:10px; font-weight:600;
-        letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
       .steer-form { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:7px; }
-      .steer-input { min-inline-size:0; inline-size:100%; min-block-size:34px; padding:0 11px; border-radius:9px;
+      .steer-field { display:flex; align-items:center; gap:6px; min-inline-size:0; inline-size:100%;
+        min-block-size:34px; padding:0 4px 0 8px; border-radius:9px;
         border:1px solid var(--border-strong); background:color-mix(in srgb, currentColor 2%, transparent);
-        color:inherit; font:inherit; font-size:12px; transition:border-color .15s ease, background .15s ease; }
-      .steer-input:hover:not(:disabled) { border-color:color-mix(in srgb, var(--accent) 32%, transparent); }
-      .steer-input:focus { border-color:color-mix(in srgb, var(--accent) 55%, transparent);
-        background:color-mix(in srgb, var(--accent) 4%, transparent); outline:none; }
+        transition:border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+      .steer-field:hover { border-color:color-mix(in srgb, var(--accent) 32%, transparent); }
+      .steer-field:focus-within { border-color:color-mix(in srgb, var(--accent) 55%, transparent);
+        background:color-mix(in srgb, var(--accent) 4%, transparent);
+        box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); }
+      .steer-input { min-inline-size:0; flex:1; inline-size:100%; min-block-size:32px; padding:0;
+        border:0; border-radius:0; background:transparent; color:inherit; font:inherit; font-size:12px; outline:none; }
       .steer-input::placeholder { color:var(--muted); }
-      .steer-input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-      .steer-input:disabled { opacity:.6; }
+      .steer-field:has(.steer-input:disabled) { opacity:.72; }
       .steer-submit { flex:none; inline-size:34px; block-size:34px; min-block-size:34px; padding:0; border-radius:9px;
         background:linear-gradient(180deg, #745ef7, #5e47e5); color:#fff;
         box-shadow:0 1px 2px rgba(96,73,232,.28); }
       .steer-submit svg { inline-size:14px; block-size:14px; }
       .steer-submit:hover:not(:disabled) { background:linear-gradient(180deg, #6850f2, #523ad9); }
-      .steer-submit:disabled { background:var(--chip-bg); color:var(--muted); box-shadow:none; }
+      .steer-submit:disabled { opacity:1; background:var(--chip-bg); color:var(--muted); box-shadow:none; cursor:default; }
       @media (pointer:coarse) {
-        .actions, .row { gap:6px; }
+        .actions, .row, .action-row { gap:8px; }
         button { min-block-size:38px; padding:0 10px; }
-        .steer-input, .steer-submit { min-block-size:38px; }
+        .steer-field, .steer-submit { min-block-size:38px; }
+        .steer-input { min-block-size:36px; }
         .steer-submit { inline-size:38px; block-size:38px; padding:0; }
       }
     </style>
-    <div class="shell">
-      <div class="bar">
-        <span class="brand" title="OneReply Enhance">
-          <svg viewBox="0 0 122 126" aria-hidden="true"><path d="M33.5 0C15 0 0 13 0 29v27h34V29H19C19 20 25 10 33.5 0ZM81.5 0C63 0 48 13 48 29v27h34V29H67c0-9 6-19 14.5-29ZM42 71l80-7v35l-27 27V85H42Z"/></svg>
-        </span>
-        <div class="actions" role="group" aria-label="Enhance reply with OneReply"></div>
-      </div>
-      <div class="steer-block">
-        <p class="steer-label">Or type an instruction</p>
+    <div class="shell" data-empty="true">
+      <div class="tools">
+        <div class="draft-head">
+          <div class="actions" hidden>
+            <div class="action-row" data-group="edit" role="group" aria-label="Edit this draft"></div>
+            <div class="action-row" data-group="tone" role="group" aria-label="Change the tone"></div>
+          </div>
+        </div>
+        <div class="steer-block">
         <div class="steer-form" role="group" aria-label="Instruction for OneReply">
-          <input class="steer-input" type="text" maxlength="500" autocomplete="off" spellcheck="false"
-            enterkeyhint="send"
-            placeholder="Steer this draft (e.g. punchier, no emojis)…"
-            aria-label="Instruction for OneReply — enhances your draft, or drafts a reply from the post when the composer is empty" />
+          <div class="steer-field">
+            <span class="brand" title="OneReply">
+              <svg viewBox="0 0 122 126" aria-hidden="true"><path d="M33.5 0C15 0 0 13 0 29v27h34V29H19C19 20 25 10 33.5 0ZM81.5 0C63 0 48 13 48 29v27h34V29H67c0-9 6-19 14.5-29ZM42 71l80-7v35l-27 27V85H42Z"/></svg>
+            </span>
+            <input class="steer-input" type="text" maxlength="500" autocomplete="off" spellcheck="false"
+              enterkeyhint="send"
+              placeholder="Reply in your words…"
+              aria-label="Describe your reply" />
+          </div>
           <button class="steer-submit" type="button" title="Apply instruction (Enter)" aria-label="Apply instruction" disabled>
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10h13m-4-4 4 4-4 4"/></svg>
           </button>
+        </div>
         </div>
       </div>
       <div class="divider-area" hidden>
@@ -293,6 +305,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         <button class="secondary account" type="button" hidden>Open OneReply</button>
       </div>
     </div>`;
+    const shell = root.querySelector(".shell");
     const actions = root.querySelector(".actions");
     const dividerArea = root.querySelector(".divider-area");
     const dot = root.querySelector(".dot");
@@ -358,6 +371,8 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       // only mounted in reply contexts, so focus is not a reliable signal:
       // X replaces the editable node on re-render and focus moves off it.
       host.hidden = false;
+      shell.dataset.empty = String(empty);
+      actions.hidden = empty;
       actions.querySelectorAll("button").forEach(button => {
         button.disabled = busy || applying || empty;
         button.setAttribute("aria-pressed", String(button.dataset.action === selectedAction));
@@ -366,9 +381,8 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       // it is only blocked while a request is running.
       steerInput.disabled = busy || applying;
       steerSubmit.disabled = busy || applying || !steerInput.value.trim();
-      steerInput.placeholder = empty
-        ? "Describe your reply… (e.g. congrats, ask about pricing)"
-        : "Steer this draft (e.g. punchier, no emojis)…";
+      steerInput.placeholder = empty ? "Reply in your words…" : "punchier, no emojis…";
+      steerInput.setAttribute("aria-label", empty ? "Describe your reply" : "Change this draft");
       if (!applying && result && !canApplyEnhancement(composer, snapshot, requestRevision, revision)) {
         apply.disabled = true;
         message.textContent = "Your draft changed. Choose an action to try again.";
@@ -429,14 +443,19 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       else { message.textContent = 'Could not apply the result. Your preview is still available to copy.'; }
       update();
     });
-    for (const [action, label] of ENHANCEMENT_ACTIONS) {
+    for (const [group, list] of [
+      [root.querySelector('[data-group="edit"]'), EDIT_ACTIONS],
+      [root.querySelector('[data-group="tone"]'), TONE_ACTIONS],
+    ]) {
+    for (const [action, label] of list) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "chip";
       button.dataset.action = action;
+      button.title = label;
       button.innerHTML = iconMarkup(action);
       button.append(label);
-      actions.append(button);
+      group.append(button);
       button.addEventListener('click', () => {
         if (busy || !getDraftText(composer).trim()) return;
         stopStream();
@@ -447,6 +466,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         send({ type: 'ENHANCE_DRAFT', draft: snapshot, action, post, requestId: crypto.randomUUID() }, (response, error) =>
           handleResult(response, error, { post, successMessage: 'Review your enhanced reply.' }));
       });
+    }
     }
     steerInput.addEventListener('input', () => update());
     steerInput.addEventListener('keydown', (event) => {

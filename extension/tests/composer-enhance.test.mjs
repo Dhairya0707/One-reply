@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canApplyEnhancement, ENHANCEMENT_ACTIONS, resolveSteerMode } from '../core/composer-enhance.js';
+import { canApplyEnhancement, EDIT_ACTIONS, ENHANCEMENT_ACTIONS, TONE_ACTIONS, resolveSteerMode } from '../core/composer-enhance.js';
 
 test('enhancement applies only to the connected unchanged originating draft', () => {
   const composer = { isConnected: true, innerText: 'My draft' };
@@ -17,7 +17,9 @@ test('typed instruction enhances an existing draft, otherwise generates from pos
   assert.equal(resolveSteerMode('', null), 'none');
   assert.equal(resolveSteerMode(null, null), 'none');
 });
-test('offers eight distinct editing actions', () => {
+test('offers eight distinct editing actions in edit and tone groups', () => {
+  assert.deepEqual(EDIT_ACTIONS.map(([id]) => id), ['grammar', 'shorter', 'longer', 'rephrase']);
+  assert.deepEqual(TONE_ACTIONS.map(([id]) => id), ['casual', 'witty', 'professional', 'bolder']);
   assert.equal(ENHANCEMENT_ACTIONS.length, 8);
   assert.equal(new Set(ENHANCEMENT_ACTIONS.map(([id]) => id)).size, 8);
 });
