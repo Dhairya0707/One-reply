@@ -22,7 +22,7 @@
     "https://twitter.com/*",
     "https://*.twimg.com/*",
     "https://onereply-api-test.dhairyadarji7867.workers.dev/*",
-    "http://localhost:3000/*"
+    "https://onereply.pages.dev/*"
   ],
   "background": {
     "service_worker": "dist/service-worker.js",
@@ -33,7 +33,7 @@
       "matches": [
         "https://x.com/*",
         "https://twitter.com/*",
-        "http://localhost:3000/*"
+        "https://onereply.pages.dev/*"
       ],
       "js": [
         "dist/content.js"

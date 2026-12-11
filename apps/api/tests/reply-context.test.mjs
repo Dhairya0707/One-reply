@@ -83,7 +83,7 @@ test("an emoji-captioned video uses the scene premise rather than naming an obje
   assert.match(prompt, /identify the behavior or contrast/);
   assert.match(prompt, /Naming a visible character.*too generic/);
   assert.match(prompt, /An understated reaction can continue a joke/);
-  assert.match(prompt, /TAKEAWAY: \[4-12 words stating the situation, joke, or contrast/);
+  assert.match(prompt, /TAKEAWAY: \[4-12 words stating the request, situation, joke, or contrast/);
   assert.doesNotMatch(prompt, /Hook onto ONE specific detail/);
 });
 
