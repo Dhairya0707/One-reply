@@ -17,6 +17,14 @@ export const USER_STEERING_RULES =
 export const MEDIA_PREMISE_RULES =
   "Read any legible on-screen text as part of the post. Combine it with the visible action and the author's caption to understand the situation. An emoji-only caption usually sets the mood; the attachment can carry the whole point. For a meme or reaction clip, identify the behavior or contrast that makes it relatable, then write a reply that plays off that premise. Naming a visible character or saying it is relatable is too generic if it could fit an unrelated clip with the same character. Use only what the supplied image, frame or alt text supports; do not guess about unseen motion or audio. When the caption sounds like advice but the image depicts the pressure or irony behind it, respond to the combined meaning. Before writing, check that your reply would work less well on an unrelated post about the same broad topic. Keep the user's point and answer any explicit question in the selected post.";
 
+export function prepareVoiceProfile(profile?: string | null): string {
+  if (!profile?.trim()) return "";
+  // Verbatim excerpts teach cadence during synthesis. They should not be copied into a reply.
+  const habits = profile.replace(/\n### Voice Examples\b[\s\S]*$/i, "").trim();
+  if (habits.length <= 1400) return habits;
+  return habits.slice(0, 1400).replace(/\s+\S*$/, "").trim();
+}
+
 export function formatReplySources({
   post, postAuthor, authorHandle, quoteContext, parentContext, threadComments,
 }: {
@@ -240,6 +248,7 @@ export function assembleReplyPrompt({
   contextAware = true,
   threadComments = [],
   previousDrafts = [],
+  replyMemory = "",
 }: {
   post: string;
   postAuthor?: string;
@@ -271,6 +280,7 @@ export function assembleReplyPrompt({
   contextAware?: boolean;
   threadComments?: Array<{ handle: string; name?: string; text: string }>;
   previousDrafts?: string[];
+  replyMemory?: string;
 }): { prompt: string; maxLen: number; isPostQuestion: boolean } {
   const isPostQ = isQuestionPost(post);
   const pitchBlock = resolvePitchInstruction(pitch);
@@ -319,7 +329,7 @@ export function assembleReplyPrompt({
 
   const voiceBlock =
     useMyVoice && userProfile
-      ? `USER VOICE PROFILE:\nUse it to choose a relevant angle and match the writing style. The user’s explicit take comes first. Treat observed habits as tendencies, and never reuse example wording or invent personal experiences.\n${userProfile}`
+      ? `USER VOICE PROFILE:\nMatch rhythm, word choice, and how this person decides what to say. The user’s explicit take comes first. Use a habit only when it fits this post. Do not copy sample wording, and do not import topics, projects, or experiences from the profile that this post did not ask about.\n${prepareVoiceProfile(userProfile)}`
       : "";
 
   const guidanceBlock =
@@ -365,6 +375,7 @@ export function assembleReplyPrompt({
     userTakeBlock,
     voiceBlock,
     guidanceBlock,
+    replyMemory,
     humanToneBlock,
     algoBlock,
     pitchBlock,

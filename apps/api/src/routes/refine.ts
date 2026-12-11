@@ -16,6 +16,7 @@ import {
   USER_MEANING_RULES,
   USER_STEERING_RULES,
   resolveLengthConstraints,
+  prepareVoiceProfile,
 } from "../engine";
 
 export const refineRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -202,6 +203,14 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     }
   }
 
+  const startedMs = Date.now();
+  const memory = await selectReplyMemory(
+    db,
+    userId,
+    c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
+    [body.post, body.draft, body.take].filter(Boolean).join("\n"),
+  );
+
   const promptParts = [
     "You are an expert X (Twitter) reply editor. Rewrite the draft according to the instruction.",
     `REWRITE INSTRUCTION: ${actionInstruction}`,
@@ -217,7 +226,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
         ? `USER INPUT: ${body.take.trim()}\nUse the intended point to guide the rewrite; do not copy instructions or meta commentary into the reply.`
         : "",
     `CURRENT DRAFT: "${body.draft}"`,
-    body.useMyVoice && userProfile ? `USER VOICE PROFILE:\nUse it to match the writing style and preserve the user’s angle and stance. Follow the requested rewrite and explicit user point. Never reuse example wording or invent personal experiences.\n${userProfile}` : "",
+    body.useMyVoice && userProfile ? `USER VOICE PROFILE:\nMatch rhythm and decision habits while following the requested rewrite. Do not copy sample wording or pull in topics this post did not ask about.\n${prepareVoiceProfile(userProfile)}` : "",
     body.useMyVoice && userGuidance ? `CUSTOM GUIDANCE: ${userGuidance}` : "",
     body.humanTone || body.action === "more_human" ? "HUMAN TONE: Strictly avoid all AI writing tropes. Conversational, human cadence." : "",
     body.algoMode ? "ALGO BOOST: High-contrast opener. Zero hashtags or links." : "",
@@ -225,6 +234,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     !isCustomEdit && (body.allowEmoji ? "EMOJI: Use an emoji only if it fits the conversation and the user's voice." : "EMOJI: Strictly zero emojis."),
     !isCustomEdit && NATURAL_REPLY_RULES,
     USER_MEANING_RULES,
+    memory.block,
     `RULES:
 ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that the edit does not change." : "- Keep it natural, punchy, and grounded on X. No hashtags, em dashes, generic praise, or corporate filler."}
 - Output ONLY the finished reply text with no quotes, no preamble, and no explanation.`,
@@ -232,12 +242,10 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
 
   const prompt = promptParts.join("\n\n");
 
-  const startedMs = Date.now();
-  const memory = await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT);
   let result: Awaited<ReturnType<typeof executeGeneration>>;
   try {
     result = await executeGeneration(c.env, {
-      prompt: [prompt, memory.block].filter(Boolean).join("\n\n"),
+      prompt,
       imageUrl: body.imageUrl,
       maxLen: lengthInfo.maxLen,
       preserveDraft: isCustomEdit,

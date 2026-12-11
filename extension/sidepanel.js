@@ -469,6 +469,7 @@ const WEB_APP_URL =
 let userPlan = "free";
 let userEmail = "";
 let isDrafting = false;
+let draftGeneration = 0;
 let activeTimers = [];
 let hasVoiceProfile = false;
 
@@ -1067,6 +1068,8 @@ function renderPost(post, { skipAutoStart = false } = {}) {
   if (newPostId !== currentPostId) {
     currentPostId = newPostId;
     postRevision++;
+    draftGeneration++;
+    chrome.runtime.sendMessage({ type: "CANCEL_DRAFT" })?.catch?.(() => {});
     lastDraftedPostId = null;
     isDrafting = false;
     clearTimers();
@@ -1431,7 +1434,11 @@ async function generateReply(customAngle = null) {
   }
   if (isDrafting) return;
   isDrafting = true;
+  const generation = ++draftGeneration;
   const revision = postRevision;
+  const requestId = crypto.randomUUID();
+  if ($("status-pill-text")) $("status-pill-text").textContent = "Reading this post...";
+  if ($("draft-timing")) $("draft-timing").textContent = "Reading...";
 
   // Refresh the exact context used by this request, including changes saved
   // from the dashboard while the side panel was already open.
@@ -1450,7 +1457,7 @@ async function generateReply(customAngle = null) {
     /* Keep the context already captured for this post. */
   }
 
-  if (revision !== postRevision) return;
+  if (generation !== draftGeneration || revision !== postRevision) return;
   clearTimers();
   setShaderState("generating");
 
@@ -1470,8 +1477,8 @@ async function generateReply(customAngle = null) {
   }
   if (statusPillText)
     statusPillText.textContent = customAngle
-      ? "Steering with your angle..."
-      : "Calibrating room vibe & peer angle...";
+      ? "Using your angle..."
+      : "Writing the reply...";
   if (timingEl) timingEl.textContent = "Drafting...";
   if (insertBtn) insertBtn.disabled = true;
 
@@ -1512,22 +1519,24 @@ async function generateReply(customAngle = null) {
     }
   }
 
-  if (revision !== postRevision) return;
-  chrome.runtime.sendMessage({ type: "GENERATE_REPLY", ...payload }, (res) => {
+  if (generation !== draftGeneration || revision !== postRevision) return;
+  chrome.runtime.sendMessage({ type: "GENERATE_REPLY", requestId, ...payload }, (res) => {
+    const runtimeError = chrome.runtime.lastError?.message;
     if (contextTabId)
       sendTabMessage(contextTabId, { type: "CLEAR_GENERATION_CONTEXT" }).catch(
         () => {},
       );
-    if (revision !== postRevision) return;
+    if (res?.cancelled || generation !== draftGeneration || revision !== postRevision) return;
     isDrafting = false;
     setShaderState("settled");
     if (draftingOverlay) draftingOverlay.classList.add("hidden");
     if (insertBtn) insertBtn.disabled = false;
 
-    if (res?.error) {
+    const error = runtimeError || res?.error;
+    if (error) {
       if (timingEl) timingEl.textContent = "Failed";
-      showToast(res.error);
-      if (String(res.error).includes("Daily generation allowance reached")) {
+      showToast(error);
+      if (String(error).includes("Daily generation allowance reached")) {
         creditsLeft = 0;
         updateCreditsUI();
         showDailyLimitNotice();
@@ -1537,7 +1546,13 @@ async function generateReply(customAngle = null) {
       return;
     }
 
-    const replyText = res?.text || "";
+    const replyText = String(res?.text || "").trim();
+    if (!replyText) {
+      if (timingEl) timingEl.textContent = "Failed";
+      if (draftTextarea) draftTextarea.classList.remove("opacity-0");
+      showToast("The draft came back empty. Try again.");
+      return;
+    }
     if (replyText && customAngle && angleInput?.value.trim() === customAngle) {
       angleInput.value = "";
       autoResizeAngleInput();
@@ -1664,9 +1679,9 @@ function refineDraft(mode, instruction = "") {
     previousDrafts: draftHistory.slice(-4).map(entry => entry.text),
   };
 
-  chrome.runtime.sendMessage({ type: "REFINE_REPLY", ...payload }, (res) => {
+  chrome.runtime.sendMessage({ type: "REFINE_REPLY", requestId: crypto.randomUUID(), ...payload }, (res) => {
     const error = chrome.runtime.lastError?.message || res?.error;
-    if (revision !== postRevision) return;
+    if (res?.cancelled || revision !== postRevision) return;
     setShaderState("settled");
     if (draftingOverlay) draftingOverlay.classList.add("hidden");
     if (insertBtn) insertBtn.disabled = false;
@@ -3578,8 +3593,8 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type === "INLINE_DRAFT_READY" && inlineDraftReady) {
     getActiveTab().then((tab) => {
       if (tab?.id !== sender.tab?.id) return;
-      if (isDrafting) showToast("A draft is already generating");
-      else refreshPost();
+      // A new inline click selects a different post. Switch to it even if a draft is in flight.
+      refreshPost();
     }).catch(() => {});
   }
   if (message?.type === "POST_CONTEXT") {

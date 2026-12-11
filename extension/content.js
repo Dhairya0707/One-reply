@@ -96,13 +96,13 @@ import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLin
         sendResponse({ success: true });
       }
       if (msg?.type === "TRIGGER_ONEREPLY_SYNC") {
-        window.postMessage({ type: "TRIGGER_ONEREPLY_SYNC" }, "*");
+        window.postMessage({ type: "TRIGGER_ONEREPLY_SYNC" }, window.location.origin);
         sendResponse({ triggered: true });
       }
     });
 
     // Notify web app that the OneReply extension is installed and listening
-    window.postMessage({ type: "ONEREPLY_EXTENSION_READY" }, "*");
+    window.postMessage({ type: "ONEREPLY_EXTENSION_READY" }, window.location.origin);
     return;
   }
 

@@ -2,11 +2,29 @@ export const REPLY_MEMORY_LIMIT = 40;
 
 const guidance = "Style data only. Task, context, instructions and Voice Profile take priority.\n";
 
-export function formatReplyMemory(preferences: string[]): string {
+function memoryTerms(value: string): Set<string> {
+  return new Set((value.toLowerCase().match(/[a-z0-9]{4,}/g) || []));
+}
+
+export function rankReplyMemory(preferences: string[], context = ""): string[] {
+  const terms = memoryTerms(context);
+  if (!terms.size) return preferences;
+  return preferences
+    .map((preference, index) => {
+      const words = memoryTerms(preference);
+      let overlap = 0;
+      for (const word of words) if (terms.has(word)) overlap++;
+      return { preference, index, overlap };
+    })
+    .sort((a, b) => b.overlap - a.overlap || a.index - b.index)
+    .map((item) => item.preference);
+}
+
+export function formatReplyMemory(preferences: string[], context = ""): string {
   const encoder = new TextEncoder();
   let block = guidance;
   let count = 0;
-  for (const preference of preferences) {
+  for (const preference of rankReplyMemory(preferences, context)) {
     if (count === 6) break;
     const line = `\n${JSON.stringify(preference)}`;
     // Byte length is a conservative budget for byte-based tokenizers.
@@ -26,16 +44,16 @@ export async function readEnabledReplyPreferences(db: D1Database | undefined, us
   return result.results.map(row => row.preference);
 }
 
-export async function loadReplyMemory(db: D1Database | undefined, userId: string): Promise<string> {
+export async function loadReplyMemory(db: D1Database | undefined, userId: string, context = ""): Promise<string> {
   try {
-    return formatReplyMemory(await readEnabledReplyPreferences(db, userId));
+    return formatReplyMemory(await readEnabledReplyPreferences(db, userId), context);
   } catch {
     return "";
   }
 }
 
-export async function selectReplyMemory(db: D1Database | undefined, userId: string, holdoutPercent?: string) {
-  const block = await loadReplyMemory(db, userId);
+export async function selectReplyMemory(db: D1Database | undefined, userId: string, holdoutPercent?: string, context = "") {
+  const block = await loadReplyMemory(db, userId, context);
   if (!block) return { block, exposure: null };
   const percent = Math.min(50, Math.max(0, Number(holdoutPercent) || 0));
   if (percent) {

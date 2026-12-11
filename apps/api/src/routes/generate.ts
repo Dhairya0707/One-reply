@@ -145,6 +145,13 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   }
 
   // 3. Assemble composite prompt using the locked single-pass template
+  const startedMs = Date.now();
+  const memory = await selectReplyMemory(
+    db,
+    userId,
+    c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
+    [body.post, body.take, body.quoteContext, body.parentContext].filter(Boolean).join("\n"),
+  );
   const { prompt, maxLen, isPostQuestion } = assembleReplyPrompt({
     post: body.post,
     postAuthor: body.postAuthor,
@@ -176,15 +183,14 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     contextAware: body.contextAware,
     threadComments: body.threadComments,
     previousDrafts: body.previousDrafts,
+    replyMemory: memory.block,
   });
 
   // 4. Execute generation with failover and deterministic linting
-  const startedMs = Date.now();
-  const memory = await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT);
   let result: Awaited<ReturnType<typeof executeGeneration>>;
   try {
     result = await executeGeneration(c.env, {
-      prompt: [prompt, memory.block].filter(Boolean).join("\n\n"),
+      prompt,
       imageUrl: body.imageUrl,
       maxLen,
       userTake: body.take,
@@ -229,6 +235,12 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       },
     });
     throw err;
+  }
+
+  // The reader left this post before the draft arrived. Do not charge them.
+  if (c.req.raw.signal.aborted) {
+    if (db) await releaseQuotaFailure(db, requestId, userId, "generation", dateUtc, "client_cancelled");
+    return c.body(null, 204);
   }
 
   // 5. Settle successful reservation in D1

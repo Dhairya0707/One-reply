@@ -132,7 +132,48 @@ export async function executeGeneration(
     return { text, takeaway: "", intent: "", mood: "", fit: "", vibe: "", freshness: calculateNovelty(text, options.previousDrafts || []), reasoning: "", provider: providerUsed, model: modelUsed, fallbackUsed, usage };
   }
 
-  // Parse structured single-pass output
+  let shaped = shapeReply(rawOutput, options);
+  // A rate-limited or malformed first pass should not become a blank draft.
+  // Try the backup model once before charging the user for nothing.
+  if (!shaped.text && providerUsed === "groq" && env.NVIDIA_API_KEY) {
+    const nvidiaRes = await callNvidia(
+      env.NVIDIA_API_KEY,
+      { prompt: options.prompt, imageUrl: options.imageUrl, maxTokens: 1024 },
+      nvidiaModel
+    );
+    rawOutput = nvidiaRes.text;
+    reasoning = nvidiaRes.reasoning;
+    providerUsed = "nvidia";
+    modelUsed = nvidiaRes.model;
+    fallbackUsed = true;
+    usage = nvidiaRes.usage;
+    shaped = shapeReply(rawOutput, options);
+  }
+  if (!shaped.text) {
+    throw new AiProviderError("The draft came back empty.", providerUsed, modelUsed);
+  }
+
+  return {
+    ...shaped,
+    freshness: calculateNovelty(shaped.text, options.previousDrafts || []),
+    reasoning,
+    provider: providerUsed,
+    model: modelUsed,
+    fallbackUsed,
+    usage,
+  };
+}
+
+function shapeReply(
+  rawOutput: string,
+  options: {
+    maxLen: number;
+    userTake?: string;
+    allowEmoji?: boolean;
+    isPostQuestion?: boolean;
+    allowQuestion?: boolean;
+  }
+) {
   let textToParse = rawOutput.trim();
   const startIdx = textToParse.search(/^(VIBE|MOOD):/im);
   if (startIdx !== -1) {
@@ -187,22 +228,7 @@ export async function executeGeneration(
     options.allowQuestion ?? false
   );
 
-  const freshness = calculateNovelty(text, options.previousDrafts || []);
-
-  return {
-    text,
-    takeaway,
-    intent,
-    mood,
-    fit,
-    vibe,
-    freshness,
-    reasoning,
-    provider: providerUsed,
-    model: modelUsed,
-    fallbackUsed,
-    usage,
-  };
+  return { text, takeaway, intent, mood, fit, vibe };
 }
 
 /**

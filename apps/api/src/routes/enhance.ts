@@ -58,7 +58,7 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
     }
   }
   const started = Date.now();
-  const memory = action === "grammar" ? { block: "", exposure: null } : await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT);
+  const memory = action === "grammar" ? { block: "", exposure: null } : await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT, [post, draft, instruction].filter(Boolean).join("\n"));
   let result: Awaited<ReturnType<typeof executeGeneration>>;
   try {
     result = await executeGeneration(c.env, {

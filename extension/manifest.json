@@ -1,8 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "OneReply — X Reply Drafts",
+  "name": "OneReply",
+  "short_name": "OneReply",
   "version": "0.1.0",
-  "description": "Draft thoughtful X replies in your own words.",
+  "description": "Draft thoughtful replies on X in your own words. You edit and send.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": [
     "sidePanel",
     "storage",
@@ -35,7 +42,13 @@
     }
   ],
   "action": {
-    "default_title": "Open OneReply"
+    "default_title": "Open OneReply",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
   "side_panel": {
     "default_path": "sidepanel.html"

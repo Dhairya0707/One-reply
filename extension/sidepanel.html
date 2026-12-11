@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="onereply-web-app-url" content="http://localhost:3000" />
-    <title>OneReply — X Reply Drafts</title>
+    <title>OneReply</title>
     <link rel="preconnect" href="https://api.fontshare.com" />
     <link
       href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=cabinet-grotesk@600,700,800&display=swap"
@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
 
-  <body class="app-body min-h-screen flex flex-col items-center justify-center p-0">
+  <body class="app-body flex flex-col h-full min-h-0 p-0">
     <!-- CHROME SIDE PANEL SHELL -->
     <aside
       id="sidebar-shell"
@@ -32,7 +32,7 @@
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
-                style="top: 60px;"
+                style="top: 10px;"
         class="toast pointer-events-none opacity-0 -translate-y-2 absolute left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-[9px] text-[11.5px] font-medium transition-all duration-300 whitespace-nowrap"
       >
         <span
@@ -44,7 +44,7 @@
 
       <div id="view-drafting" class="view relative z-10 flex flex-col h-full min-h-0">
         <!-- 1. TOP ACCOUNT & CREDITS BAR -->
-        <header class="flex items-center justify-between px-4 pb-2.5 shrink-0" style="padding-top: 22px;">
+        <header class="panel-top-bar flex items-center justify-between px-3 pb-2 shrink-0">
           <div id="account-area" class="flex items-center gap-2">
             <span id="account-loading" class="text-[12px] t-muted" role="status">Loading account…</span>
             <!-- Signed In Account Pill -->
@@ -183,7 +183,7 @@
         </header>
 
         <!-- 2. MAIN WORKSPACE -->
-        <main class="flex-1 flex flex-col justify-start px-4 pt-2 pb-2 gap-3 overflow-y-auto no-scrollbar">
+        <main class="flex-1 flex flex-col justify-start px-3 pt-1 pb-2 gap-2.5 overflow-y-auto no-scrollbar min-h-0">
           <!-- DETECTED POST STRIP -->
           <section id="context-card" class="craft-frame frame-card shrink-0">
             <div class="craft-inner">
@@ -769,8 +769,7 @@
       <div id="view-voice" class="view hidden relative z-10 flex flex-col h-full min-h-0" style="container-type: inline-size; container-name: studio-panel;">
         <!-- 1. VOICE STUDIO HEADER BAR -->
         <header
-          style="padding-top: 22px;"
-          class="flex items-center justify-between px-4 pb-2.5 shrink-0 gap-2"
+          class="panel-top-bar flex items-center justify-between shrink-0 gap-2"
         >
           <div class="flex items-center gap-2 min-w-0">
             <button

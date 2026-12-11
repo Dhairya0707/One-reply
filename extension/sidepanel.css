@@ -1681,14 +1681,30 @@ video {
         user-select: text;
         -webkit-user-select: text;
       }
+      html,
+      body.app-body {
+        height: 100%;
+        min-height: 0;
+      }
       .app-body {
-        height: 100dvh;
+        height: 100%;
+        min-height: 100dvh;
         overflow: clip;
         background: var(--page-bg);
         color: var(--fg);
         transition:
           background 0.45s var(--ease),
           color 0.45s var(--ease);
+      }
+      /* Chrome draws the extension name row above this document; keep our chrome tight. */
+      .panel-top-bar {
+        padding: 6px 0.75rem 0.5rem;
+      }
+      #sidebar-shell.shell {
+        height: 100%;
+        min-height: 0;
+        border-radius: 0;
+        box-shadow: none;
       }
       .display {
         font-family: "Cabinet Grotesk", "Satoshi", sans-serif;
@@ -1762,7 +1778,7 @@ video {
           box-shadow 0.45s var(--ease);
       }
       @media (min-width: 640px) {
-        .shell {
+        .shell:not(#sidebar-shell) {
           border: 1px solid var(--border);
           border-radius: 26px;
         }

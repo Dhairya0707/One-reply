@@ -170,13 +170,13 @@ Use the Markdown structure below. Keep the guidance compact, specific, and usefu
 - Describe recurring language choices, openings, rhythm, and punctuation. Explain when the writer switches languages or uses emoji if the evidence supports it.
 
 ### How They Choose a Reply
-- Give 2–4 concrete, conditional habits: what they notice first, how they judge a claim or trade-off, and when they choose to agree, push back, ask a specific question, or share experience. Describe the reasoning move separately from the topic that revealed it.
+- Give 2–4 conditional habits that transfer to an unfamiliar post: what they notice first, how they judge a claim, and when they agree, push back, ask, or share experience. Describe the move, not the topic that revealed it. Do not store a list of their past subjects.
 
 ### Guardrails
 - List up to three evidenced habits to avoid. Use absolute rules only for explicit preferences.
 
 ### Voice Examples
-- Include up to four short, varied excerpts copied verbatim from the supplied writing, favoring replies. Put each excerpt in a Markdown blockquote, without added italics or quotes. Use these as cadence references only. Omit this section if no suitable excerpts are available.
+- Include up to three excerpts of at most 12 words, copied from replies. Put each in a Markdown blockquote. These are cadence references only and will be stripped before a reply is written. Omit this section if no suitable excerpt exists.
 
 WRITING SAMPLES TO ANALYZE:
 

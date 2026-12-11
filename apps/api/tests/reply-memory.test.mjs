@@ -38,6 +38,18 @@ test("structured memory needs three distinct outputs and is retracted when suppo
   }
 });
 
+test("prompt memory prefers a preference that matches the post", () => {
+  const block = formatReplyMemory([
+    "Talk about cooking recipes every time",
+    "Mention sourdough starters often",
+    "Prefer breakfast metaphors",
+    "Keep kubernetes replies concrete",
+  ], "How do you deploy on kubernetes");
+  assert.match(block, /kubernetes/);
+  assert.ok(block.indexOf("kubernetes") < block.indexOf("cooking"));
+  assert.doesNotMatch(block, /breakfast/);
+});
+
 test("prompt memory stays bounded and omits oversized entries", () => {
   const block = formatReplyMemory(["🎨".repeat(120), ...Array(15).fill("Concise")]);
   assert.ok(Buffer.byteLength(block) <= 200);

@@ -168,12 +168,6 @@ class GroqKeyPool {
     options: GroqCallOptions,
     model = "qwen/qwen3.8-27b"
   ): Promise<GroqCallResult> {
-    const keyInfo = this.getHealthyKey();
-    if (!keyInfo) {
-      throw new Error("No Groq API keys configured on backend.");
-    }
-
-    const { item, index } = keyInfo;
     const content: any[] = [{ type: "text", text: options.prompt }];
 
     if (options.imageUrl) {
@@ -194,7 +188,11 @@ class GroqKeyPool {
     };
 
     let lastError: any = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const attempts = Math.max(this.keys.length, 1);
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const keyInfo = this.getHealthyKey();
+      if (!keyInfo) break;
+      const { item, index } = keyInfo;
       try {
         const startedAt = Date.now();
         const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -210,9 +208,7 @@ class GroqKeyPool {
 
         if (!response.ok) {
           const errText = await response.text();
-          if (response.status === 429) {
-            this.markRateLimited(index, 20000);
-          }
+          if (response.status === 429) this.markRateLimited(index, 20000);
           const err = new Error(`Groq HTTP ${response.status}: ${errText}`);
           (err as any).status = response.status;
           throw err;
@@ -233,8 +229,9 @@ class GroqKeyPool {
       } catch (err: any) {
         lastError = err;
         const status = err?.status || 0;
-        const isTransient = status === 429 || status === 500 || status === 503;
-        if (isTransient && attempt === 0) {
+        // A rate-limited key is already cooling. The next attempt uses another key.
+        if (status === 429) continue;
+        if ((status === 500 || status === 503 || status === 0) && attempt < attempts - 1) {
           await new Promise((r) => setTimeout(r, 300));
           continue;
         }

@@ -273,9 +273,11 @@ async function fetchAndCacheUsage(apiBase, token, profile = {}) {
   return task;
 }
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-});
+function enableSidePanelOnActionClick() {
+  chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true })?.catch?.(() => {});
+}
+enableSidePanelOnActionClick();
+chrome.runtime.onInstalled.addListener(enableSidePanelOnActionClick);
 
 const DEFAULT_API_BASE_URL =
   typeof __API_BASE_URL__ !== "undefined" && __API_BASE_URL__
@@ -303,6 +305,32 @@ async function getApiConfig() {
     apiBase,
     hasToken: Boolean(token),
   };
+}
+
+let activeDraftController = null;
+
+function beginDraftRequest() {
+  const Abort = globalThis.AbortController;
+  if (!Abort) return { signal: undefined, finish() {} };
+  activeDraftController?.abort("replaced");
+  const controller = new Abort();
+  const timer = setTimeout(() => controller.abort("timeout"), 90_000);
+  activeDraftController = controller;
+  return {
+    signal: controller.signal,
+    finish() {
+      clearTimeout(timer);
+      if (activeDraftController === controller) activeDraftController = null;
+    },
+  };
+}
+
+function draftFailure(error, signal) {
+  if (signal?.aborted && signal.reason === "replaced") return { cancelled: true };
+  if (signal?.aborted && signal.reason === "timeout") {
+    return { error: "OneReply took too long to answer. Try again." };
+  }
+  throw error;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -401,6 +429,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       (error) => sendResponse({ success: false, error: error.message }),
     );
     return true;
+  }
+
+  if (message?.type === "CANCEL_DRAFT") {
+    activeDraftController?.abort("replaced");
+    sendResponse({ cancelled: true });
+    return;
   }
 
   if (message?.type === "POST_CONTEXT") {
@@ -613,11 +647,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         previousDrafts: Array.isArray(message.previousDrafts) ? message.previousDrafts : [],
       };
 
-      const res = await fetch(`${apiBase}/api/generate`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload),
-      });
+      const draft = beginDraftRequest();
+      let res;
+      try {
+        res = await fetch(`${apiBase}/api/generate`, {
+          method: "POST",
+          headers: { ...headers, "Idempotency-Key": message.requestId || `draft-${Date.now()}` },
+          body: JSON.stringify(payload),
+          signal: draft.signal,
+        });
+      } catch (error) {
+        sendResponse(draftFailure(error, draft.signal));
+        return;
+      } finally {
+        draft.finish();
+      }
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -695,11 +739,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         previousDrafts: Array.isArray(message.previousDrafts) ? message.previousDrafts : [],
       };
 
-      const res = await fetch(`${apiBase}/api/refine`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload),
-      });
+      const draft = beginDraftRequest();
+      let res;
+      try {
+        res = await fetch(`${apiBase}/api/refine`, {
+          method: "POST",
+          headers: { ...headers, "Idempotency-Key": message.requestId || `draft-${Date.now()}` },
+          body: JSON.stringify(payload),
+          signal: draft.signal,
+        });
+      } catch (error) {
+        sendResponse(draftFailure(error, draft.signal));
+        return;
+      } finally {
+        draft.finish();
+      }
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -882,7 +936,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
   })().catch((error) => {
     let msg = error?.message || "AI request failed.";
-    if (/fetch failed|failed to fetch|networkerror/i.test(msg)) {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      msg = "OneReply took too long to answer. Try again.";
+    } else if (/fetch failed|failed to fetch|networkerror/i.test(msg)) {
       msg = "Could not connect to the OneReply API. Check that the backend is running and retry.";
     }
     sendResponse({ error: msg, ...(error?.authError ? { authError: true } : {}) });
