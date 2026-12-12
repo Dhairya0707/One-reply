@@ -1,6 +1,12 @@
 # Production readiness — December 4, 2026
 
 Status: release candidate work is in progress. This is local evidence, not production approval.
+
+## Dashboard deployment rule
+
+The live Pages dashboard and the installed Chrome extension must use the **same API origin**. As of December 11, 2026, both use `https://onereply-api-test.dhairyadarji7867.workers.dev`. Do not switch only the dashboard to `onereply-api`: that API currently does not allow the Pages origin, and the extension rejects session sync when API origins differ. The result is an offline API banner, repeated extension sync errors, and account data appearing missing because the two APIs use different databases.
+
+Before every Pages deployment, check the extension's built `API_BASE_URL`, the dashboard build's `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_API_URL`, and the target API's CORS response for `https://onereply.pages.dev`. Deploy to a preview first; verify `/dashboard`, its JavaScript and CSS assets, sign-in, and a signed-in API request before publishing to production. A successful HTML response alone is insufficient. Moving both surfaces to the production API requires updating and reloading the extension, allowing the Pages origin on that API, and deciding how existing test database records will be handled.
 Owner correction: `DODO_BILLING_ENABLED=true` remains in production and test Worker config at the owner’s request. Production checkout also requires `DODO_CHECKOUT_APPROVED=true` and complete Dodo credentials/catalog settings; production config keeps that separate approval flag false. Auto-start drafting is an intentional product feature and remains implemented across extension, dashboard, API preferences, and D1. Central allowance controls remain deferred.
 
 ## Phase 1 baseline
