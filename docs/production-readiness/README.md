@@ -4,9 +4,14 @@ Status: release candidate work is in progress. This is local evidence, not produ
 
 ## Dashboard deployment rule
 
-The live Pages dashboard and the installed Chrome extension must use the **same API origin**. As of December 11, 2026, both use `https://onereply-api-test.dhairyadarji7867.workers.dev`. Do not switch only the dashboard to `onereply-api`: that API currently does not allow the Pages origin, and the extension rejects session sync when API origins differ. The result is an offline API banner, repeated extension sync errors, and account data appearing missing because the two APIs use different databases.
+The live web app (`onereply` Cloudflare Worker, OpenNext) and the installed Chrome extension must use the **same API origin**.
+- **Production (`Onereply` Cloudflare account `5536bd02a55304befb110e06941c350b`):**
+  - Web Worker (`onereply`): `https://onereply.cc.cd`
+  - API Worker (`onereply-api`, D1 `onereply-prod`): `https://api.onereply.cc.cd`
+  - Billing disabled via `DODO_BILLING_ENABLED="false"` and `DODO_CHECKOUT_APPROVED="false"` in `apps/api/wrangler.json`.
+- **Legacy test environment:** `https://onereply.pages.dev` + `https://onereply-api-test.dhairyadarji7867.workers.dev`.
 
-Before every Pages deployment, check the extension's built `API_BASE_URL`, the dashboard build's `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_API_URL`, and the target API's CORS response for `https://onereply.pages.dev`. Deploy to a preview first; verify `/dashboard`, its JavaScript and CSS assets, sign-in, and a signed-in API request before publishing to production. A successful HTML response alone is insufficient. Moving both surfaces to the production API requires updating and reloading the extension, allowing the Pages origin on that API, and deciding how existing test database records will be handled.
+Do not mix origins across surfaces: the extension rejects session sync when API origins differ. Before every deployment, verify the extension's `API_BASE_URL` / `WEB_APP_URL`, the web build's `NEXT_PUBLIC_API_BASE_URL` / `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_SITE_URL`, and the API's `WEB_APP_ORIGIN` / `EXTENSION_ORIGIN` CORS settings.
 Owner correction: `DODO_BILLING_ENABLED=true` remains in production and test Worker config at the owner’s request. Production checkout also requires `DODO_CHECKOUT_APPROVED=true` and complete Dodo credentials/catalog settings; production config keeps that separate approval flag false. Auto-start drafting is an intentional product feature and remains implemented across extension, dashboard, API preferences, and D1. Central allowance controls remain deferred.
 
 ## Phase 1 baseline

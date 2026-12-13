@@ -6,8 +6,9 @@ import { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
 import { AiProviderError, executeGeneration } from "../services/ai";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
-import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure } from "../services/accounting";
+import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure, recordAiAttempts } from "../services/accounting";
 import { emitLangfuseMetadata } from "../services/observability";
+import { resolveXVideoAsset } from "../services/x-video";
 import {
   formatReplySources,
   isQuestionPost,
@@ -34,6 +35,8 @@ const refineSchema = z.object({
     "question",
     "custom",
   ]),
+  postId: z.string().max(100).nullable().optional(),
+  postUrl: z.string().max(1_000).nullable().optional(),
   post: z.string().max(20_000).optional().default(""),
   postAuthor: z.string().max(500).optional(),
   authorHandle: z.string().max(100).optional(),
@@ -48,7 +51,11 @@ const refineSchema = z.object({
   hasVideo: z.boolean().optional(),
   isGif: z.boolean().optional(),
   imageAlt: z.string().max(2_000).nullable().optional(),
-  imageUrl: z.string().max(4_000).nullable().optional(),
+  imageUrl: z.string().max(16_000).nullable().optional(),
+  imageUrls: z.array(z.string().max(16_000)).max(3).optional(),
+  videoUrl: z.string().max(4_000).nullable().optional(),
+  videoTranscript: z.string().max(4_000).nullable().optional(),
+  videoDurationSec: z.number().min(0).max(36_000).nullable().optional(),
   take: z.string().max(2_000).optional(),
   length: z.string().optional().default("Short"),
   allowEmoji: z.boolean().optional().default(true),
@@ -166,7 +173,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
       intent = "Bolder";
       break;
     case "witty":
-      actionInstruction = "Add light dry humor, playful irony, or subtle deadpan banter off their premise.";
+      actionInstruction = "Make it genuinely funny and quick-witted: lean into the comedic premise, relatable human truth, or playful irony off what happens in the post or video/meme—skip cheesy puns or dry literal summaries.";
       intent = "Witty";
       break;
     case "softer_pitch":
@@ -211,6 +218,34 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     [body.post, body.draft, body.take].filter(Boolean).join("\n"),
   );
 
+  const videoResolveStartMs = Date.now();
+  const resolvedVideo = (body.hasVideo || body.isGif)
+    ? await resolveXVideoAsset({
+        postId: body.postId,
+        postUrl: body.postUrl,
+        existingVideoUrl: body.videoUrl,
+      })
+    : { videoUrl: body.videoUrl || null, durationSec: null };
+  const videoResolveEndMs = Date.now();
+  const effectiveVideoUrl = resolvedVideo.videoUrl;
+  const effectiveVideoDurationSec = body.videoDurationSec ?? resolvedVideo.durationSec;
+  const telemetrySteps = (body.hasVideo || body.isGif)
+    ? [{
+        name: "resolve-x-video",
+        startedAtMs: videoResolveStartMs,
+        endedAtMs: videoResolveEndMs,
+        outcome: (effectiveVideoUrl ? "succeeded" : "failed") as "succeeded" | "failed",
+        attributes: {
+          videoResolved: Boolean(effectiveVideoUrl),
+          source: body.videoUrl ? "client" : (effectiveVideoUrl ? "syndication" : "none"),
+          videoDurationSec: effectiveVideoDurationSec ?? undefined,
+        },
+      }]
+    : undefined;
+  const sessionId = body.postId ? `x_${body.postId}` : undefined;
+  const mediaTag = body.isGif ? "gif" : body.hasVideo ? "video" : body.hasImage ? "image" : "text";
+  const promptVersion = "refine-v5";
+
   const promptParts = [
     "You are an expert X (Twitter) reply editor. Rewrite the draft according to the instruction.",
     `REWRITE INSTRUCTION: ${actionInstruction}`,
@@ -219,7 +254,9 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
       threadComments: body.contextAware ? body.threadComments : undefined,
     }),
     body.hasLink || body.linkDomain ? `LINK CONTEXT: ${body.linkDomain || body.linkUrl || "link"}${body.cardTitle ? ` ("${body.cardTitle}")` : ""}.` : "",
-    body.hasImage || body.hasVideo || body.isGif ? `MEDIA CONTEXT: Author attached media${body.imageAlt ? ` ("${body.imageAlt}")` : ""}. ${MEDIA_PREMISE_RULES} Use this understanding only within the scope of the requested edit.` : "",
+    body.hasImage || body.hasVideo || body.isGif
+      ? `MEDIA CONTEXT: Author attached ${body.isGif ? "a GIF clip" : body.hasVideo ? "a video (watch the entire clip from start to finish including cuts, reactions, on-screen text, and spoken audio)" : "media"}${body.imageAlt ? ` ("${body.imageAlt}")` : ""}.${body.videoTranscript?.trim() ? ` VIDEO CAPTIONS/SPEECH: ${JSON.stringify(body.videoTranscript.trim().slice(0, 600))}.` : ""} ${MEDIA_PREMISE_RULES} Use this understanding only within the scope of the requested edit.`
+      : "",
     isCustomEdit
       ? `USER STEERING: ${body.take?.trim()}\n${USER_STEERING_RULES} If the user supplies a new point, replace conflicting or stronger claims from the old draft and build the reply around that point. For a formatting-only request, preserve the draft's wording, meaning and numbers except where the requested formatting requires a change. The user's input takes precedence over the draft and style defaults.`
       : body.take?.trim()
@@ -247,6 +284,11 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
     result = await executeGeneration(c.env, {
       prompt,
       imageUrl: body.imageUrl,
+      imageUrls: body.imageUrls,
+      videoUrl: effectiveVideoUrl,
+      hasVideo: body.hasVideo,
+      isGif: body.isGif,
+      tone: body.action === "witty" ? "Witty" : undefined,
       maxLen: lengthInfo.maxLen,
       preserveDraft: isCustomEdit,
       userTake: body.take,
@@ -256,8 +298,10 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
       previousDrafts: body.previousDrafts,
     });
   } catch (err) {
+    const failedAttempts = err instanceof AiProviderError ? err.attempts : [];
     if (db) {
       await releaseQuotaFailure(db, requestId, userId, "refine", dateUtc, "provider_error");
+      await recordAiAttempts(db, requestId, promptVersion, failedAttempts);
     }
     emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
       traceId,
@@ -271,17 +315,28 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
       release: c.env.RELEASE_VERSION,
       userId,
       plan: effectivePlan,
+      sessionId,
+      promptVersion,
+      tags: [mediaTag, body.action, "failed", ...(failedAttempts.length > 1 ? ["fallback"] : [])],
+      fallbackUsed: failedAttempts.length > 1,
       errorMessage: err instanceof Error ? err.message : "Provider error",
+      attempts: failedAttempts,
+      steps: telemetrySteps,
       metadata: {
         action: body.action,
         length: body.length,
         useMyVoice: body.useMyVoice,
+        hasVideo: Boolean(body.hasVideo),
+        isGif: Boolean(body.isGif),
+        hasImage: Boolean(body.hasImage),
+        videoResolved: Boolean(effectiveVideoUrl),
       },
       input: {
         action: body.action,
         draft: body.draft,
         post: body.post,
         take: body.take,
+        videoUrl: effectiveVideoUrl,
         prompt,
       },
     });
@@ -291,6 +346,7 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
   let nextRefineCount = currentRefines + 1;
   if (db) {
     await settleQuotaSuccess(db, requestId, userId, "refine", dateUtc, traceId, "refine", memory.exposure);
+    await recordAiAttempts(db, requestId, promptVersion, result.attempts);
     const updatedRow: any = await db
       .prepare(`SELECT refine_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
       .bind(userId, dateUtc)
@@ -312,21 +368,31 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
     release: c.env.RELEASE_VERSION,
     userId,
     plan: effectivePlan,
+    sessionId,
+    promptVersion,
+    tags: [mediaTag, body.action, result.provider, ...(result.fallbackUsed ? ["fallback"] : [])],
     fallbackUsed: result.fallbackUsed ?? false,
     inputTokens: result.usage?.prompt_tokens,
     outputTokens: result.usage?.completion_tokens,
     totalTokens: result.usage?.total_tokens,
+    attempts: result.attempts,
+    steps: telemetrySteps,
     metadata: {
       action: body.action,
       length: body.length,
       useMyVoice: body.useMyVoice,
       freshness: result.freshness,
+      hasVideo: Boolean(body.hasVideo),
+      isGif: Boolean(body.isGif),
+      hasImage: Boolean(body.hasImage),
+      videoResolved: Boolean(effectiveVideoUrl),
     },
     input: {
       action: body.action,
       draft: body.draft,
       post: body.post,
       take: body.take,
+      videoUrl: effectiveVideoUrl,
       prompt,
     },
     output: {
@@ -335,6 +401,7 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
       intent: result.intent,
       mood: result.mood,
       fit: result.fit,
+      reasoning: result.reasoning || undefined,
       freshness: result.freshness,
     },
   });

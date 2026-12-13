@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assembleReplyPrompt } from "../src/engine.ts";
 import { executeGeneration } from "../src/services/ai.ts";
+import { extractXStatusId, pickBestMp4Variant, resolveXVideoAsset } from "../src/services/x-video.ts";
 
 test("user input guides a reply in fresh wording", () => {
   const { prompt } = assembleReplyPrompt({ post: "Which tool do you prefer?", take: "I prefer Claude for coding" });
@@ -141,4 +142,186 @@ test("optional emojis are encouraged on playful regenerations without weakening 
   const disabled = assembleReplyPrompt({ ...input, allowEmoji: false }).prompt;
   assert.match(disabled, /Strictly zero emojis/);
   assert.doesNotMatch(disabled, /natural place for one fitting emoji/);
+});
+
+test("video prompt guides full-clip comprehension and Hinglish meme humor", () => {
+  const { prompt } = assembleReplyPrompt({
+    post: "[Media Post: Video]",
+    hasVideo: true,
+    videoDurationSec: 7.7,
+    videoTranscript: "Manager ki burai karni hai kya?",
+    tone: "Casual",
+    style: "Plain",
+  });
+  assert.match(prompt, /watch the entire clip from start to finish including cuts, reactions, on-screen text, and spoken audio/);
+  assert.match(prompt, /VIDEO CAPTIONS\/SPEECH: "Manager ki burai karni hai kya\?"/);
+  assert.match(prompt, /Do not latch onto incidental background props/);
+  assert.match(prompt, /play along with the bit instead of making a dry literal observation/);
+});
+
+test("video posts route directly to NVIDIA Omni with video_url and skip Groq", async () => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url: String(url), body });
+    return Response.json({
+      model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      choices: [{
+        message: {
+          reasoning_content: "Starts on laptop caption about roasting manager, cuts to Panchayat colleague smiling.",
+          content: [
+            "VIBE: casual",
+            "MOOD: amused",
+            "FIT: High fit",
+            "TAKEAWAY: Colleague immediately perks up to roast the manager",
+            "INTENT: Reaction",
+            "REPLY: Kaam baad mein hoga, pehle chai lao aur baitho ☕😂",
+          ].join("\n"),
+        },
+      }],
+    });
+  };
+
+  try {
+    const result = await executeGeneration(
+      {
+        GROQ_API_KEY: "gsk_should_not_run_first",
+        NVIDIA_API_KEY: "nvapi_mock_video",
+        NVIDIA_MODEL: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      },
+      {
+        prompt: "Reply to video meme",
+        imageUrl: "https://pbs.twimg.com/amplify_video_thumb/poster.jpg",
+        videoUrl: "https://video.twimg.com/amplify_video/123/vid/480x852/clip.mp4",
+        hasVideo: true,
+        tone: "Casual",
+        maxLen: 160,
+      },
+    );
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /integrate\.api\.nvidia\.com/);
+    assert.equal(calls[0].body.messages[0].content[0].type, "video_url");
+    assert.equal(calls[0].body.messages[0].content.some((p) => p.type === "image_url"), false);
+    assert.equal(calls[0].body.reasoning_budget, 1024);
+    assert.equal(result.provider, "nvidia");
+    assert.match(result.text, /pehle chai lao/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("multi-image and humor orchestration calibrates Groq Qwen reasoning_effort and token budget", async () => {
+  let capturedBody = null;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(init.body);
+    return Response.json({
+      model: "qwen/qwen3.8-27b",
+      choices: [{
+        message: {
+          reasoning: "Two-panel meme comparison.",
+          content: "VIBE: casual\nMOOD: amused\nFIT: High fit\nTAKEAWAY: Before and after deploy\nINTENT: Reaction\nREPLY: Production bugs always wait until Friday 6pm 😭",
+        },
+      }],
+    });
+  };
+
+  try {
+    const result = await executeGeneration(
+      { GROQ_API_KEY: "gsk_mock_images", GROQ_MODEL: "qwen/qwen3.8-27b" },
+      {
+        prompt: "Reply to meme",
+        imageUrl: "https://pbs.twimg.com/media/1.jpg",
+        imageUrls: ["https://pbs.twimg.com/media/1.jpg", "https://pbs.twimg.com/media/2.jpg"],
+        hasVideo: false,
+        tone: "Casual",
+        maxLen: 160,
+      },
+    );
+    assert.equal(capturedBody.reasoning_effort, "medium");
+    assert.equal(capturedBody.reasoning_format, "parsed");
+    assert.equal(capturedBody.max_tokens, 1400);
+    assert.equal(capturedBody.messages[0].content.filter((c) => c.type === "image_url").length, 2);
+    assert.match(result.reasoning, /Two-panel meme/);
+    assert.match(result.text, /Friday 6pm/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("resolves MP4 video variant from X syndication metadata", async () => {
+  assert.equal(extractXStatusId(null, "https://x.com/payalpixel/status/2131975538143298013"), "2131975538143298013");
+  assert.equal(
+    pickBestMp4Variant([
+      { content_type: "application/x-mpegURL", url: "https://video.twimg.com/a.m3u8" },
+      { content_type: "video/mp4", bitrate: 632000, url: "https://video.twimg.com/low.mp4" },
+      { content_type: "video/mp4", bitrate: 2176000, url: "https://video.twimg.com/720p.mp4" },
+      { content_type: "video/mp4", bitrate: 10368000, url: "https://video.twimg.com/1080p.mp4" },
+    ]),
+    "https://video.twimg.com/720p.mp4",
+  );
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({
+    video: {
+      durationMs: 7685,
+      variants: [
+        { type: "video/mp4", bitrate: 950000, src: "https://video.twimg.com/480p.mp4" },
+      ],
+    },
+  });
+  try {
+    const resolved = await resolveXVideoAsset({ postId: "2131975538143298013" });
+    assert.equal(resolved.videoUrl, "https://video.twimg.com/480p.mp4");
+    assert.equal(resolved.durationSec, 7.7);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("video post falls back to Groq only if NVIDIA fails", async () => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url: String(url), body });
+    if (String(url).includes("nvidia.com")) {
+      return new Response("upstream timeout", { status: 503 });
+    }
+    return Response.json({
+      choices: [{
+        message: {
+          content: "<think>Fallback draft</think>\nVIBE: casual\nMOOD: amused\nFIT: High fit\nTAKEAWAY: Dropping work to gossip\nINTENT: Reaction\nREPLY: Instant team meeting whenever the manager steps out 😭",
+        },
+      }],
+    });
+  };
+
+  try {
+    const result = await executeGeneration(
+      {
+        GROQ_API_KEY: "gsk_mock_fallback",
+        NVIDIA_API_KEY: "nvapi_mock_primary",
+        NVIDIA_MODEL: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      },
+      {
+        prompt: "Reply to clip",
+        videoUrl: "https://video.twimg.com/tweet_video/clip.mp4",
+        imageUrl: "https://pbs.twimg.com/media/poster.jpg",
+        hasVideo: true,
+        isGif: true,
+        maxLen: 160,
+      },
+    );
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].url, /integrate\.api\.nvidia\.com/);
+    assert.match(calls[1].url, /api\.groq\.com/);
+    assert.equal(result.fallbackUsed, true);
+    assert.equal(result.provider, "groq");
+    assert.doesNotMatch(result.text, /<think>/);
+    assert.match(result.text, /Instant team meeting/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

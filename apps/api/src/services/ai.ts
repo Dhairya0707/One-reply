@@ -1,6 +1,7 @@
 import { Bindings } from "../types";
 import { groqPool, GroqCallOptions } from "../providers/groq";
 import { callNvidia, NvidiaCallOptions } from "../providers/nvidia";
+import type { TelemetryAttempt } from "./observability";
 
 export interface UnifiedGenerationResult {
   text: string;
@@ -15,6 +16,7 @@ export interface UnifiedGenerationResult {
   model: string;
   fallbackUsed?: boolean;
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  attempts: TelemetryAttempt[];
 }
 
 export class AiProviderError extends Error {
@@ -22,25 +24,34 @@ export class AiProviderError extends Error {
     message: string,
     public readonly provider: "groq" | "nvidia",
     public readonly model: string,
-    options?: ErrorOptions
+    options?: ErrorOptions & { attempts?: TelemetryAttempt[] }
   ) {
     super(message, options);
     this.name = "AiProviderError";
+    this.attempts = options?.attempts || [];
   }
+  public readonly attempts: TelemetryAttempt[];
 }
 
 /**
- * Unified AI Generation Service with failover:
- * 1. Attempts Groq Key Pool (up to 5 keys)
- * 2. If Groq fails / rate-limited, falls back to NVIDIA Nemotron NIM
- * 3. Sanitizes output with deterministic anti-AI regex linter
- * 4. Scores freshness / novelty against previous drafts
+ * Unified AI Generation Service with modality-aware orchestration & failover:
+ * 1. Video and GIF posts route directly to NVIDIA Nemotron Omni (native video+audio)
+ *    first, with Groq as failover if NVIDIA fails.
+ * 2. Images and text route to Groq Qwen 3.8 (with calibrated reasoning_effort
+ *    and token budget so thinking never truncates replies) first, falling back to NVIDIA Omni.
+ * 3. Sanitizes output with deterministic anti-AI regex linter.
+ * 4. Scores freshness / novelty against previous drafts.
  */
 export async function executeGeneration(
   env: Bindings,
   options: {
     prompt: string;
     imageUrl?: string | null;
+    imageUrls?: string[];
+    videoUrl?: string | null;
+    hasVideo?: boolean;
+    isGif?: boolean;
+    tone?: string;
     maxLen: number;
     userTake?: string;
     allowEmoji?: boolean;
@@ -49,8 +60,9 @@ export async function executeGeneration(
     previousDrafts?: string[];
     preserveDraft?: boolean;
     groqModel?: string;
+    maxTokens?: number;
     temperature?: number;
-    reasoningEffort?: "low";
+    reasoningEffort?: "none" | "low" | "medium" | "high";
   }
 ): Promise<UnifiedGenerationResult> {
   // Initialize Groq pool if needed
@@ -66,18 +78,147 @@ export async function executeGeneration(
   const nvidiaModel = env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
   let modelUsed = groqModel;
 
-  if (groqPool.hasKeys()) {
+  const safeVideoUrl =
+    options.videoUrl && /^(https:\/\/|data:video\/)/i.test(options.videoUrl)
+      ? options.videoUrl
+      : null;
+  const hasAnyImage = Boolean(
+    options.imageUrl || (Array.isArray(options.imageUrls) && options.imageUrls.length > 0)
+  );
+  const isVideoPost = Boolean(options.hasVideo || options.isGif || safeVideoUrl);
+  const isRichMediaOrHumor = Boolean(
+    isVideoPost ||
+      hasAnyImage ||
+      /witty|humor|bold/i.test(options.tone || "")
+  );
+
+  const callGroqPrimary = async () => {
+    const resolvedEffort = options.reasoningEffort
+      ?? (options.preserveDraft
+        ? (groqModel.startsWith("qwen/qwen3") ? "none" : undefined)
+        : (isRichMediaOrHumor ? "medium" : "low"));
+    const resolvedMaxTokens = options.maxTokens
+      ?? (options.preserveDraft ? 500 : (isRichMediaOrHumor ? 1400 : 900));
+
+    return groqPool.call(
+      {
+        prompt: options.prompt,
+        imageUrl: options.imageUrl,
+        imageUrls: options.imageUrls,
+        maxTokens: resolvedMaxTokens,
+        temperature: options.temperature,
+        reasoningEffort: resolvedEffort,
+        reasoningFormat: options.preserveDraft ? "hidden" : "parsed",
+      },
+      groqModel
+    );
+  };
+
+  const callNvidiaCandidate = async (retries = 1) => {
+    return callNvidia(
+      env.NVIDIA_API_KEY!,
+      {
+        prompt: options.prompt,
+        imageUrl: options.imageUrl,
+        imageUrls: options.imageUrls,
+        videoUrl: safeVideoUrl,
+        maxTokens: options.preserveDraft ? 512 : 2048,
+        reasoningBudget: options.preserveDraft ? 0 : (isRichMediaOrHumor ? 1024 : 512),
+        temperature: options.temperature,
+        retries,
+      },
+      nvidiaModel
+    );
+  };
+
+  const attempts: TelemetryAttempt[] = [];
+  const createObsId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+
+  const runRecordedAttempt = async <T extends { text: string; reasoning: string; usage?: any; model: string }>(
+    provider: "groq" | "nvidia",
+    defaultModel: string,
+    fn: () => Promise<T>
+  ): Promise<T> => {
+    const startedAtMs = Date.now();
+    const attemptOrder = attempts.length + 1;
+    const observationId = createObsId();
     try {
-      const groqRes = await groqPool.call(
-        {
-          prompt: options.prompt,
-          imageUrl: options.imageUrl,
-          maxTokens: 400,
-          temperature: options.temperature,
-          reasoningEffort: options.reasoningEffort,
-        },
-        groqModel
+      const res = await fn();
+      const endedAtMs = Date.now();
+      attempts.push({
+        observationId,
+        attemptOrder,
+        provider,
+        model: res.model || defaultModel,
+        outcome: "succeeded",
+        latencyMs: Math.max(0, endedAtMs - startedAtMs),
+        startedAtMs,
+        endedAtMs,
+        inputTokens: res.usage?.prompt_tokens ?? null,
+        outputTokens: res.usage?.completion_tokens ?? null,
+        totalTokens: res.usage?.total_tokens ?? null,
+      });
+      return res;
+    } catch (err: any) {
+      const endedAtMs = Date.now();
+      const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError";
+      attempts.push({
+        observationId,
+        attemptOrder,
+        provider,
+        model: defaultModel,
+        outcome: isTimeout ? "timeout" : "failed",
+        latencyMs: Math.max(0, endedAtMs - startedAtMs),
+        startedAtMs,
+        endedAtMs,
+        statusCode: typeof err?.status === "number" ? err.status : undefined,
+        errorMessage: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
+  };
+
+  const preferNvidiaVideoFirst = Boolean(
+    isVideoPost && env.NVIDIA_API_KEY && !options.preserveDraft
+  );
+
+  if (preferNvidiaVideoFirst) {
+    try {
+      const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () =>
+        callNvidiaCandidate(groqPool.hasKeys() ? 0 : 1)
       );
+      rawOutput = nvidiaRes.text;
+      reasoning = nvidiaRes.reasoning;
+      providerUsed = "nvidia";
+      modelUsed = nvidiaRes.model;
+      usage = nvidiaRes.usage;
+    } catch (nvidiaErr) {
+      console.warn("NVIDIA video-native primary failed; evaluating Groq fallback.");
+      if (groqPool.hasKeys()) {
+        try {
+          const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
+          rawOutput = groqRes.text;
+          reasoning = groqRes.reasoning;
+          providerUsed = "groq";
+          modelUsed = groqRes.model;
+          fallbackUsed = true;
+          usage = groqRes.usage;
+        } catch (groqErr) {
+          throw new AiProviderError("All configured AI providers failed.", "groq", groqModel, {
+            cause: groqErr,
+            attempts,
+          });
+        }
+      } else {
+        throw new AiProviderError("All configured AI providers failed.", "nvidia", nvidiaModel, {
+          cause: nvidiaErr,
+          attempts,
+        });
+      }
+    }
+  } else if (groqPool.hasKeys()) {
+    try {
+      const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
       rawOutput = groqRes.text;
       reasoning = groqRes.reasoning;
       providerUsed = "groq";
@@ -86,71 +227,106 @@ export async function executeGeneration(
     } catch (groqErr) {
       console.warn("Groq provider failed; evaluating fallback.");
       if (env.NVIDIA_API_KEY) {
-        const nvidiaRes = await callNvidia(
-          env.NVIDIA_API_KEY,
-          {
-            prompt: options.prompt,
-            imageUrl: options.imageUrl,
-            maxTokens: 1024,
-          },
-          nvidiaModel
-        );
-        rawOutput = nvidiaRes.text;
-        reasoning = nvidiaRes.reasoning;
-        providerUsed = "nvidia";
-        modelUsed = nvidiaRes.model;
-        fallbackUsed = true;
-        usage = nvidiaRes.usage;
+        try {
+          const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
+          rawOutput = nvidiaRes.text;
+          reasoning = nvidiaRes.reasoning;
+          providerUsed = "nvidia";
+          modelUsed = nvidiaRes.model;
+          fallbackUsed = true;
+          usage = nvidiaRes.usage;
+        } catch (nvidiaErr) {
+          throw new AiProviderError("All configured AI providers failed.", "nvidia", nvidiaModel, {
+            cause: nvidiaErr,
+            attempts,
+          });
+        }
       } else {
-        throw new AiProviderError("All configured AI providers failed.", "groq", groqModel, { cause: groqErr });
+        throw new AiProviderError("All configured AI providers failed.", "groq", groqModel, {
+          cause: groqErr,
+          attempts,
+        });
       }
     }
   } else if (env.NVIDIA_API_KEY) {
-    const nvidiaRes = await callNvidia(
-      env.NVIDIA_API_KEY,
-      {
-        prompt: options.prompt,
-        imageUrl: options.imageUrl,
-        maxTokens: 1024,
-      },
-      nvidiaModel
-    );
-    rawOutput = nvidiaRes.text;
-    reasoning = nvidiaRes.reasoning;
-    providerUsed = "nvidia";
-    modelUsed = nvidiaRes.model;
-    usage = nvidiaRes.usage;
+    try {
+      const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
+      rawOutput = nvidiaRes.text;
+      reasoning = nvidiaRes.reasoning;
+      providerUsed = "nvidia";
+      modelUsed = nvidiaRes.model;
+      usage = nvidiaRes.usage;
+    } catch (nvidiaErr) {
+      throw new AiProviderError("All configured AI providers failed.", "nvidia", nvidiaModel, {
+        cause: nvidiaErr,
+        attempts,
+      });
+    }
   } else {
-    throw new AiProviderError("No AI providers configured on backend.", "groq", groqModel);
+    throw new AiProviderError("No AI providers configured on backend.", "groq", groqModel, { attempts });
   }
 
   // Editing a user's draft must not run the generation linter, which can remove
   // punctuation, questions, or paragraphs the author intentionally included.
   if (options.preserveDraft) {
-    const text = rawOutput.trim();
-    if (!text) throw new AiProviderError("The provider returned an empty result.", providerUsed, modelUsed);
-    return { text, takeaway: "", intent: "", mood: "", fit: "", vibe: "", freshness: calculateNovelty(text, options.previousDrafts || []), reasoning: "", provider: providerUsed, model: modelUsed, fallbackUsed, usage };
+    const text = stripThinkTags(rawOutput).trim();
+    if (!text) {
+      if (attempts.length > 0) {
+        attempts[attempts.length - 1].outcome = "failed";
+        attempts[attempts.length - 1].errorMessage = "Empty provider result";
+      }
+      throw new AiProviderError("The provider returned an empty result.", providerUsed, modelUsed, { attempts });
+    }
+    return { text, takeaway: "", intent: "", mood: "", fit: "", vibe: "", freshness: calculateNovelty(text, options.previousDrafts || []), reasoning: "", provider: providerUsed, model: modelUsed, fallbackUsed, usage, attempts };
+  }
+
+  if (!reasoning) {
+    const thinkMatch = rawOutput.match(/<think>([\s\S]*?)<\/think>/i);
+    if (thinkMatch?.[1]) reasoning = thinkMatch[1].trim();
   }
 
   let shaped = shapeReply(rawOutput, options);
   // A rate-limited or malformed first pass should not become a blank draft.
   // Try the backup model once before charging the user for nothing.
-  if (!shaped.text && providerUsed === "groq" && env.NVIDIA_API_KEY) {
-    const nvidiaRes = await callNvidia(
-      env.NVIDIA_API_KEY,
-      { prompt: options.prompt, imageUrl: options.imageUrl, maxTokens: 1024 },
-      nvidiaModel
-    );
-    rawOutput = nvidiaRes.text;
-    reasoning = nvidiaRes.reasoning;
-    providerUsed = "nvidia";
-    modelUsed = nvidiaRes.model;
-    fallbackUsed = true;
-    usage = nvidiaRes.usage;
-    shaped = shapeReply(rawOutput, options);
+  if (!shaped.text) {
+    if (attempts.length > 0) {
+      attempts[attempts.length - 1].outcome = "failed";
+      attempts[attempts.length - 1].errorMessage = "Empty shaped output";
+    }
+    if (providerUsed === "groq" && env.NVIDIA_API_KEY) {
+      try {
+        const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
+        rawOutput = nvidiaRes.text;
+        reasoning = nvidiaRes.reasoning || reasoning;
+        providerUsed = "nvidia";
+        modelUsed = nvidiaRes.model;
+        fallbackUsed = true;
+        usage = nvidiaRes.usage;
+        shaped = shapeReply(rawOutput, options);
+      } catch (err) {
+        throw new AiProviderError("The draft came back empty and fallback failed.", "nvidia", nvidiaModel, { cause: err, attempts });
+      }
+    } else if (providerUsed === "nvidia" && groqPool.hasKeys()) {
+      try {
+        const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
+        rawOutput = groqRes.text;
+        reasoning = groqRes.reasoning || reasoning;
+        providerUsed = "groq";
+        modelUsed = groqRes.model;
+        fallbackUsed = true;
+        usage = groqRes.usage;
+        shaped = shapeReply(rawOutput, options);
+      } catch (err) {
+        throw new AiProviderError("The draft came back empty and fallback failed.", "groq", groqModel, { cause: err, attempts });
+      }
+    }
   }
   if (!shaped.text) {
-    throw new AiProviderError("The draft came back empty.", providerUsed, modelUsed);
+    if (attempts.length > 0) {
+      attempts[attempts.length - 1].outcome = "failed";
+      attempts[attempts.length - 1].errorMessage = "Empty shaped output";
+    }
+    throw new AiProviderError("The draft came back empty.", providerUsed, modelUsed, { attempts });
   }
 
   return {
@@ -161,7 +337,15 @@ export async function executeGeneration(
     model: modelUsed,
     fallbackUsed,
     usage,
+    attempts,
   };
+}
+
+function stripThinkTags(raw: string): string {
+  return String(raw || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/gi, "")
+    .trim();
 }
 
 function shapeReply(
@@ -174,7 +358,7 @@ function shapeReply(
     allowQuestion?: boolean;
   }
 ) {
-  let textToParse = rawOutput.trim();
+  let textToParse = stripThinkTags(rawOutput);
   const startIdx = textToParse.search(/^(VIBE|MOOD):/im);
   if (startIdx !== -1) {
     textToParse = textToParse.slice(startIdx);

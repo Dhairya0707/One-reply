@@ -3,6 +3,7 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { replyMemoryLearningStatements } from "../services/reply-memory-learning";
 import { clerkAuth } from "../middleware/auth";
+import { emitLangfuseScore } from "../services/observability";
 import type { Bindings, Variables } from "../types";
 
 export const feedbackRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -91,7 +92,24 @@ feedbackRoute.put(path, clerkAuth, zValidator("json", feedback), async (c) => {
     .bind(vote.rating, JSON.stringify(vote.reasons), vote.comment, c.req.param("outputId"), c.get("userId"))
     .run();
   if (!result.meta.changes) return c.json({ error: "Output not found" }, 404);
-  await learnFromVote(c.env.DB, c.get("userId"), c.req.param("outputId"));
+  const outputId = c.req.param("outputId");
+  const traceRow = await c.env.DB.prepare("SELECT backend_trace_id FROM usage_requests WHERE request_id = ? AND user_id = ?")
+    .bind(outputId, c.get("userId"))
+    .first<{ backend_trace_id: string | null }>();
+  if (traceRow?.backend_trace_id) {
+    emitLangfuseScore(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
+      scoreId: `feedback_${outputId}`,
+      traceId: traceRow.backend_trace_id,
+      name: "user_feedback",
+      value: vote.rating === "up" ? 1 : 0,
+      comment: [vote.reasons.join(", "), vote.comment].filter(Boolean).join(" — ") || undefined,
+      metadata: {
+        rating: vote.rating,
+        reasons: vote.reasons.join(",") || "none",
+      },
+    });
+  }
+  await learnFromVote(c.env.DB, c.get("userId"), outputId);
   return c.json({ feedback: vote });
 });
 

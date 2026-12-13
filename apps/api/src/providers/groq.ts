@@ -10,10 +10,12 @@
 export interface GroqCallOptions {
   prompt: string;
   imageUrl?: string | null;
+  imageUrls?: string[];
   maxTokens?: number;
   temperature?: number;
   topP?: number;
-  reasoningEffort?: "low";
+  reasoningEffort?: "none" | "low" | "medium" | "high";
+  reasoningFormat?: "parsed" | "raw" | "hidden";
 }
 
 export interface GroqCallResult {
@@ -164,16 +166,44 @@ class GroqKeyPool {
     }
   }
 
+  private buildReasoningParams(model: string, options: GroqCallOptions): Record<string, unknown> {
+    if (model.startsWith("qwen/qwen3")) {
+      const params: Record<string, unknown> = {};
+      if (options.reasoningEffort) {
+        params.reasoning_effort = options.reasoningEffort;
+      }
+      if (options.reasoningFormat) {
+        params.reasoning_format = options.reasoningFormat;
+      } else if (options.reasoningEffort === "none") {
+        params.reasoning_format = "hidden";
+      }
+      return params;
+    }
+    if (model.startsWith("openai/gpt-oss-")) {
+      if (options.reasoningEffort && options.reasoningEffort !== "none") {
+        return { reasoning_effort: options.reasoningEffort, include_reasoning: false };
+      }
+    }
+    return {};
+  }
+
   async call(
     options: GroqCallOptions,
     model = "qwen/qwen3.8-27b"
   ): Promise<GroqCallResult> {
     const content: any[] = [{ type: "text", text: options.prompt }];
 
-    if (options.imageUrl) {
+    const uniqueImages: string[] = [];
+    for (const url of [options.imageUrl, ...(options.imageUrls || [])]) {
+      if (typeof url === "string" && url && !uniqueImages.includes(url)) {
+        uniqueImages.push(url);
+        if (uniqueImages.length >= 3) break;
+      }
+    }
+    for (const url of uniqueImages) {
       content.push({
         type: "image_url",
-        image_url: { url: options.imageUrl },
+        image_url: { url },
       });
     }
 
@@ -184,7 +214,7 @@ class GroqKeyPool {
       stream: false,
       temperature: options.temperature ?? 0.7,
       top_p: options.topP ?? 0.95,
-      ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort, include_reasoning: false } : {}),
+      ...this.buildReasoningParams(model, options),
     };
 
     let lastError: any = null;
@@ -215,12 +245,14 @@ class GroqKeyPool {
         }
 
         const data: any = await response.json();
-        const text = (data.choices?.[0]?.message?.content || "").trim();
+        const message = data.choices?.[0]?.message;
+        const text = (message?.content || "").trim();
+        const reasoning = (message?.reasoning || message?.reasoning_content || "").trim();
         this.markSuccess(index);
 
         return {
           text,
-          reasoning: "",
+          reasoning,
           usage: data.usage,
           provider: "groq",
           keyIndexUsed: index,

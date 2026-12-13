@@ -170,3 +170,38 @@ export async function recordAiAttempt(db: D1Database, attempt: AiAttemptRecord):
     // Best-effort attempt logging must not break request settlement
   }
 }
+
+export async function recordAiAttempts(
+  db: D1Database | undefined,
+  requestId: string,
+  promptVersion: string,
+  attempts: Array<{
+    observationId: string;
+    attemptOrder: number;
+    provider: "groq" | "nvidia";
+    model: string;
+    outcome: "succeeded" | "failed" | "timeout";
+    latencyMs: number;
+    inputTokens?: number | null;
+    outputTokens?: number | null;
+    totalTokens?: number | null;
+  }>
+): Promise<void> {
+  if (!db || !attempts.length) return;
+  for (const attempt of attempts) {
+    await recordAiAttempt(db, {
+      id: crypto.randomUUID(),
+      requestId,
+      provider: attempt.provider,
+      model: attempt.model,
+      attemptOrder: attempt.attemptOrder,
+      outcome: attempt.outcome,
+      latencyMs: attempt.latencyMs,
+      inputTokens: attempt.inputTokens ?? null,
+      outputTokens: attempt.outputTokens ?? null,
+      totalTokens: attempt.totalTokens ?? null,
+      promptVersion,
+      observationId: attempt.observationId,
+    });
+  }
+}

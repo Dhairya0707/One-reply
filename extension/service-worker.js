@@ -604,16 +604,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
+    const buildMediaFields = (msg) => {
+      const incomingUrls = Array.isArray(msg.imageUrls)
+        ? msg.imageUrls.filter((u) => typeof u === "string" && u)
+        : [];
+      const legacyImages = Array.isArray(msg.images)
+        ? msg.images.filter((u) => typeof u === "string" && u)
+        : [];
+      const mergedImages = [];
+      for (const candidate of [msg.imageUrl, ...incomingUrls, ...legacyImages]) {
+        if (typeof candidate === "string" && candidate && !mergedImages.includes(candidate)) {
+          mergedImages.push(candidate);
+          if (mergedImages.length >= 3) break;
+        }
+      }
+      return {
+        postId: typeof msg.postId === "string" && msg.postId ? msg.postId : null,
+        postUrl: typeof msg.postUrl === "string" && msg.postUrl ? msg.postUrl : null,
+        imageUrl: mergedImages[0] || null,
+        imageUrls: mergedImages,
+        videoUrl: typeof msg.videoUrl === "string" && msg.videoUrl ? msg.videoUrl : null,
+        videoTranscript: typeof msg.videoTranscript === "string" && msg.videoTranscript ? msg.videoTranscript : null,
+        videoDurationSec: typeof msg.videoDurationSec === "number" ? msg.videoDurationSec : null,
+      };
+    };
+
     // 2. Generate Reply Draft
     if (message.type === "GENERATE_REPLY") {
       const blocked = await getExhaustedQuotaError("generation");
       if (blocked) {
         throw new Error(blocked.error);
       }
-      const focalImage = message.imageUrl || (
-        message.images && Array.isArray(message.images) && message.images.length > 0
-          ? message.images[0]
-          : null);
 
       const payload = {
         post: message.post || "",
@@ -630,7 +651,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         hasVideo: Boolean(message.hasVideo),
         isGif: Boolean(message.isGif),
         imageAlt: message.imageAlt || null,
-        imageUrl: focalImage,
+        ...buildMediaFields(message),
         take: message.take || "",
         tone: message.tone || "Friendly",
         style: message.style || "Plain",
@@ -705,10 +726,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (blocked) {
         throw new Error(blocked.error);
       }
-      const focalImage = message.imageUrl || (
-        message.images && Array.isArray(message.images) && message.images.length > 0
-          ? message.images[0]
-          : null);
 
       const payload = {
         draft: message.draft || "",
@@ -727,7 +744,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         hasVideo: Boolean(message.hasVideo),
         isGif: Boolean(message.isGif),
         imageAlt: message.imageAlt || null,
-        imageUrl: focalImage,
+        ...buildMediaFields(message),
         take: message.take || "",
         length: message.length || "Short",
         allowEmoji: message.allowEmoji !== false,

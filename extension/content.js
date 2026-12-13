@@ -12,7 +12,7 @@ import {
 import { startInlineButtons } from "./core/inline-buttons.js";
 import { replaceDraftText, startComposerEnhance } from "./core/composer-enhance.js";
 import { extractAuthorAvatar } from "./core/avatar-extractor.js";
-import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLink, getPostTextNodes, getQuoteContainer, getStatusId, recoverFocalCaption } from "./core/post-context.js";
+import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalVideoElement, getReplyTargetId, getPostStatusLink, getPostTextNodes, getQuoteContainer, getStatusId, recoverFocalCaption } from "./core/post-context.js";
 
 (() => {
   if (window.__ONE_REPLY_CONTENT_INITIALIZED__) {
@@ -507,7 +507,7 @@ import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLin
       article.querySelector('[data-testid="tweetPhoto"]') ||
       article.querySelector('img[src*="pbs.twimg.com/media/"]'),
     );
-    const videoElem = article.querySelector("video");
+    const videoElem = findFocalVideoElement(article);
     const hasVideo = Boolean(
       videoElem ||
       article.querySelector(
@@ -520,6 +520,16 @@ import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLin
         videoElem.hasAttribute("loop") &&
         !article.querySelector('[data-testid="playButton"]')),
     );
+
+    const videoTranscript = videoElem ? extractVideoTranscript(videoElem, article) : null;
+    const videoDurationSec =
+      videoElem && Number.isFinite(videoElem.duration) && videoElem.duration > 0
+        ? Number(videoElem.duration.toFixed(1))
+        : null;
+    const rawVideoSrc = videoElem ? (videoElem.currentSrc || videoElem.src || "") : "";
+    const directVideoUrl = /^https:\/\/[^/]*twimg\.com\/.*\.mp4/i.test(rawVideoSrc)
+      ? rawVideoSrc
+      : null;
 
     // Extract video poster or thumbnail
     let videoPoster = null;
@@ -652,6 +662,9 @@ import { collectParentContext, findFocalPost, getReplyTargetId, getPostStatusLin
       hasVideo,
       isGif,
       videoPoster: videoPoster || null,
+      videoUrl: directVideoUrl,
+      videoTranscript,
+      videoDurationSec,
       imageAlt: imageAlt || null,
       images: images.slice(0, 4),
       threadComments,

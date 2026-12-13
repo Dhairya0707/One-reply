@@ -103,8 +103,63 @@ export function collectParentContext(articles, focalArticle, readText, isPromote
   return { text, imageUrl, count: posts.length };
 }
 
+export function findFocalVideoElement(article) {
+  if (!article) return null;
+  const quote = getQuoteContainer(article);
+  const videos = [...article.querySelectorAll("video")];
+  return videos.find((v) => !quote || !quote.contains(v)) || videos[0] || null;
+}
+
+export function extractVideoTranscript(video, article) {
+  const lines = [];
+  const seen = new Set();
+  const pushLine = (raw) => {
+    const clean = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!clean || clean.length < 2) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    lines.push(clean);
+  };
+  try {
+    if (video?.textTracks) {
+      for (const track of [...video.textTracks]) {
+        const cues = track.activeCues?.length ? track.activeCues : track.cues;
+        if (!cues) continue;
+        for (const cue of [...cues]) {
+          if (cue?.text) pushLine(cue.text);
+        }
+      }
+    }
+  } catch {}
+  try {
+    if (article) {
+      for (const node of article.querySelectorAll('[data-testid="videoPlayer"] [aria-live], [data-testid="videoComponent"] [aria-live], [data-testid="captions"]')) {
+        if (node.innerText) pushLine(node.innerText);
+      }
+    }
+  } catch {}
+  return lines.length ? lines.join(" ").slice(0, 800) : null;
+}
+
 export function replyContextPayload(post) {
+  const candidates = [
+    ...(Array.isArray(post.images) ? post.images : []),
+    post.videoPoster,
+    post.parentImageUrl,
+  ].filter(Boolean);
+  const uniqueImages = [];
+  for (const url of candidates) {
+    if (!uniqueImages.includes(url)) {
+      uniqueImages.push(url);
+      if (uniqueImages.length >= 3) break;
+    }
+  }
+  const primaryImage = uniqueImages[0] || null;
+
   return {
+    postId: post.id || null,
+    postUrl: post.url || null,
     post: post.text,
     postAuthor: post.authorName || post.authorHandle,
     authorHandle: post.authorHandle,
@@ -119,7 +174,11 @@ export function replyContextPayload(post) {
     hasVideo: Boolean(post.hasVideo),
     isGif: Boolean(post.isGif),
     imageAlt: post.imageAlt || null,
-    imageUrl: post.images?.[0] || post.videoPoster || post.parentImageUrl || null,
+    imageUrl: primaryImage,
+    imageUrls: uniqueImages,
+    videoUrl: post.videoUrl || null,
+    videoTranscript: post.videoTranscript || null,
+    videoDurationSec: typeof post.videoDurationSec === "number" ? post.videoDurationSec : null,
     threadComments: post.threadComments || [],
   };
 }

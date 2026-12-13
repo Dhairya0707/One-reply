@@ -21,8 +21,8 @@
     "https://x.com/*",
     "https://twitter.com/*",
     "https://*.twimg.com/*",
-    "https://onereply-api-test.dhairyadarji7867.workers.dev/*",
-    "https://onereply.pages.dev/*"
+    "https://api.onereply.cc.cd/*",
+    "https://onereply.cc.cd/*"
   ],
   "background": {
     "service_worker": "dist/service-worker.js",
@@ -33,7 +33,7 @@
       "matches": [
         "https://x.com/*",
         "https://twitter.com/*",
-        "https://onereply.pages.dev/*"
+        "https://onereply.cc.cd/*"
       ],
       "js": [
         "dist/content.js"

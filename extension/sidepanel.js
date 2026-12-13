@@ -1475,11 +1475,14 @@ async function generateReply(customAngle = null) {
     polarityLayer.classList.add("hidden");
     polarityLayer.innerHTML = "";
   }
+  const isVideoContext = Boolean(currentPost?.hasVideo || currentPost?.isGif);
   if (statusPillText)
     statusPillText.textContent = customAngle
       ? "Using your angle..."
-      : "Writing the reply...";
-  if (timingEl) timingEl.textContent = "Drafting...";
+      : isVideoContext
+        ? "Watching video (few sec extra)..."
+        : "Writing the reply...";
+  if (timingEl) timingEl.textContent = isVideoContext ? "Reading video..." : "Drafting...";
   if (insertBtn) insertBtn.disabled = true;
 
   const startTime = performance.now();
@@ -1619,7 +1622,7 @@ async function generateReply(customAngle = null) {
 // -----------------------------------------------------------------------------
 // 9. DRAFT REFINEMENT ENGINE
 // -----------------------------------------------------------------------------
-function refineDraft(mode, instruction = "") {
+async function refineDraft(mode, instruction = "") {
   if (isDrafting) return;
   if (isGuest || !currentPost) {
     showToast("Active post & sign-in required");
@@ -1656,7 +1659,14 @@ function refineDraft(mode, instruction = "") {
     });
   };
 
-  if (timingEl) timingEl.textContent = "Refining...";
+  const isVideoContext = Boolean(currentPost?.hasVideo || currentPost?.isGif);
+  const statusPillText = $("status-pill-text");
+  if (statusPillText) {
+    statusPillText.textContent = isVideoContext
+      ? "Refining with video (few sec extra)..."
+      : "Writing the reply...";
+  }
+  if (timingEl) timingEl.textContent = isVideoContext ? "Reading video..." : "Refining...";
   if (draftingOverlay) draftingOverlay.classList.remove("hidden");
   if (draftTextarea) draftTextarea.classList.add("opacity-0");
   if (insertBtn) insertBtn.disabled = true;
@@ -2591,7 +2601,10 @@ async function navigateToXTab(subpath) {
     } catch {}
   }
 
-  const handle = await resolveUserHandle(tabInfo);
+  // On X, use the current account rather than a handle cached before an account switch.
+  const handle = tabInfo && !tabInfo.loggedInHandle
+    ? ""
+    : await resolveUserHandle(tabInfo);
 
   if (handle) {
     const targetUrl = `https://x.com/${handle}${subpath}`;
@@ -2601,15 +2614,9 @@ async function navigateToXTab(subpath) {
       await chrome.tabs.create({ url: targetUrl });
     }
   } else {
-    const fallbackUrl = "https://x.com";
-    if (tab?.id && tab.url && /^https?:\/\/(x|twitter)\.com\//.test(tab.url)) {
-      await chrome.tabs.update(tab.id, { url: fallbackUrl });
-    } else {
-      await chrome.tabs.create({ url: fallbackUrl });
-    }
     const statusHint = subpath === "" ? "postsScanStatus" : "repliesScanStatus";
     const el = $(statusHint);
-    if (el) el.textContent = "Open your X profile tab to scan.";
+    if (el) el.textContent = "Couldn't detect your X account. Click Profile in X's sidebar, then scan here.";
   }
 }
 

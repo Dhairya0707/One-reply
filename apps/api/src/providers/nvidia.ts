@@ -6,11 +6,14 @@
 export interface NvidiaCallOptions {
   prompt: string;
   imageUrl?: string | null;
+  imageUrls?: string[];
+  videoUrl?: string | null;
   maxTokens?: number;
   reasoningBudget?: number;
   temperature?: number;
   topP?: number;
   retries?: number;
+  timeoutMs?: number;
 }
 
 export interface NvidiaCallResult {
@@ -30,13 +33,34 @@ export async function callNvidia(
     throw new Error("No NVIDIA API key configured on backend.");
   }
 
-  const content: any[] = [{ type: "text", text: options.prompt }];
+  const content: any[] = [];
+  const hasNativeVideo = Boolean(options.videoUrl && /^(https:\/\/|data:video\/)/i.test(options.videoUrl));
 
-  if (options.imageUrl) {
+  if (hasNativeVideo) {
     content.push({
-      type: "image_url",
-      image_url: { url: options.imageUrl },
+      type: "video_url",
+      video_url: { url: options.videoUrl },
     });
+  }
+
+  content.push({ type: "text", text: options.prompt });
+
+  // When a native MP4 video URL is attached, avoid sending the static video poster image
+  // so NVIDIA Omni watches the full video stream rather than anchoring on frame 0.
+  if (!hasNativeVideo) {
+    const uniqueImages: string[] = [];
+    for (const url of [options.imageUrl, ...(options.imageUrls || [])]) {
+      if (typeof url === "string" && url && !uniqueImages.includes(url)) {
+        uniqueImages.push(url);
+        if (uniqueImages.length >= 4) break;
+      }
+    }
+    for (const url of uniqueImages) {
+      content.push({
+        type: "image_url",
+        image_url: { url },
+      });
+    }
   }
 
   const payload = {
@@ -60,6 +84,7 @@ export async function callNvidia(
           Accept: "application/json",
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 20000),
       });
 
       if (!response.ok) {

@@ -322,6 +322,9 @@ export function assembleReplyPrompt({
   hasImage,
   hasVideo,
   isGif,
+  videoDurationSec = null,
+  videoTranscript = null,
+  imageCount = 0,
   imageAlt,
   take,
   userProfile,
@@ -356,8 +359,21 @@ export function assembleReplyPrompt({
     ? `LINK CONTEXT: ${linkDomain || linkUrl || "link"}${cardTitle ? ` ("${cardTitle}")` : ""}${cardContext ? ` - ${cardContext.slice(0, 80)}` : ""}. The author shared this link, so make it clear you noticed it: name the ${linkDomain ? "domain" : "link"} or the thing it points to in your own words. Do not claim you opened it and do not invent features, prices, or specs. Do not paste the full URL.`
     : "";
 
+  const durationLabel = typeof videoDurationSec === "number" && videoDurationSec > 0
+    ? ` (${Math.round(videoDurationSec)}s)`
+    : "";
+  const mediaDescription = isGif
+    ? `a GIF reaction clip${durationLabel}`
+    : hasVideo
+      ? `a video${durationLabel} (watch the full progression from start to finish including scene cuts, reactions, on-screen text, and audio)`
+      : imageCount > 1
+        ? `${imageCount} attached images`
+        : "an image/meme";
+  const transcriptNote = videoTranscript?.trim()
+    ? ` VIDEO CAPTIONS/SPEECH: ${JSON.stringify(videoTranscript.trim().slice(0, 600))}.`
+    : "";
   const mediaRuleBlock = hasImage || hasVideo || isGif
-    ? `MEDIA CONTEXT: Author attached ${isGif ? "a GIF reaction clip" : hasVideo ? "a video" : "an image/meme"}${imageAlt ? ` ("${imageAlt}")` : ""}. React naturally to what the image/clip shows without describing it back to them.`
+    ? `MEDIA CONTEXT: Author attached ${mediaDescription}${imageAlt ? ` ("${imageAlt}")` : ""}.${transcriptNote} Read any legible on-screen text (including Hinglish/slang) together with the full action/reveal, and play along with the joke or premise instead of reacting only to background props or the opening frame.`
     : "";
 
   const threadContextBlock = contextAware && Array.isArray(threadComments) && threadComments.length > 0
@@ -392,7 +408,7 @@ export function assembleReplyPrompt({
     /^(friendly|casual|warm)?$/i.test(tone || "") &&
     /^(auto)?$/i.test(tactic || "") && !algoMode && !spinBlock;
   const postRule = ordinaryReply
-    ? "Use an ordinary, natural conversational reaction that matches the post's genuine mood. Answer a real question when the context supports an answer. Keep excitement casual and human. Do NOT be cynical, snarky, sarcastic, or force a witty punchline or a stock 'what's the catch' joke. Do not repeat stock internet lines like 'nothing is ever free' or 'too good to be true'. Humor belongs only to the Witty tone. The selected tone takes precedence over the post's mood and habitual voice."
+    ? "Use an ordinary, natural conversational reaction that matches the post's genuine mood. Answer a real question when the context supports an answer. Keep excitement casual and human. Do NOT be cynical, snarky, sarcastic, or force a witty punchline or a stock 'what's the catch' joke. Do not repeat stock internet lines like 'nothing is ever free' or 'too good to be true'. When the post or attached clip is already a meme, skit, or joke, match its playful comic energy and play along with the bit instead of making a dry literal observation. Use Witty for a more deliberately playful rewrite. The selected tone takes precedence over the post's mood and habitual voice."
     : isPostQuestion
     ? "QUESTION POST RULE: Direct answer, dry insight, or vivid analogy. NEVER answer with another question (zero question marks)."
     : `CADENCE RULE: Pick the single most natural angle:

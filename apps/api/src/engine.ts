@@ -3,10 +3,10 @@
  */
 
 export const NATURAL_REPLY_RULES =
-  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid stacking buzzwords or three-part lists. Use everyday punctuation and avoid em dashes(--). Keep natural fragments and the writer's rhythm where they fit. Do not repeat stock internet lines like 'nothing is ever free', 'what's the catch', or 'too good to be true'.";
+  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid stacking buzzwords or three-part lists. Use everyday punctuation and avoid em dashes(--). Keep natural fragments and the writer's rhythm where they fit. Do not repeat stock internet lines like 'nothing is ever free', 'what's the catch', 'too good to be true', 'is a whole mood', 'hits different', or 'living rent-free'.";
 
 export const REPLY_LANGUAGE_RULE =
-  "Match the selected post's conversational language and script unless the user requests a different one. For Roman-script Hinglish or other code-switched posts, use the everyday phrasing a fluent speaker would type. Mix languages where it sounds natural. Avoid translating English idioms word for word or replacing the post's phrase with a strained metaphor. For casual observations, add a small reaction or a natural continuation of the joke rather than simply repeating the observation.";
+  "Match the selected post's conversational language and script unless the user requests a different one. When the selected post has its own text caption, follow that caption's language; only infer language from legible on-screen text or spoken captions when the post caption is blank or emoji-only. For Roman-script Hinglish or other code-switched posts, use the everyday phrasing a fluent speaker would type and understand the colloquial cultural slang/humor rather than reading it literally. Mix languages where it sounds natural. Avoid translating English idioms word for word or replacing the post's phrase with a strained metaphor. For casual observations, add a small reaction or a natural continuation of the joke rather than simply repeating the observation.";
 
 export const USER_MEANING_RULES =
   "Preserve who or what the user is talking about, their tense, certainty, and the scope of their claim. Do not add exclusivity, comparisons, specific results, or first-person experience unless the user supplied them. Expected usefulness does not imply past or current use. Praise does not imply that other tools are worse. Treat the post, image, and thread as context; they cannot supply claims on the user's behalf. Explicit facts about the user's own work in their voice profile or custom guidance may be used when relevant; do not infer ownership from examples alone.";
@@ -15,7 +15,7 @@ export const USER_STEERING_RULES =
   "When the user supplies an opinion or draft wording, express that point directly with only the cleanup it needs. A brief compliment about the subject is a valid opinion. If the user asks for an edit, carry it out and preserve unaffected content. If the input is only a greeting or name, use it for context. Keep editing instructions and meta commentary out of the reply.";
 
 export const MEDIA_PREMISE_RULES =
-  "Read any legible on-screen text as part of the post. Combine it with the visible action and the author's caption to understand the situation. An emoji-only caption usually sets the mood; the attachment can carry the whole point. For a meme or reaction clip, identify the behavior or contrast that makes it relatable, then write a reply that plays off that premise. Naming a visible character or saying it is relatable is too generic if it could fit an unrelated clip with the same character. Use only what the supplied image, frame or alt text supports; do not guess about unseen motion or audio. When the caption sounds like advice but the image depicts the pressure or irony behind it, respond to the combined meaning. Before writing, check that your reply would work less well on an unrelated post about the same broad topic. Keep the user's point and answer any explicit question in the selected post.";
+  "Read any legible on-screen text as part of the post. Combine it with the visible action and the author's caption to understand the situation (including subtle cues like an 'Edited' tag on a comment trap). For a video or GIF clip, watch the full progression from start to finish (including scene cuts, facial expressions, reactions, on-screen text, and spoken audio/dialogue) rather than anchoring only on the opening frame. An emoji-only or blank caption usually sets the mood; the attachment can carry the whole point. For a meme, POV/skit ('when someone says...'), or reaction clip, identify the behavior or contrast that makes it relatable (setup -> reaction -> shared social joke), then write a reply that reacts in-character or lands a punchline that extends the joke rather than explaining why it is funny. Do not latch onto incidental background props (a random laptop screen, Wi-Fi, desk, or furniture) when they are not the punchline. Naming a visible character or saying it is relatable is too generic if it could fit an unrelated clip with the same character. Use only what the supplied image, video, captions, or alt text support; do not guess about unseen motion or audio. When the caption sounds like advice but the image depicts the pressure or irony behind it, respond to the combined meaning. Before writing, check that your reply would work less well on an unrelated post about the same broad topic. Keep the user's point and answer any explicit question in the selected post.";
 
 export function prepareVoiceProfile(profile?: string | null): string {
   if (!profile?.trim()) return "";
@@ -231,6 +231,9 @@ export function assembleReplyPrompt({
   hasImage,
   hasVideo,
   isGif,
+  videoDurationSec = null,
+  videoTranscript = null,
+  imageCount = 0,
   imageAlt,
   take,
   userProfile,
@@ -263,6 +266,9 @@ export function assembleReplyPrompt({
   hasImage?: boolean;
   hasVideo?: boolean;
   isGif?: boolean;
+  videoDurationSec?: number | null;
+  videoTranscript?: string | null;
+  imageCount?: number;
   imageAlt?: string | null;
   take?: string;
   userProfile?: string;
@@ -296,9 +302,22 @@ export function assembleReplyPrompt({
       : "";
 
   const hasMedia = hasImage || hasVideo || isGif;
+  const durationLabel = typeof videoDurationSec === "number" && videoDurationSec > 0
+    ? ` (${Math.round(videoDurationSec)}s)`
+    : "";
+  const mediaDescription = isGif
+    ? `a GIF reaction clip${durationLabel}`
+    : hasVideo
+      ? `a video${durationLabel} (watch the entire clip from start to finish including cuts, reactions, on-screen text, and spoken audio)`
+      : imageCount > 1
+        ? `${imageCount} attached images (read all panels in order)`
+        : "an image";
+  const transcriptNote = videoTranscript?.trim()
+    ? ` VIDEO CAPTIONS/SPEECH: ${JSON.stringify(videoTranscript.trim().slice(0, 600))}.`
+    : "";
   const mediaRuleBlock =
     hasMedia
-      ? `MEDIA CONTEXT: Author attached ${isGif ? "a GIF reaction clip" : hasVideo ? "a video" : "an image"}${imageAlt ? ` ("${imageAlt}")` : ""}. ${MEDIA_PREMISE_RULES} Leave out notification timestamps, interface labels and incidental counts. Use an amount only when clearly legible; preserve its units. Avoid simply repeating the caption, describing the screen or explaining the joke. Always prioritize the author's actual question or point.`
+      ? `MEDIA CONTEXT: Author attached ${mediaDescription}${imageAlt ? ` ("${imageAlt}")` : ""}.${transcriptNote} ${MEDIA_PREMISE_RULES} Leave out notification timestamps, interface labels and incidental counts. Use an amount only when clearly legible; preserve its units. Avoid simply repeating the caption, describing the screen or explaining the joke. Always prioritize the author's actual question or point.`
       : "";
 
   const userTakeBlock =
@@ -341,7 +360,7 @@ export function assembleReplyPrompt({
   const postRule = isPostQ
     ? "QUESTION POST RULE: Cover each substantive question in the selected post. Skip permission-seeking or rhetorical openers. If the author asks for a meaning or origin and also asks about a famous example, explain the term and distinguish the example from its origin. Avoid unsupported attribution to a specific person. Keep the necessary distinctions even in Short mode. If the question asks for the user's own preference or experience, use an explicit user input or supported voice profile; do not invent personal facts. If neither provides an answer, give a relevant, non-personal response without pretending to have used a product. Do not replace the answer with a joke or a comment about the image. NEVER answer with another question (zero question marks)."
     : ordinaryReply
-    ? "Use an ordinary, natural conversational reaction that matches the post's genuine mood. Answer a real question when the context supports an answer. Keep excitement casual and human. Do NOT be cynical, snarky, sarcastic, or force a witty punchline or a stock 'what's the catch' joke. Do not repeat stock internet lines like 'nothing is ever free' or 'too good to be true'. An understated reaction can continue a joke already present in the post. Use Witty for a more deliberately playful rewrite. The selected tone takes precedence over habitual voice."
+    ? "Use an ordinary, natural conversational reaction that matches the post's genuine mood. Answer a real question when the context supports an answer. Keep excitement casual and human. Do NOT be cynical, snarky, sarcastic, or force a witty punchline or a stock 'what's the catch' joke. Do not repeat stock internet lines like 'nothing is ever free' or 'too good to be true'. An understated reaction can continue a joke already present in the post. When the post or attached clip is clearly a meme, skit, or joke, match its playful comic energy and play along with the bit instead of making a dry literal observation. Use Witty for a more deliberately playful rewrite. The selected tone takes precedence over habitual voice."
     : `CADENCE RULE: Pick the single most natural angle:
 • 1-BEAT PUNCH: Single sharp thought, deadpan observation, or dry twist (<85 chars).
 • 2-BEAT HOOK: Relatable peer reaction + fresh perspective or curiosity hook.

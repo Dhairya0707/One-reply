@@ -6,13 +6,16 @@ import { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
 import { AiProviderError, executeGeneration } from "../services/ai";
 import { assembleReplyPrompt } from "../engine";
+import { resolveXVideoAsset } from "../services/x-video";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
-import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure } from "../services/accounting";
+import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure, recordAiAttempts } from "../services/accounting";
 import { emitLangfuseMetadata } from "../services/observability";
 
 export const generateRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 const generateSchema = z.object({
+  postId: z.string().max(100).nullable().optional(),
+  postUrl: z.string().max(1_000).nullable().optional(),
   post: z.string().min(1, "Post text is required").max(20_000),
   postAuthor: z.string().max(500).optional(),
   authorHandle: z.string().max(100).optional(),
@@ -27,7 +30,11 @@ const generateSchema = z.object({
   hasVideo: z.boolean().optional(),
   isGif: z.boolean().optional(),
   imageAlt: z.string().max(2_000).nullable().optional(),
-  imageUrl: z.string().max(4_000).nullable().optional(),
+  imageUrl: z.string().max(16_000).nullable().optional(),
+  imageUrls: z.array(z.string().max(16_000)).max(3).optional(),
+  videoUrl: z.string().max(4_000).nullable().optional(),
+  videoTranscript: z.string().max(4_000).nullable().optional(),
+  videoDurationSec: z.number().min(0).max(36_000).nullable().optional(),
   take: z.string().max(2_000).optional(),
   tone: z.string().max(100).optional().default("Friendly"),
   style: z.string().max(100).optional().default("Plain"),
@@ -152,6 +159,34 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
     [body.post, body.take, body.quoteContext, body.parentContext].filter(Boolean).join("\n"),
   );
+  const videoResolveStartMs = Date.now();
+  const resolvedVideo = (body.hasVideo || body.isGif)
+    ? await resolveXVideoAsset({
+        postId: body.postId,
+        postUrl: body.postUrl,
+        existingVideoUrl: body.videoUrl,
+      })
+    : { videoUrl: body.videoUrl || null, durationSec: null };
+  const videoResolveEndMs = Date.now();
+  const effectiveVideoUrl = resolvedVideo.videoUrl;
+  const effectiveVideoDurationSec = body.videoDurationSec ?? resolvedVideo.durationSec;
+  const telemetrySteps = (body.hasVideo || body.isGif)
+    ? [{
+        name: "resolve-x-video",
+        startedAtMs: videoResolveStartMs,
+        endedAtMs: videoResolveEndMs,
+        outcome: (effectiveVideoUrl ? "succeeded" : "failed") as "succeeded" | "failed",
+        attributes: {
+          videoResolved: Boolean(effectiveVideoUrl),
+          source: body.videoUrl ? "client" : (effectiveVideoUrl ? "syndication" : "none"),
+          videoDurationSec: effectiveVideoDurationSec ?? undefined,
+        },
+      }]
+    : undefined;
+  const sessionId = body.postId ? `x_${body.postId}` : undefined;
+  const mediaTag = body.isGif ? "gif" : body.hasVideo ? "video" : body.hasImage ? "image" : "text";
+  const promptVersion = "generate-v5";
+
   const { prompt, maxLen, isPostQuestion } = assembleReplyPrompt({
     post: body.post,
     postAuthor: body.postAuthor,
@@ -166,6 +201,9 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     hasImage: body.hasImage,
     hasVideo: body.hasVideo,
     isGif: body.isGif,
+    videoDurationSec: effectiveVideoDurationSec,
+    videoTranscript: body.videoTranscript,
+    imageCount: body.imageUrls?.length || (body.imageUrl ? 1 : 0),
     imageAlt: body.imageAlt,
     take: body.take,
     userProfile,
@@ -192,6 +230,11 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     result = await executeGeneration(c.env, {
       prompt,
       imageUrl: body.imageUrl,
+      imageUrls: body.imageUrls,
+      videoUrl: effectiveVideoUrl,
+      hasVideo: body.hasVideo,
+      isGif: body.isGif,
+      tone: body.tone,
       maxLen,
       userTake: body.take,
       allowEmoji: body.allowEmoji,
@@ -200,8 +243,10 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       previousDrafts: body.previousDrafts,
     });
   } catch (err) {
+    const failedAttempts = err instanceof AiProviderError ? err.attempts : [];
     if (db) {
       await releaseQuotaFailure(db, requestId, userId, "generation", dateUtc, "provider_error");
+      await recordAiAttempts(db, requestId, promptVersion, failedAttempts);
     }
     emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
       traceId,
@@ -215,13 +260,24 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       release: c.env.RELEASE_VERSION,
       userId,
       plan: effectivePlan,
+      sessionId,
+      promptVersion,
+      tags: [mediaTag, "failed", ...(failedAttempts.length > 1 ? ["fallback"] : [])],
+      fallbackUsed: failedAttempts.length > 1,
       errorMessage: err instanceof Error ? err.message : "Provider error",
+      attempts: failedAttempts,
+      steps: telemetrySteps,
       metadata: {
         tone: body.tone,
         style: body.style,
         length: body.length,
         tactic: body.tactic,
         useMyVoice: body.useMyVoice,
+        hasVideo: Boolean(body.hasVideo),
+        isGif: Boolean(body.isGif),
+        hasImage: Boolean(body.hasImage),
+        videoResolved: Boolean(effectiveVideoUrl),
+        videoDurationSec: effectiveVideoDurationSec ?? undefined,
       },
       input: {
         post: body.post,
@@ -231,6 +287,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
         style: body.style,
         length: body.length,
         tactic: body.tactic,
+        videoUrl: effectiveVideoUrl,
         prompt,
       },
     });
@@ -247,6 +304,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   let nextUsageCount = currentUsage + 1;
   if (db) {
     await settleQuotaSuccess(db, requestId, userId, "generation", dateUtc, traceId, "generate", memory.exposure);
+    await recordAiAttempts(db, requestId, promptVersion, result.attempts);
     const updatedRow: any = await db
       .prepare(`SELECT generation_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
       .bind(userId, dateUtc)
@@ -268,10 +326,15 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     release: c.env.RELEASE_VERSION,
     userId,
     plan: effectivePlan,
+    sessionId,
+    promptVersion,
+    tags: [mediaTag, result.provider, ...(result.fallbackUsed ? ["fallback"] : [])],
     fallbackUsed: result.fallbackUsed ?? false,
     inputTokens: result.usage?.prompt_tokens,
     outputTokens: result.usage?.completion_tokens,
     totalTokens: result.usage?.total_tokens,
+    attempts: result.attempts,
+    steps: telemetrySteps,
     metadata: {
       tone: body.tone,
       style: body.style,
@@ -279,6 +342,11 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       tactic: body.tactic,
       useMyVoice: body.useMyVoice,
       freshness: result.freshness,
+      hasVideo: Boolean(body.hasVideo),
+      isGif: Boolean(body.isGif),
+      hasImage: Boolean(body.hasImage),
+      videoResolved: Boolean(effectiveVideoUrl),
+      videoDurationSec: effectiveVideoDurationSec ?? undefined,
     },
     input: {
       post: body.post,
@@ -288,6 +356,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       style: body.style,
       length: body.length,
       tactic: body.tactic,
+      videoUrl: effectiveVideoUrl,
       prompt,
     },
     output: {
@@ -297,6 +366,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       mood: result.mood,
       fit: result.fit,
       takeaway: result.takeaway,
+      reasoning: result.reasoning || undefined,
       freshness: result.freshness,
     },
   });

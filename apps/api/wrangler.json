@@ -1,5 +1,6 @@
 {
   "name": "onereply-api",
+  "account_id": "5536bd02a55304befb110e06941c350b",
   "main": "src/index.ts",
   "triggers": { "crons": ["*/5 * * * *"] },
   "ratelimits": [{
@@ -13,12 +14,13 @@
     {
       "binding": "DB",
       "database_name": "onereply-prod",
-      "database_id": "7eff7c74-1721-4bb8-9351-c8207f1017fb"
+      "database_id": "8ca70c97-0812-4527-ad0d-88f3d8cf930e"
     }
   ],
   "vars": {
     "ENVIRONMENT": "production",
-    "DODO_BILLING_ENABLED": "true",
+    "WEB_APP_ORIGIN": "https://onereply.cc.cd",
+    "DODO_BILLING_ENABLED": "false",
     "DODO_CHECKOUT_APPROVED": "false",
     "ALLOW_GUEST_ACCESS": "false",
     "GROQ_MODEL": "qwen/qwen3.8-27b",

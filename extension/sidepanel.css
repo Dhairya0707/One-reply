@@ -1696,9 +1696,9 @@ video {
           background 0.45s var(--ease),
           color 0.45s var(--ease);
       }
-      /* Chrome draws the extension name row above this document; keep our chrome tight. */
+      /* Leave a little breathing room below Chrome's extension name row. */
       .panel-top-bar {
-        padding: 6px 0.75rem 0.5rem;
+        padding: 14px 0.75rem 0.5rem;
       }
       #sidebar-shell.shell {
         height: 100%;
@@ -2647,6 +2647,13 @@ video {
         background: transparent;
         color: var(--fg);
         caret-color: var(--accent-strong);
+      }
+      .draft-textarea.opacity-0 {
+        opacity: 0;
+        visibility: hidden;
+      }
+      #drafting-overlay {
+        background: var(--bg);
       }
       .draft-textarea::placeholder {
         color: var(--muted);
