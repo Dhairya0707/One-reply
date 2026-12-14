@@ -76,9 +76,15 @@ app.use(
   "*",
   cors({
     origin: (origin, c) => {
-      const localWebOrigins = new Set(["http://localhost:3000", "http://127.0.0.1:3000"]);
+      const localWebOrigins = new Set([
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+      ]);
       if (c.env.ENVIRONMENT !== "production" && localWebOrigins.has(origin)) return origin;
       if (c.env.WEB_APP_ORIGIN && origin === c.env.WEB_APP_ORIGIN) return origin;
+      if (c.env.ADMIN_APP_ORIGIN && origin === c.env.ADMIN_APP_ORIGIN) return origin;
       if (c.env.EXTENSION_ORIGIN && origin === c.env.EXTENSION_ORIGIN) return origin;
       if (c.env.ENVIRONMENT !== "production" && origin.startsWith("chrome-extension://")) return origin;
       return undefined;

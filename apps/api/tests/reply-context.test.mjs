@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { assembleReplyPrompt } from "../src/engine.ts";
 import { executeGeneration } from "../src/services/ai.ts";
 import { extractXStatusId, pickBestMp4Variant, resolveXVideoAsset } from "../src/services/x-video.ts";
+import { buildSearchQuery, isLiveWebSearchEnabled, searchLiveWeb } from "../src/services/web-search.ts";
 
 test("user input guides a reply in fresh wording", () => {
   const { prompt } = assembleReplyPrompt({ post: "Which tool do you prefer?", take: "I prefer Claude for coding" });
@@ -203,7 +204,7 @@ test("video posts route directly to NVIDIA Omni with video_url and skip Groq", a
     assert.match(calls[0].url, /integrate\.api\.nvidia\.com/);
     assert.equal(calls[0].body.messages[0].content[0].type, "video_url");
     assert.equal(calls[0].body.messages[0].content.some((p) => p.type === "image_url"), false);
-    assert.equal(calls[0].body.reasoning_budget, 1024);
+    assert.equal(calls[0].body.reasoning_budget, 512);
     assert.equal(result.provider, "nvidia");
     assert.match(result.text, /pehle chai lao/);
   } finally {
@@ -239,9 +240,9 @@ test("multi-image and humor orchestration calibrates Groq Qwen reasoning_effort 
         maxLen: 160,
       },
     );
-    assert.equal(capturedBody.reasoning_effort, "medium");
+    assert.equal(capturedBody.reasoning_effort, "low");
     assert.equal(capturedBody.reasoning_format, "parsed");
-    assert.equal(capturedBody.max_tokens, 1400);
+    assert.equal(capturedBody.max_tokens, 1000);
     assert.equal(capturedBody.messages[0].content.filter((c) => c.type === "image_url").length, 2);
     assert.match(result.reasoning, /Two-panel meme/);
     assert.match(result.text, /Friday 6pm/);
@@ -324,4 +325,225 @@ test("video post falls back to Groq only if NVIDIA fails", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("live web search is gated by feature flag, supports TinySearch + TinyFetch with caching, and injects date/web context", async () => {
+  assert.equal(isLiveWebSearchEnabled({ TINYFISH_API_KEY: "tf_key" }), false);
+  assert.equal(isLiveWebSearchEnabled({ LIVE_WEB_SEARCH_ENABLED: "false", TINYFISH_API_KEY: "tf_key" }), false);
+  assert.equal(isLiveWebSearchEnabled({ LIVE_WEB_SEARCH_ENABLED: "true", TINYFISH_API_KEY: "tf_key" }), true);
+  assert.equal(isLiveWebSearchEnabled({ LIVE_WEB_SEARCH_ENABLED: "true", SERPER_API_KEY: "serper_key" }), true);
+
+  const skipped = await searchLiveWeb(
+    { LIVE_WEB_SEARCH_ENABLED: "false", TINYFISH_API_KEY: "tf_key" },
+    { postId: "999", post: "GPT-6.3 Astra vs Gemini 4 Neon" },
+  );
+  assert.equal(skipped.outcome, "skipped");
+  assert.equal(skipped.used, false);
+
+  const query = buildSearchQuery({
+    post: "Thoughts on GPT-6.3 Astra vs Gemini 4 Neon? https://t.co/abc #AI",
+    take: "coding benchmarks",
+  });
+  assert.match(query, /GPT-6\.3 Astra vs Gemini 4 Neon/);
+  assert.doesNotMatch(query, /https:\/\/t\.co/);
+
+  let searchCalls = 0;
+  let fetchCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    assert.equal(init.headers["X-API-Key"], "tinyfish_test_key");
+    if (u.startsWith("https://api.search.tinyfish.ai")) {
+      searchCalls++;
+      return Response.json({
+        results: [
+          {
+            title: "GPT-6.3 Astra Benchmarks Released",
+            snippet: "OpenAI introduced Astra with improved agentic coding scores.",
+            published_date: "2026-12-12",
+            site_name: "OpenAI News",
+            url: "https://example.com/astra",
+          },
+        ],
+      });
+    }
+    if (u === "https://api.fetch.tinyfish.ai") {
+      fetchCalls++;
+      return Response.json({
+        success: true,
+        results: [
+          {
+            url: "https://example.com/launch",
+            status: 200,
+            title: "Astra Launch Notes",
+            description: "Official release highlights for Astra coding model.",
+            text: "# Astra Launch\nSupports multi-file repo edits and fast tool use.",
+          },
+        ],
+      });
+    }
+    throw new Error(`Unexpected URL: ${u}`);
+  };
+
+  try {
+    const env = { LIVE_WEB_SEARCH_ENABLED: "true", TINYFISH_API_KEY: "tinyfish_test_key" };
+    const first = await searchLiveWeb(env, {
+      postId: "2131988541039067432",
+      post: "GPT-6.3 Astra vs Gemini 4 Neon",
+      linkUrl: "https://example.com/launch",
+    });
+    assert.equal(first.outcome, "succeeded");
+    assert.equal(first.provider, "tinyfish");
+    assert.equal(first.used, true);
+    assert.equal(first.fetchedLink, true);
+    assert.equal(first.cacheHit, false);
+    assert.equal(searchCalls, 1);
+    assert.equal(fetchCalls, 1);
+    assert.match(first.contextBlock, /LIVE WEB CONTEXT/);
+    assert.match(first.contextBlock, /GPT-6\.3 Astra Benchmarks Released/);
+    assert.match(first.contextBlock, /Astra Launch Notes/);
+
+    const second = await searchLiveWeb(env, {
+      postId: "2131988541039067432",
+      post: "GPT-6.3 Astra vs Gemini 4 Neon",
+      linkUrl: "https://example.com/launch",
+    });
+    assert.equal(second.cacheHit, true);
+    assert.equal(searchCalls, 1);
+    assert.equal(fetchCalls, 1);
+
+    const { prompt } = assembleReplyPrompt({
+      post: "GPT-6.3 Astra vs Gemini 4 Neon",
+      currentDate: "2026-12-13",
+      postTimestamp: "2026-12-13T05:44:00.000Z",
+      webContext: first.contextBlock,
+    });
+    assert.match(prompt, /CURRENT DATE: 2026-12-13 \| POST DATE: 2026-12-13/);
+    assert.match(prompt, /LIVE WEB CONTEXT/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("liveWebUsed keeps Groq for compact prompts and routes large web-enriched prompts to NVIDIA", async () => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    if (String(url).includes("api.groq.com")) {
+      return Response.json({
+        model: "qwen/qwen3.8-27b",
+        choices: [{
+          message: {
+            content: "VIBE: casual\nMOOD: curious\nFIT: High fit\nTAKEAWAY: Comparing Astra and Neon\nINTENT: Observation\nREPLY: Astra still leads on tricky multi-file code, while Neon feels noticeably cleaner in normal writing.",
+          },
+        }],
+      });
+    }
+    return Response.json({
+      model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      choices: [{
+        message: {
+          content: "VIBE: casual\nMOOD: curious\nFIT: High fit\nTAKEAWAY: Comparing Astra and Neon\nINTENT: Observation\nREPLY: Astra handles heavy multi-file work better, while Neon is much smoother for everyday writing.",
+        },
+      }],
+    });
+  };
+
+  try {
+    const compact = await executeGeneration(
+      {
+        GROQ_API_KEY: "gsk_compact_live_web",
+        NVIDIA_API_KEY: "nvapi_live_web",
+        NVIDIA_MODEL: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      },
+      {
+        prompt: "Reply with compact live web context",
+        liveWebUsed: true,
+        maxLen: 215,
+      },
+    );
+    assert.equal(compact.provider, "groq");
+
+    const heavy = await executeGeneration(
+      {
+        GROQ_API_KEY: "gsk_heavy_live_web",
+        NVIDIA_API_KEY: "nvapi_live_web",
+        NVIDIA_MODEL: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      },
+      {
+        prompt: "x".repeat(9000),
+        liveWebUsed: true,
+        maxLen: 215,
+      },
+    );
+    assert.equal(heavy.provider, "nvidia");
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].url, /api\.groq\.com/);
+    assert.match(calls[1].url, /integrate\.api\.nvidia\.com/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("truncated header-only model output never leaks MOOD/FIT/TAKEAWAY tags and triggers failover", async () => {
+  let callCount = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    callCount++;
+    if (callCount === 1) {
+      return Response.json({
+        model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        choices: [{
+          message: {
+            content: "MOOD: friendly\nFIT: High fit\nTAKEAWAY: Share thoughts on AI tier rankings\nINTENT: Comment\nREPLY:",
+          },
+        }],
+      });
+    }
+    return Response.json({
+      model: "qwen/qwen3.8-27b",
+      choices: [{
+        message: {
+          content: "VIBE: casual\nMOOD: amused\nFIT: High fit\nTAKEAWAY: Snake tier list meme\nINTENT: Reaction\nREPLY: Putting the Nokia snake at the bottom is cold 😭",
+        },
+      }],
+    });
+  };
+
+  try {
+    const result = await executeGeneration(
+      {
+        GROQ_API_KEY: "gsk_mock_backup",
+        NVIDIA_API_KEY: "nvapi_mock_primary",
+      },
+      {
+        prompt: "Reply to video meme",
+        hasVideo: true,
+        maxLen: 160,
+      },
+    );
+    assert.equal(callCount, 2);
+    assert.equal(result.fallbackUsed, true);
+    assert.doesNotMatch(result.text, /MOOD:|FIT:|TAKEAWAY:|INTENT:|REPLY:/);
+    assert.match(result.text, /Nokia snake/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("extended voice guidance reaches drafting without copying private cadence examples", () => {
+  const userProfile = [
+    "### Writing Voice",
+    "Keep questions short and grounded in the other person's experience. ".repeat(75),
+    "### Guardrails",
+    "Avoid artificial enthusiasm.",
+    "### Voice Examples",
+    "> Private sample wording",
+  ].join("\n");
+  const { prompt } = assembleReplyPrompt({ post: "How was the launch?", userProfile, useMyVoice: true });
+  assert.match(prompt, /Avoid artificial enthusiasm/);
+  assert.doesNotMatch(prompt, /Private sample wording/);
+  const disabled = assembleReplyPrompt({ post: "How was the launch?", userProfile, useMyVoice: false });
+  assert.doesNotMatch(disabled.prompt, /Avoid artificial enthusiasm/);
 });

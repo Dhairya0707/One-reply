@@ -333,7 +333,50 @@ function draftFailure(error, signal) {
   throw error;
 }
 
+// Restrict the entire area, including existing sessions from older installs.
+const storageReady = (async () => {
+  const local = chrome.storage.local;
+  await local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+  const old = await local.get(["clerk_token", "authToken", "token"]);
+  if (old.authToken || old.token) {
+    if (!old.clerk_token) await local.set({ clerk_token: old.authToken || old.token });
+    await local.remove(["authToken", "token"]);
+  }
+  return true;
+})().catch(() => false);
+
+async function contentSettings() {
+  const data = await chrome.storage.local.get(["oneReplyDials", "dials", "oneReplyShowInline"]);
+  const saved = data.oneReplyDials || data.dials;
+  return {
+    showInline: data.oneReplyShowInline !== false,
+    contextAware: (saved?.contextAware ?? saved?.features?.context) !== false,
+  };
+}
+
+chrome.storage.onChanged?.addListener(async (changes, area) => {
+  if (area !== "local" || !(changes.oneReplyDials || changes.dials || changes.oneReplyShowInline)) return;
+  const tabs = await chrome.tabs.query({ url: ["https://x.com/*", "https://twitter.com/*"] });
+  for (const tab of tabs) {
+    if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "CONTENT_SETTINGS_CHANGED" }).catch(() => {});
+  }
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "GET_CONTENT_SETTINGS") {
+    contentSettings().then(sendResponse, () => sendResponse(null));
+    return true;
+  }
+  if (["SYNC_CLERK_TOKEN", "CLEAR_ONEREPLY_LOCAL_DATA"].includes(message?.type)) {
+    if (!sender.url?.startsWith(DEFAULT_WEB_APP_ORIGIN + "/") || sender.frameId !== 0) {
+      sendResponse({ success: false });
+      return;
+    }
+  }
+  if (message?.type === "SAVE_MANUAL_TOKEN" && sender.url !== chrome.runtime.getURL("sidepanel.html")) {
+    sendResponse({ success: false });
+    return;
+  }
   if (message?.type === "REFRESH_PREFERENCES") {
     (async () => {
       try {
@@ -353,22 +396,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message?.type === "CLEAR_ONEREPLY_LOCAL_DATA") {
-    const pageUrl = sender.url || "";
-    let senderOrigin = "";
-    try { senderOrigin = new URL(pageUrl).origin; } catch {}
-    const allowedOrigins = new Set([DEFAULT_WEB_APP_ORIGIN, "http://localhost:3000", "http://127.0.0.1:3000"]);
-    if (!allowedOrigins.has(senderOrigin)) {
-      sendResponse({ success: false });
-      return;
-    }
     latestPost = null;
-    chrome.storage.local.clear(() => sendResponse({ success: !chrome.runtime.lastError }));
+    // Finish any legacy writes before clearing, even when setup failed.
+    storageReady.then(() => {
+      chrome.storage.local.clear(() => sendResponse({ success: !chrome.runtime.lastError }));
+    });
     return true;
   }
 
   if (message?.type === "SYNC_CLERK_TOKEN" && message.token) {
     (async () => {
       try {
+        if (!await storageReady) throw new Error("Secure storage unavailable");
         if (message.apiBase && message.apiBase.replace(/\/$/, "") !== DEFAULT_API_BASE_URL.replace(/\/$/, "")) {
           throw new Error("Dashboard and extension use different API servers. Rebuild the extension with the dashboard API URL.");
         }
@@ -390,7 +429,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           : null;
         await chrome.storage.local.set({
-          clerk_token: message.token, authToken: message.token,
+          clerk_token: message.token,
           user_email: profile.user_email, user_name: profile.user_name, user_image_url: profile.user_image_url,
           ...(cachedUsage ? { cachedUsage } : {}),
         });
@@ -517,17 +556,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (blocked) {
         throw new Error(blocked.error);
       }
+      // Keep the full batch within the API payload limit, even for long X articles.
+      const excerpt = value => {
+        const text = String(value || "").trim();
+        return text.length > 1000 ? text.slice(0, 700) + " … " + text.slice(-297) : text;
+      };
       const posts = (message.posts || [])
-        .map((p) => (typeof p === "string" ? p : p?.text || "").trim())
-        .filter(Boolean);
-
+        .map(p => excerpt(typeof p === "string" ? p : p?.text))
+        .filter(Boolean).slice(0, 40);
       const replies = (message.replies || [])
-        .map((r) => {
-          if (typeof r === "string") return r.trim();
-          const txt = (r?.text || "").trim();
-          return r?.reactingToMedia ? `[Reacting to visual media/image]: ${txt}` : txt;
+        .map(r => {
+          const text = excerpt(typeof r === "string" ? r : r?.text);
+          return text && r?.reactingToMedia ? `[Reacting to visual media/image]: ${text}` : text;
         })
-        .filter(Boolean);
+        .filter(Boolean).slice(0, 50);
       const notes = typeof message.notes === "string" ? message.notes.slice(0, 5000) : "";
 
       let res;
@@ -545,24 +587,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        if (res.status === 429) {
+        if (res.status === 429 && typeof err.currentVoiceCount === "number") {
           const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
           const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
           await patchCachedOperationQuota(activeToken, "voice_analysis", 0, err);
         }
-        const message = res.status === 401
-          ? "Your OneReply session expired. Sign in again, then retry voice synthesis."
-          : res.status === 400
-            ? "Some samples or notes are too long or exceed the allowed count. Review the 40 post / 50 reply limits and retry."
-            : res.status === 403
-              ? (err.error || "Voice analysis is disabled for this account.")
-              : res.status === 429
-                ? (err.error || "Daily voice analysis allowance reached. Resets at midnight UTC.")
-          : res.status >= 500
-              ? (err.error && err.error !== "Internal server error"
-                  ? `Voice synthesis failed: ${err.error}`
-                  : "Voice synthesis failed on the backend. Check that NVIDIA is configured and available, then retry.")
-                : err.error || `Voice synthesis failed (${res.status}).`;
+        const messages = {
+          400: "Check your samples and notes, then try again.",
+          401: "Your OneReply session expired. Sign in again, then retry.",
+          403: "Voice analysis is disabled for this account.",
+          409: "A profile build is already in progress. Wait for it to finish.",
+          413: "The samples are too large. Shorten long examples and retry.",
+          429: "Too many requests. Try again shortly.",
+        };
+        const message = res.status >= 500
+          ? "We couldn't build your profile this time. Your samples and previous profile are unchanged. Try again in a few minutes."
+          : err.error || messages[res.status] || "Couldn't build your voice profile. Please retry.";
         throw new Error(message);
       }
 
@@ -621,11 +661,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return {
         postId: typeof msg.postId === "string" && msg.postId ? msg.postId : null,
         postUrl: typeof msg.postUrl === "string" && msg.postUrl ? msg.postUrl : null,
+        postTimestamp: typeof msg.postTimestamp === "string" && msg.postTimestamp ? msg.postTimestamp : null,
         imageUrl: mergedImages[0] || null,
         imageUrls: mergedImages,
         videoUrl: typeof msg.videoUrl === "string" && msg.videoUrl ? msg.videoUrl : null,
         videoTranscript: typeof msg.videoTranscript === "string" && msg.videoTranscript ? msg.videoTranscript : null,
         videoDurationSec: typeof msg.videoDurationSec === "number" ? msg.videoDurationSec : null,
+        liveWeb: Boolean(msg.liveWeb),
       };
     };
 
@@ -821,12 +863,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       };
 
       try {
+        if (!await storageReady) throw new Error("Secure storage unavailable");
         const verifyRes = await fetch(`${apiBase}/api/usage`, {
           method: "GET",
           headers: tokenHeaders,
         });
 
-        if (verifyRes.status === 401 || verifyRes.status === 403) {
+        if (!verifyRes.ok) {
           const errData = await verifyRes.json().catch(() => ({}));
           sendResponse({
             success: false,
@@ -835,7 +878,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
 
-        const usageData = verifyRes.ok ? await verifyRes.json().catch(() => null) : null;
+        const usageData = await verifyRes.json();
         const emailFromToken = usageData?.userEmail || payload.email || "";
         const cachedUsage = usageData
           ? {
@@ -846,21 +889,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           : null;
         await chrome.storage.local.set({
           clerk_token: rawToken,
-          authToken: rawToken,
           ...(emailFromToken ? { user_email: emailFromToken } : {}),
           ...(cachedUsage ? { cachedUsage } : {}),
         });
         sendResponse({ success: true, usage: usageData, offline: false });
         return;
       } catch {
-        // API server offline: allow saving structurally valid, non-expired token
-        const emailFromToken = payload.email || "";
-        await chrome.storage.local.set({
-          clerk_token: rawToken,
-          authToken: rawToken,
-          ...(emailFromToken ? { user_email: emailFromToken } : {}),
-        });
-        sendResponse({ success: true, offline: true });
+        sendResponse({ success: false, error: "Could not verify or securely save your session. Try again." });
         return;
       }
     }

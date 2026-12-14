@@ -1,5 +1,5 @@
 import { Context, Next } from "hono";
-import { verifyToken } from "@clerk/backend";
+import { verifyWebSession } from "./webSession";
 import { Bindings, Variables } from "../types";
 
 /**
@@ -171,7 +171,7 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
       // In production with a real Clerk Secret Key, verify the cryptographic signature
       if (c.env.CLERK_SECRET_KEY && !c.env.CLERK_SECRET_KEY.includes("dummy")) {
         try {
-          payload = await verifyToken(token, { secretKey: c.env.CLERK_SECRET_KEY });
+          payload = await verifyWebSession(token, c.env);
         } catch (verifyErr: any) {
           // If in local development/test with simulated tokens, fallback to structural parsing
           if (c.env.ENVIRONMENT === "development" || c.env.ENVIRONMENT === "test") {
@@ -183,7 +183,7 @@ export async function clerkAuth(c: Context<{ Bindings: Bindings; Variables: Vari
               throw verifyErr;
             }
           } else {
-            return c.json({ error: `Unauthorized: Invalid session token (${verifyErr.message || "Cryptographic verification failed"})` }, 401);
+            return c.json({ error: "Unauthorized: Invalid session token" }, 401);
           }
         }
       } else {

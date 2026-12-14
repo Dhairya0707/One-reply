@@ -7,9 +7,16 @@ import { clerkAuth } from "../middleware/auth";
 import { AiProviderError, executeGeneration } from "../services/ai";
 import { assembleReplyPrompt } from "../engine";
 import { resolveXVideoAsset } from "../services/x-video";
+import { isLiveWebSearchEnabled, searchLiveWeb } from "../services/web-search";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
 import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure, recordAiAttempts } from "../services/accounting";
-import { emitLangfuseMetadata } from "../services/observability";
+import {
+  buildLiveWebSearchStep,
+  buildReplyMemoryStep,
+  buildVideoResolveStep,
+  emitLangfuseMetadata,
+  type TelemetrySpanStep,
+} from "../services/observability";
 
 export const generateRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
@@ -47,6 +54,8 @@ const generateSchema = z.object({
   algoMode: z.boolean().optional().default(false),
   humanTone: z.boolean().optional().default(false),
   contextAware: z.boolean().optional().default(true),
+  liveWeb: z.boolean().optional().default(false),
+  postTimestamp: z.string().max(100).nullable().optional(),
   threadComments: z
     .array(
       z.object({
@@ -153,12 +162,15 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
 
   // 3. Assemble composite prompt using the locked single-pass template
   const startedMs = Date.now();
+  const logContent = c.env.LANGFUSE_LOG_CONTENT === "true";
+  const memoryStartMs = Date.now();
   const memory = await selectReplyMemory(
     db,
     userId,
     c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
     [body.post, body.take, body.quoteContext, body.parentContext].filter(Boolean).join("\n"),
   );
+  const memoryEndMs = Date.now();
   const videoResolveStartMs = Date.now();
   const resolvedVideo = (body.hasVideo || body.isGif)
     ? await resolveXVideoAsset({
@@ -170,21 +182,49 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   const videoResolveEndMs = Date.now();
   const effectiveVideoUrl = resolvedVideo.videoUrl;
   const effectiveVideoDurationSec = body.videoDurationSec ?? resolvedVideo.durationSec;
-  const telemetrySteps = (body.hasVideo || body.isGif)
-    ? [{
-        name: "resolve-x-video",
-        startedAtMs: videoResolveStartMs,
-        endedAtMs: videoResolveEndMs,
-        outcome: (effectiveVideoUrl ? "succeeded" : "failed") as "succeeded" | "failed",
-        attributes: {
-          videoResolved: Boolean(effectiveVideoUrl),
-          source: body.videoUrl ? "client" : (effectiveVideoUrl ? "syndication" : "none"),
-          videoDurationSec: effectiveVideoDurationSec ?? undefined,
-        },
-      }]
-    : undefined;
+  const telemetrySteps: TelemetrySpanStep[] = [];
+
+  const memoryStep = buildReplyMemoryStep({
+    startedAtMs: memoryStartMs,
+    endedAtMs: memoryEndMs,
+    exposure: memory.exposure,
+    block: memory.block,
+    hasContext: Boolean(body.post || body.take || body.quoteContext || body.parentContext),
+    logContent,
+  });
+  if (memoryStep) telemetrySteps.push(memoryStep);
+
+  if (body.hasVideo || body.isGif) {
+    telemetrySteps.push(buildVideoResolveStep({
+      startedAtMs: videoResolveStartMs,
+      endedAtMs: videoResolveEndMs,
+      postId: body.postId,
+      clientVideoUrl: body.videoUrl,
+      resolvedVideoUrl: effectiveVideoUrl,
+      durationSec: effectiveVideoDurationSec,
+      logContent,
+    }));
+  }
+
+  const webSearch = body.liveWeb && isLiveWebSearchEnabled(c.env)
+    ? await searchLiveWeb(c.env, {
+        postId: body.postId,
+        post: body.post,
+        quoteContext: body.quoteContext,
+        cardTitle: body.cardTitle,
+        linkDomain: body.linkDomain,
+        linkUrl: body.linkUrl,
+        take: body.take,
+      })
+    : null;
+
+  if (webSearch && webSearch.outcome !== "skipped") {
+    telemetrySteps.push(buildLiveWebSearchStep({ webSearch, logContent }));
+  }
+
   const sessionId = body.postId ? `x_${body.postId}` : undefined;
   const mediaTag = body.isGif ? "gif" : body.hasVideo ? "video" : body.hasImage ? "image" : "text";
+  const liveWebUsed = Boolean(webSearch?.used && webSearch.contextBlock);
   const promptVersion = "generate-v5";
 
   const { prompt, maxLen, isPostQuestion } = assembleReplyPrompt({
@@ -222,6 +262,8 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     threadComments: body.threadComments,
     previousDrafts: body.previousDrafts,
     replyMemory: memory.block,
+    postTimestamp: body.postTimestamp,
+    webContext: webSearch?.contextBlock || "",
   });
 
   // 4. Execute generation with failover and deterministic linting
@@ -234,6 +276,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       videoUrl: effectiveVideoUrl,
       hasVideo: body.hasVideo,
       isGif: body.isGif,
+      liveWebUsed,
       tone: body.tone,
       maxLen,
       userTake: body.take,
@@ -256,17 +299,19 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       model: err instanceof AiProviderError ? err.model : "unknown",
       outcome: "failed",
       latencyMs: Date.now() - startedMs,
+      startedAtMs: startedMs,
+      endedAtMs: Date.now(),
       environment: c.env.ENVIRONMENT,
       release: c.env.RELEASE_VERSION,
       userId,
       plan: effectivePlan,
       sessionId,
       promptVersion,
-      tags: [mediaTag, "failed", ...(failedAttempts.length > 1 ? ["fallback"] : [])],
+      tags: [mediaTag, ...(liveWebUsed ? ["live-web"] : []), "failed", ...(failedAttempts.length > 1 ? ["fallback"] : [])],
       fallbackUsed: failedAttempts.length > 1,
       errorMessage: err instanceof Error ? err.message : "Provider error",
       attempts: failedAttempts,
-      steps: telemetrySteps,
+      steps: telemetrySteps.length ? telemetrySteps : undefined,
       metadata: {
         tone: body.tone,
         style: body.style,
@@ -278,6 +323,8 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
         hasImage: Boolean(body.hasImage),
         videoResolved: Boolean(effectiveVideoUrl),
         videoDurationSec: effectiveVideoDurationSec ?? undefined,
+        liveWebRequested: Boolean(body.liveWeb),
+        liveWebUsed,
       },
       input: {
         post: body.post,
@@ -287,8 +334,9 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
         style: body.style,
         length: body.length,
         tactic: body.tactic,
+        imageUrl: body.imageUrl,
+        imageUrls: body.imageUrls,
         videoUrl: effectiveVideoUrl,
-        prompt,
       },
     });
     throw err;
@@ -322,19 +370,21 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     model: result.model,
     outcome: "succeeded",
     latencyMs: Date.now() - startedMs,
+    startedAtMs: startedMs,
+    endedAtMs: Date.now(),
     environment: c.env.ENVIRONMENT,
     release: c.env.RELEASE_VERSION,
     userId,
     plan: effectivePlan,
     sessionId,
     promptVersion,
-    tags: [mediaTag, result.provider, ...(result.fallbackUsed ? ["fallback"] : [])],
+    tags: [mediaTag, ...(liveWebUsed ? ["live-web"] : []), result.provider, ...(result.fallbackUsed ? ["fallback"] : [])],
     fallbackUsed: result.fallbackUsed ?? false,
     inputTokens: result.usage?.prompt_tokens,
     outputTokens: result.usage?.completion_tokens,
     totalTokens: result.usage?.total_tokens,
     attempts: result.attempts,
-    steps: telemetrySteps,
+    steps: telemetrySteps.length ? telemetrySteps : undefined,
     metadata: {
       tone: body.tone,
       style: body.style,
@@ -347,6 +397,8 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       hasImage: Boolean(body.hasImage),
       videoResolved: Boolean(effectiveVideoUrl),
       videoDurationSec: effectiveVideoDurationSec ?? undefined,
+      liveWebRequested: Boolean(body.liveWeb),
+      liveWebUsed,
     },
     input: {
       post: body.post,
@@ -356,8 +408,9 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       style: body.style,
       length: body.length,
       tactic: body.tactic,
+      imageUrl: body.imageUrl,
+      imageUrls: body.imageUrls,
       videoUrl: effectiveVideoUrl,
-      prompt,
     },
     output: {
       text: result.text,

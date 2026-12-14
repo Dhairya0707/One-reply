@@ -905,7 +905,7 @@
                   </button>
                 </div>
 
-                <div id="postsScanStatus" role="status" aria-live="polite" class="font-mono-num text-[12px] t-faint min-h-[14px] leading-tight truncate"></div>
+                <div id="postsScanStatus" role="status" aria-live="polite" class="font-mono-num text-[12px] t-faint min-h-[14px] leading-tight"></div>
               </div>
             </div>
 
@@ -988,7 +988,7 @@
                   </button>
                 </div>
 
-                <div id="repliesScanStatus" role="status" aria-live="polite" class="font-mono-num text-[12px] t-faint min-h-[14px] leading-tight truncate"></div>
+                <div id="repliesScanStatus" role="status" aria-live="polite" class="font-mono-num text-[12px] t-faint min-h-[14px] leading-tight"></div>
               </div>
             </div>
 
@@ -1487,6 +1487,20 @@
                     <path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636" />
                   </svg>
                   <span>Soft pitch</span>
+                </button>
+                <button
+                  id="feat-live-web"
+                  type="button"
+                  aria-pressed="false"
+                  data-feat="liveWeb"
+                  title="Search live web for latest context (adds a couple seconds)"
+                  class="feat-toggle feat interactive-btn hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] cursor-pointer"
+                >
+                  <svg class="feat-icon w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 000 18M12 3a14.5 14.5 0 010 18" />
+                  </svg>
+                  <span>Live web</span>
                 </button>
               </div>
             </div>

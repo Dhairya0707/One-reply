@@ -1,0 +1,133 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-modal: cubic-bezier(0.32, 0.72, 0, 1);
+
+    /* Obsidian Dark Studio (Default) */
+    --bg: #07080b;
+    --page-bg: radial-gradient(ellipse 80% 60% at 50% 0%, #15161f 0%, #07080b 62%);
+    --fg: #f5f5f6;
+    --fg-muted: rgba(245, 245, 246, 0.56);
+    --fg-soft: rgba(245, 245, 246, 0.78);
+    --fg-faint: rgba(245, 245, 246, 0.38);
+
+    --border-1: rgba(255, 255, 255, 0.085);
+    --border-2: rgba(255, 255, 255, 0.16);
+    --hairline: rgba(255, 255, 255, 0.22);
+    --hairline-soft: rgba(255, 255, 255, 0.1);
+
+    --frame-bg: rgba(20, 21, 28, 0.62);
+    --inner-bg: rgba(11, 12, 17, 0.86);
+    --surface: #0e1017;
+    --surface-muted: #131620;
+    --pill-bg: rgba(255, 255, 255, 0.04);
+    --pill-bg-hover: rgba(255, 255, 255, 0.08);
+    --tile-bg: rgba(255, 255, 255, 0.055);
+    --seg-bg: rgba(255, 255, 255, 0.035);
+    --seg-active-bg: rgba(255, 255, 255, 0.12);
+    --seg-active-border: rgba(255, 255, 255, 0.16);
+
+    --cta-bg: #f5f5f6;
+    --cta-fg: #0a0a0b;
+    --keycap-bg: rgba(255, 255, 255, 0.07);
+    --keycap-fg: rgba(245, 245, 246, 0.78);
+    --keycap-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+
+    --accent: #a5b4fc;
+    --accent-strong: #818cf8;
+    --accent-bg: rgba(129, 140, 248, 0.14);
+    --accent-border: rgba(129, 140, 248, 0.3);
+
+    --good: #34d399;
+    --good-bg: rgba(52, 211, 153, 0.12);
+    --good-border: rgba(52, 211, 153, 0.24);
+
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.12);
+    --warn-border: rgba(251, 191, 36, 0.24);
+
+    --danger: #f87171;
+    --danger-bg: rgba(248, 113, 113, 0.12);
+    --danger-border: rgba(248, 113, 113, 0.25);
+
+    --card-shadow: 0 20px 48px -16px rgba(0, 0, 0, 0.8);
+    --tile-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --dot-color: rgba(255, 255, 255, 0.055);
+  }
+
+  html.light {
+    --bg: #f5f6f9;
+    --page-bg: radial-gradient(ellipse 80% 60% at 50% 0%, #ffffff 0%, #edf0f6 65%);
+    --fg: #0a0a0a;
+    --fg-muted: rgba(15, 23, 42, 0.58);
+    --fg-soft: rgba(15, 23, 42, 0.78);
+    --fg-faint: rgba(15, 23, 42, 0.38);
+
+    --border-1: rgba(15, 23, 42, 0.08);
+    --border-2: rgba(15, 23, 42, 0.16);
+    --hairline: rgba(255, 255, 255, 0.85);
+    --hairline-soft: rgba(15, 23, 42, 0.06);
+
+    --frame-bg: rgba(235, 238, 245, 0.78);
+    --inner-bg: rgba(255, 255, 255, 0.96);
+    --surface: #ffffff;
+    --surface-muted: #ebedf3;
+    --pill-bg: rgba(15, 23, 42, 0.035);
+    --pill-bg-hover: rgba(15, 23, 42, 0.07);
+    --tile-bg: rgba(245, 246, 250, 0.9);
+    --seg-bg: rgba(15, 23, 42, 0.045);
+    --seg-active-bg: #ffffff;
+    --seg-active-border: rgba(15, 23, 42, 0.09);
+
+    --cta-bg: #121316;
+    --cta-fg: #ffffff;
+    --keycap-bg: #ffffff;
+    --keycap-fg: rgba(15, 23, 42, 0.72);
+    --keycap-shadow: 0 2px 0 rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+    --accent: #4f46e5;
+    --accent-strong: #4338ca;
+    --accent-bg: rgba(79, 70, 229, 0.08);
+    --accent-border: rgba(79, 70, 229, 0.22);
+
+    --good: #059669;
+    --good-bg: rgba(5, 150, 105, 0.09);
+    --good-border: rgba(5, 150, 105, 0.22);
+
+    --warn: #b45309;
+    --warn-bg: rgba(217, 119, 6, 0.09);
+    --warn-border: rgba(217, 119, 6, 0.22);
+
+    --danger: #dc2626;
+    --danger-bg: rgba(220, 38, 38, 0.08);
+    --danger-border: rgba(220, 38, 38, 0.2);
+
+    --card-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.09);
+    --tile-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --dot-color: rgba(15, 23, 42, 0.065);
+  }
+
+  html,
+  body {
+    background-color: var(--bg);
+    background-image: var(--page-bg);
+    background-attachment: fixed;
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-craft-dots {
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 18px 18px;
+}

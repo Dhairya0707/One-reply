@@ -243,3 +243,56 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
     assert.equal(res.status, 400);
   });
 });
+
+describe("Voice Studio recovery", () => {
+  const batch = {
+    posts: Array.from({ length: 40 }, (_, i) => "post-" + i + " text".repeat(900)),
+    replies: Array.from({ length: 50 }, (_, i) => "reply-" + i + " text".repeat(900)),
+    notes: "Preserve this preference.",
+  };
+  async function run(user, provider) {
+    const original = globalThis.fetch;
+    const db = new SqliteD1();
+    globalThis.fetch = async (url, options) => {
+      assert.match(String(url), /^https:\/\/integrate\.api\.nvidia\.com\//);
+      return provider(JSON.parse(options.body));
+    };
+    try {
+      const response = await app.request("/api/voice/analyze", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + createTestClerkToken(user), "Content-Type": "application/json" },
+        body: JSON.stringify(batch),
+      }, { ...mockEnv, DB: db });
+      const row = await db.prepare("SELECT voice_analysis_count, voice_analysis_reserved FROM daily_usage WHERE user_id=?").bind(user).first();
+      return { status: response.status, data: await response.json(), usage: [row.voice_analysis_count, row.voice_analysis_reserved] };
+    } finally { globalThis.fetch = original; }
+  }
+  it("retains all 90 samples, retries incomplete outputs and charges exactly once", async () => {
+    const attempts = [];
+    const result = await run("voice_recovery", body => {
+      attempts.push(body);
+      const n = attempts.length;
+      return Response.json({ choices: [{ finish_reason: n === 2 ? "length" : "stop",
+        message: { content: n === 1 ? "  " : n === 2 ? "incomplete" : "### Writing Voice\n- Short sentences." } }] });
+    });
+    assert.equal(result.status, 200);
+    assert.equal(new Set(attempts.map(a => a.model)).size, 3);
+    for (const [i, body] of attempts.entries()) {
+      assert.equal(body.reasoning_budget, 0);
+      const prompt = body.messages[0].content[0].text;
+      assert.ok(prompt.length < (i ? 16000 : 32000));
+      assert.match(prompt, /40\. post-39/);
+      assert.match(prompt, /50\. reply-49/);
+      assert.match(prompt, /Preserve this preference/);
+    }
+    assert.match(result.data.profile, /Short sentences/);
+    assert.deepEqual(result.usage, [1, 0]);
+  });
+  it("releases quota and protects provider details after all attempts fail", async () => {
+    const result = await run("voice_unavailable", () => new Response("private diagnostic", { status: 503 }));
+    assert.equal(result.status, 503);
+    assert.equal(result.data.code, "VOICE_SYNTHESIS_UNAVAILABLE");
+    assert.doesNotMatch(result.data.error, /private diagnostic/);
+    assert.deepEqual(result.usage, [0, 0]);
+  });
+});

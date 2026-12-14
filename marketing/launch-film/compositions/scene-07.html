@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+        background: #07080b;
+      }
+      .trails {
+        position: absolute;
+        inset: 0;
+        width: 1920px;
+        height: 1080px;
+      }
+      .agent-card {
+        position: absolute;
+        display: inline-flex;
+        align-items: center;
+        gap: 24px;
+        padding: 26px 40px;
+        border-radius: 22px;
+        background: #ffffff;
+        color: #07080b;
+        font-size: 52px;
+        font-weight: 600;
+      }
+      .c1 { left: 260px; top: 240px; border: 4px solid #818cf8; box-shadow: 0 0 42px rgba(129, 140, 248, 0.65); }
+      .c2 { left: 680px; top: 500px; border: 4px solid #34d399; box-shadow: 0 0 42px rgba(52, 211, 153, 0.65); }
+      .c3 { left: 480px; top: 740px; border: 4px solid #a5b4fc; box-shadow: 0 0 42px rgba(165, 180, 252, 0.65); }
+      .tag-pill {
+        font-size: 46px;
+        font-weight: 500;
+        padding: 8px 22px;
+        border-radius: 12px;
+        background: #f3f4f6;
+        color: #525866;
+      }
+      .hero-stat-wrap {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+      }
+      .hero-stat {
+        font-size: 400px;
+        font-weight: 700;
+        letter-spacing: -0.05em;
+        line-height: 0.95;
+        color: #f5f5f6;
+        text-shadow: 0 0 60px rgba(129, 140, 248, 0.5);
+      }
+      .hero-sub {
+        font-size: 56px;
+        font-weight: 500;
+        color: #a5b4fc;
+      }
+      .prism-streak {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 44px;
+        transform: translateY(-50%);
+        background: linear-gradient(90deg, rgba(52,211,153,0.9), rgba(129,140,248,0.95), #ffffff);
+        filter: blur(18px);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="scene-07" data-start="0" data-duration="5.0" data-width="1920" data-height="1080">
+      <div id="s7-stage" class="clip" data-start="0" data-duration="5.0" data-track-index="0">
+        <svg class="trails" id="trails-svg" viewBox="0 0 1920 1080" fill="none">
+          <path id="t1" d="M 0 280 C 320 280, 560 320, 1920 280" stroke="#818cf8" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+          <path id="t2" d="M 0 540 C 420 620, 920 440, 1920 540" stroke="#34d399" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+          <path id="t3" d="M 0 800 C 380 760, 1040 840, 1920 780" stroke="#7857f6" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+        </svg>
+
+        <div class="agent-card c1" id="c1"><span>Thread Reader</span><span class="tag-pill">Context</span></div>
+        <div class="agent-card c2" id="c2"><span>Voice Twin</span><span class="tag-pill">Your Tone</span></div>
+        <div class="agent-card c3" id="c3"><span>Clean Output</span><span class="tag-pill">No Slop</span></div>
+
+        <div class="hero-stat-wrap" id="stat-wrap">
+          <div class="hero-stat" id="stat">20/day</div>
+          <div class="hero-sub" id="stat-sub">Free daily actions</div>
+        </div>
+        <div class="prism-streak" id="streak"></div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      gsap.set("#t1", { strokeDasharray: 2000, strokeDashoffset: 2000 });
+      gsap.set("#t2", { strokeDasharray: 2000, strokeDashoffset: 2000 });
+      gsap.set("#t3", { strokeDasharray: 2000, strokeDashoffset: 2000 });
+      gsap.set(["#c1", "#c2", "#c3"], { opacity: 0, x: -120, scale: 0.94 });
+      gsap.set(["#stat", "#stat-sub"], { opacity: 0, scale: 0.88 });
+      gsap.set("#streak", { opacity: 0, scaleX: 0.1 });
+      const tl = gsap.timeline({ paused: true });
+      tl.to("#t1", { strokeDashoffset: 0, duration: 0.9, ease: "power2.out" }, 0.05)
+        .to("#t2", { strokeDashoffset: 0, duration: 0.95, ease: "power2.out" }, 0.15)
+        .to("#t3", { strokeDashoffset: 0, duration: 0.95, ease: "power2.out" }, 0.25)
+        .to("#c1", { opacity: 1, x: 0, scale: 1, duration: 0.45, ease: "power3.out" }, 0.4)
+        .to("#c2", { opacity: 1, x: 0, scale: 1, duration: 0.45, ease: "power3.out" }, 0.75)
+        .to("#c3", { opacity: 1, x: 0, scale: 1, duration: 0.45, ease: "power3.out" }, 1.1)
+        .to(["#c1", "#c2", "#c3"], { opacity: 0, x: 180, duration: 0.35, ease: "power2.in" }, 2.45)
+        .to("#trails-svg", { opacity: 0, duration: 0.25, ease: "power2.in" }, 2.55)
+        .to("#stat", { opacity: 1, scale: 1, duration: 0.35, ease: "power4.out" }, 2.8)
+        .to("#stat-sub", { opacity: 1, duration: 0.25, ease: "power2.out" }, 2.95)
+        .to(["#stat", "#stat-sub"], { opacity: 0, duration: 0.25, ease: "power2.in" }, 4.6)
+        .to("#streak", { opacity: 1, scaleX: 1, duration: 0.35, ease: "power3.inOut" }, 4.65);
+      window.__timelines["scene-07"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

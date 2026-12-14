@@ -1,7 +1,8 @@
 import { Context, Next } from "hono";
-import { verifyToken } from "@clerk/backend";
+import { verifyWebSession } from "./webSession";
 import type { Bindings, Variables } from "../types";
 import { logStructured } from "../services/observability";
+import { isStaticAdminToken, verifyAdminToken } from "../services/adminToken";
 
 export async function adminAuth(
   c: Context<{ Bindings: Bindings; Variables: Variables }>,
@@ -14,7 +15,29 @@ export async function adminAuth(
 
   const token = authHeader.slice(7).trim();
   if (!token || token.startsWith("guest_") || token.startsWith("onereply_ext_")) {
-    return c.json({ error: "Forbidden: Admin endpoints require a Clerk web session" }, 403);
+    return c.json({ error: "Forbidden: Admin endpoints require an admin session" }, 403);
+  }
+
+  if (isStaticAdminToken(token)) {
+    const tokenSecret = c.env.ADMIN_TOKEN_SECRET;
+    if (!tokenSecret) {
+      return c.json({ error: "Static admin authentication is not configured" }, 503);
+    }
+    const payload = await verifyAdminToken(token, tokenSecret);
+    if (!payload) {
+      logStructured("warn", "admin_static_auth_invalid_token", {
+        requestId: c.get("requestId") || null,
+        path: c.req.path,
+      });
+      return c.json({ error: "Unauthorized: Invalid or expired admin session" }, 401);
+    }
+    if (!c.env.DB) {
+      return c.json({ error: "Service temporarily unavailable", code: "DB_UNAVAILABLE" }, 503);
+    }
+    c.set("userId", `admin:${payload.sub}`);
+    c.set("adminRole", "owner");
+    c.set("authMethod", "admin_static");
+    return next();
   }
 
   const secretKey = c.env.CLERK_SECRET_KEY;
@@ -25,10 +48,7 @@ export async function adminAuth(
 
   let clerkUserId: string | null = null;
   try {
-    const payload = await verifyToken(token, {
-      secretKey: secretKey || undefined,
-      jwtKey: pemKey || undefined,
-    });
+    const payload = await verifyWebSession(token, c.env);
     clerkUserId = payload.sub || null;
   } catch {
     logStructured("warn", "admin_auth_invalid_token", {

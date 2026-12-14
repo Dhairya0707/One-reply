@@ -20,6 +20,7 @@ export interface NvidiaCallResult {
   text: string;
   reasoning: string;
   usage?: any;
+  finishReason?: string;
   provider: "nvidia";
   model: string;
 }
@@ -103,6 +104,7 @@ export async function callNvidia(
         text,
         reasoning,
         usage: data.usage,
+        finishReason: choice?.finish_reason,
         provider: "nvidia",
         model: data.model || model,
       };

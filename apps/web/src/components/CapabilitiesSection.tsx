@@ -19,7 +19,7 @@ export function CapabilitiesSection() {
   return (
     <section
       id="features"
-      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 lg:py-24 scroll-mt-24"
+      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 lg:py-24 scroll-mt-32"
     >
       <div className="max-w-[540px] mb-12">
         <h2 className="text-title text-[clamp(1.7rem,3.2vw,2.35rem)] text-[var(--fg)]">

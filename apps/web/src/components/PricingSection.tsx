@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/wensity/badge";
 import { Button } from "@/components/wensity/button";
+import { openBetaWaitlistModal } from "@/components/AnnouncementBar";
 import { cn } from "@/lib/utils";
 
 interface PlanFeature {
@@ -38,6 +39,7 @@ interface PlanTier {
   href?: string;
   recommended?: boolean;
   disabled?: boolean;
+  waitlist?: boolean;
   badge?: string;
   inheritedLabel?: string;
 }
@@ -72,10 +74,10 @@ const PLANS: PlanTier[] = [
       { label: "1-tap draft refinements", Icon: Wand2 },
 
     ],
-    ctaLabel: "Start Creator",
-    href: "/dashboard?tab=billing",
+    ctaLabel: "Join beta waitlist",
+    waitlist: true,
     recommended: true,
-    badge: "Most popular",
+    badge: "Beta: 1 mo free",
     inheritedLabel: "Everything in Free",
   },
   {
@@ -135,7 +137,7 @@ export function PricingSection() {
   return (
     <section
       id="pricing"
-      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 lg:py-24 scroll-mt-24"
+      className="mx-auto max-w-[1160px] px-4 sm:px-6 py-12 sm:py-16 lg:py-24 scroll-mt-32"
     >
       <div className="mx-auto max-w-[580px] text-center mb-12">
         <h2
@@ -149,8 +151,8 @@ export function PricingSection() {
           style={{ textWrap: "balance" }}
         >
           Free accounts include 20 generations a day. Creator accounts include
-          500. Daily limits reset at midnight UTC. Creator checkout is available
-          after billing has been configured for your account.
+          500. Paid billing is disabled during beta — join the waitlist for a
+          1-month free Creator trial.
         </p>
       </div>
 
@@ -216,7 +218,22 @@ export function PricingSection() {
                 </div>
 
                 <div className="mt-4">
-                  {plan.disabled || !plan.href ? (
+                  {plan.waitlist ? (
+                    <Button
+                      type="button"
+                      variant={plan.recommended ? "default" : "secondary"}
+                      size="md"
+                      onClick={openBetaWaitlistModal}
+                      className={cn(
+                        "w-full inline-flex items-center justify-center gap-1.5",
+                        plan.recommended &&
+                          "bg-[#6d4aff] text-white hover:bg-[#5e3cf0] border-0"
+                      )}
+                    >
+                      <span>{plan.ctaLabel}</span>
+                      <ArrowUpRight className="size-4" aria-hidden="true" />
+                    </Button>
+                  ) : plan.disabled || !plan.href ? (
                     <Button
                       variant="secondary"
                       size="md"

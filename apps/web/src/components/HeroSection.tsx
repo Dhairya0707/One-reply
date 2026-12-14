@@ -412,7 +412,7 @@ export function HeroSection() {
         // Spacing:
         // Mobile (~60%): nav->pill ~36px, pill->h1 16px, h1->sub 16px, sub->cta 24px, cta->trust 18px
         // Desktop: nav->pill ~60px, pill->h1 26px, h1->sub 26px, sub->cta 38px, cta->trust 30px, trust->demo 96px (pb-96 gives >=38px hub clearance)
-        "relative mx-auto max-w-[1440px] pt-[108px] pb-12 sm:pt-[136px] sm:pb-[96px] px-4 sm:px-6 overflow-x-clip",
+        "relative mx-auto max-w-[1440px] pt-[134px] pb-12 sm:pt-[166px] sm:pb-[96px] px-4 sm:px-6 overflow-x-clip",
         motionPaused && "hero-paused",
       )}
     >

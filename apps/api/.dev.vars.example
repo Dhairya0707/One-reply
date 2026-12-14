@@ -14,6 +14,11 @@ ENHANCEMENT_GROQ_MODEL=openai/gpt-oss-20b
 # 2. Fallback AI Provider: NVIDIA NIM Key
 NVIDIA_API_KEY=nvapi-your_nvidia_api_key_here
 
+# 2b. Optional Live Web Search (TinyFish TinySearch + TinyFetch, or Serper) — gated by feature flag
+# LIVE_WEB_SEARCH_ENABLED=true
+# TINYFISH_API_KEY=your_tinyfish_api_key_here
+# SERPER_API_KEY=your_serper_api_key_here
+
 # 3. Environment & Clerk
 ENVIRONMENT=development
 WEB_APP_ORIGIN=http://localhost:3000
@@ -42,3 +47,9 @@ DODO_CHECKOUT_APPROVED=false
 # LANGFUSE_LOG_CONTENT=true
 # CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
 # CLOUDFLARE_API_TOKEN=your_read_only_cloudflare_api_token
+
+# 6. Standalone Admin Panel (Static Env Login + CORS)
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=change_me_local_admin_password
+ADMIN_TOKEN_SECRET=change_me_local_admin_token_secret_32chars
+ADMIN_APP_ORIGIN=http://localhost:3001

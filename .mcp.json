@@ -5,6 +5,12 @@
       "command": "npx",
       "args": ["-y", "@wensity/mcp@0.1.2"],
       "env": {}
+    },
+    "posts": {
+      "url": "https://posts.design/mcp",
+      "headers": {
+        "Authorization": "Bearer 9_qUTrOAYUBklwy27uCcJVg8Jez8HYYtLfp53hP0Q2Y"
+      }
     }
   }
 }

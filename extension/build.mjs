@@ -26,13 +26,26 @@ const webOriginPattern = `${new URL(webTarget).origin}/*`;
 const webOrigin = new URL(webTarget).origin;
 const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
 manifest.host_permissions = [
-  "https://x.com/*", "https://twitter.com/*", "https://*.twimg.com/*",
-  apiOriginPattern, webOriginPattern,
+  "https://x.com/*",
+  "https://twitter.com/*",
+  "https://*.twimg.com/*",
+  apiOriginPattern,
+  webOriginPattern,
 ];
-manifest.content_scripts[0].matches = ["https://x.com/*", "https://twitter.com/*", webOriginPattern];
+manifest.content_scripts[0].matches = [
+  "https://x.com/*",
+  "https://twitter.com/*",
+  webOriginPattern,
+];
 await writeFile("manifest.json", `${JSON.stringify(manifest, null, 2)}\n`);
 const panelHtml = await readFile("sidepanel.html", "utf8");
-await writeFile("sidepanel.html", panelHtml.replace(/(<meta name="onereply-web-app-url" content=")[^"]*(")/, `$1${webTarget}$2`));
+await writeFile(
+  "sidepanel.html",
+  panelHtml.replace(
+    /(<meta name="onereply-web-app-url" content=")[^"]*(")/,
+    `$1${webTarget}$2`,
+  ),
+);
 await build({
   entryPoints: ["service-worker.js"],
   bundle: true,

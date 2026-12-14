@@ -109,6 +109,13 @@ export function startInlineButtons({ onClick }) {
     if (!enabled) { clearTimeout(timer); timer = null; pending.clear(); document.querySelectorAll('[data-onereply-inline]').forEach((node) => node.remove()); }
     else { queue(document.body); flush(); }
   }
-  chrome.storage.local.get('oneReplyShowInline', (data) => setEnabled(data?.oneReplyShowInline));
-  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.oneReplyShowInline) setEnabled(changes.oneReplyShowInline.newValue); });
+  function refreshInline() {
+    chrome.runtime.sendMessage({ type: "GET_CONTENT_SETTINGS" })
+      .then(data => { if (data) setEnabled(data.showInline); })
+      .catch(() => {});
+  }
+  chrome.runtime.onMessage.addListener(message => {
+    if (message?.type === "CONTENT_SETTINGS_CHANGED") refreshInline();
+  });
+  refreshInline();
 }

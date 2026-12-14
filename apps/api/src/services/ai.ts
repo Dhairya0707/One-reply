@@ -1,7 +1,11 @@
 import { Bindings } from "../types";
 import { groqPool, GroqCallOptions } from "../providers/groq";
 import { callNvidia, NvidiaCallOptions } from "../providers/nvidia";
-import type { TelemetryAttempt } from "./observability";
+import {
+  buildAssistantMessageOutput,
+  buildOpenAiChatMessagesInput,
+  type TelemetryAttempt,
+} from "./observability";
 
 export interface UnifiedGenerationResult {
   text: string;
@@ -35,10 +39,11 @@ export class AiProviderError extends Error {
 
 /**
  * Unified AI Generation Service with modality-aware orchestration & failover:
- * 1. Video and GIF posts route directly to NVIDIA Nemotron Omni (native video+audio)
- *    first, with Groq as failover if NVIDIA fails.
+ * 1. Video/GIF posts and live-web-enriched requests route directly to NVIDIA Nemotron
+ *    (native video+audio and 262K context window without Groq's 8K TPM cap) first,
+ *    with Groq as failover if NVIDIA fails.
  * 2. Images and text route to Groq Qwen 3.8 (with calibrated reasoning_effort
- *    and token budget so thinking never truncates replies) first, falling back to NVIDIA Omni.
+ *    and token budget so thinking never truncates replies) first, falling back to NVIDIA.
  * 3. Sanitizes output with deterministic anti-AI regex linter.
  * 4. Scores freshness / novelty against previous drafts.
  */
@@ -51,6 +56,7 @@ export async function executeGeneration(
     videoUrl?: string | null;
     hasVideo?: boolean;
     isGif?: boolean;
+    liveWebUsed?: boolean;
     tone?: string;
     maxLen: number;
     userTake?: string;
@@ -75,7 +81,10 @@ export async function executeGeneration(
   let usage: UnifiedGenerationResult["usage"];
 
   const groqModel = options.groqModel || env.GROQ_MODEL || "qwen/qwen3.8-27b";
-  const nvidiaModel = env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+  const defaultNvidiaModel = env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+  const nvidiaModel = options.liveWebUsed && env.NVIDIA_WEB_MODEL
+    ? env.NVIDIA_WEB_MODEL
+    : defaultNvidiaModel;
   let modelUsed = groqModel;
 
   const safeVideoUrl =
@@ -88,18 +97,23 @@ export async function executeGeneration(
   const isVideoPost = Boolean(options.hasVideo || options.isGif || safeVideoUrl);
   const isRichMediaOrHumor = Boolean(
     isVideoPost ||
+      options.liveWebUsed ||
       hasAnyImage ||
       /witty|humor|bold/i.test(options.tone || "")
   );
 
-  const callGroqPrimary = async () => {
+  const buildGroqParams = () => {
     const resolvedEffort = options.reasoningEffort
       ?? (options.preserveDraft
         ? (groqModel.startsWith("qwen/qwen3") ? "none" : undefined)
-        : (isRichMediaOrHumor ? "medium" : "low"));
+        : "low");
     const resolvedMaxTokens = options.maxTokens
-      ?? (options.preserveDraft ? 500 : (isRichMediaOrHumor ? 1400 : 900));
+      ?? (options.preserveDraft ? 500 : (isRichMediaOrHumor ? 1000 : 800));
+    return { resolvedEffort, resolvedMaxTokens };
+  };
 
+  const callGroqPrimary = async () => {
+    const { resolvedEffort, resolvedMaxTokens } = buildGroqParams();
     return groqPool.call(
       {
         prompt: options.prompt,
@@ -114,7 +128,13 @@ export async function executeGeneration(
     );
   };
 
+  const buildNvidiaParams = () => ({
+    maxTokens: options.preserveDraft ? 512 : 2048,
+    reasoningBudget: options.preserveDraft ? 0 : 512,
+  });
+
   const callNvidiaCandidate = async (retries = 1) => {
+    const { maxTokens, reasoningBudget } = buildNvidiaParams();
     return callNvidia(
       env.NVIDIA_API_KEY!,
       {
@@ -122,8 +142,8 @@ export async function executeGeneration(
         imageUrl: options.imageUrl,
         imageUrls: options.imageUrls,
         videoUrl: safeVideoUrl,
-        maxTokens: options.preserveDraft ? 512 : 2048,
-        reasoningBudget: options.preserveDraft ? 0 : (isRichMediaOrHumor ? 1024 : 512),
+        maxTokens,
+        reasoningBudget,
         temperature: options.temperature,
         retries,
       },
@@ -142,6 +162,28 @@ export async function executeGeneration(
     const startedAtMs = Date.now();
     const attemptOrder = attempts.length + 1;
     const observationId = createObsId();
+    const groqParams = buildGroqParams();
+    const nvidiaParams = buildNvidiaParams();
+    const modelParameters = provider === "groq"
+      ? {
+          temperature: options.temperature ?? 0.7,
+          top_p: 0.95,
+          max_tokens: groqParams.resolvedMaxTokens,
+          ...(groqParams.resolvedEffort ? { reasoning_effort: groqParams.resolvedEffort } : {}),
+        }
+      : {
+          temperature: options.temperature ?? 0.7,
+          top_p: 0.95,
+          max_tokens: nvidiaParams.maxTokens,
+          reasoning_budget: nvidiaParams.reasoningBudget,
+        };
+    const attemptInput = buildOpenAiChatMessagesInput({
+      prompt: options.prompt,
+      imageUrl: options.imageUrl,
+      imageUrls: options.imageUrls,
+      videoUrl: provider === "nvidia" ? safeVideoUrl : null,
+    });
+
     try {
       const res = await fn();
       const endedAtMs = Date.now();
@@ -157,6 +199,10 @@ export async function executeGeneration(
         inputTokens: res.usage?.prompt_tokens ?? null,
         outputTokens: res.usage?.completion_tokens ?? null,
         totalTokens: res.usage?.total_tokens ?? null,
+        reasoningTokens: res.usage?.completion_tokens_details?.reasoning_tokens ?? null,
+        modelParameters,
+        input: attemptInput,
+        output: buildAssistantMessageOutput(res.text, res.reasoning),
       });
       return res;
     } catch (err: any) {
@@ -173,16 +219,24 @@ export async function executeGeneration(
         endedAtMs,
         statusCode: typeof err?.status === "number" ? err.status : undefined,
         errorMessage: err instanceof Error ? err.message : String(err),
+        modelParameters,
+        input: attemptInput,
       });
       throw err;
     }
   };
 
-  const preferNvidiaVideoFirst = Boolean(
-    isVideoPost && env.NVIDIA_API_KEY && !options.preserveDraft
+  const isHeavyPromptForGroq = Boolean(
+    options.liveWebUsed &&
+      (options.prompt.length > (hasAnyImage ? 5500 : 8500))
+  );
+  const preferNvidiaFirst = Boolean(
+    !options.preserveDraft &&
+      env.NVIDIA_API_KEY &&
+      (isVideoPost || isHeavyPromptForGroq)
   );
 
-  if (preferNvidiaVideoFirst) {
+  if (preferNvidiaFirst) {
     try {
       const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () =>
         callNvidiaCandidate(groqPool.hasKeys() ? 0 : 1)
@@ -193,7 +247,7 @@ export async function executeGeneration(
       modelUsed = nvidiaRes.model;
       usage = nvidiaRes.usage;
     } catch (nvidiaErr) {
-      console.warn("NVIDIA video-native primary failed; evaluating Groq fallback.");
+      console.warn("NVIDIA primary failed; evaluating Groq fallback.");
       if (groqPool.hasKeys()) {
         try {
           const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
@@ -359,24 +413,24 @@ function shapeReply(
   }
 ) {
   let textToParse = stripThinkTags(rawOutput);
-  const startIdx = textToParse.search(/^(VIBE|MOOD):/im);
+  const startIdx = textToParse.search(/^(VIBE|MOOD|FIT|TAKEAWAY|INTENT|REPLY):/im);
   if (startIdx !== -1) {
     textToParse = textToParse.slice(startIdx);
   }
 
+  const hasHeaderTags = /^(?:VIBE|MOOD|FIT|TAKEAWAY|INTENT|REPLY):/im.test(textToParse);
   const vibeMatch = textToParse.match(/VIBE:\s*([^\n]+)/i);
   const moodMatch = textToParse.match(/MOOD:\s*([^\n]+)/i);
   const fitMatch = textToParse.match(/FIT:\s*([^\n]+)/i);
   const takeawayMatch = textToParse.match(/TAKEAWAY:\s*([^\n]+)/i);
   const intentMatch = textToParse.match(/INTENT:\s*([^\n]+)/i);
-  const replyMatch = textToParse.match(/REPLY:\s*([\s\S]+)$/i);
+  const replyMatch = textToParse.match(/(?:^|\n)REPLY:\s*([\s\S]*)$/i);
 
   let vibe = vibeMatch ? vibeMatch[1].trim().toLowerCase() : "observation";
   let mood = moodMatch ? moodMatch[1].trim() : "curious";
   let fit = fitMatch ? fitMatch[1].trim() : "High fit";
   let takeaway = takeawayMatch ? takeawayMatch[1].trim() : "";
   let intent = intentMatch ? intentMatch[1].trim() : (options.isPostQuestion ? "Analogy" : "Perspective");
-  let rawReply = replyMatch ? replyMatch[1].trim() : textToParse;
 
   // Clean tags
   vibe = vibe.replace(/^\[+/, "").replace(/\]+$/, "").trim().toLowerCase();
@@ -384,13 +438,14 @@ function shapeReply(
   fit = fit.replace(/^\[+/, "").replace(/\]+$/, "").trim();
   takeaway = takeaway.replace(/^\[+/, "").replace(/\]+$/, "").trim();
   intent = intent.replace(/^\[+/, "").replace(/\]+$/, "").trim();
+
+  if (hasHeaderTags && (!replyMatch || !replyMatch[1].trim())) {
+    return { text: "", takeaway, intent, mood, fit, vibe };
+  }
+
+  let rawReply = replyMatch ? replyMatch[1].trim() : textToParse;
   rawReply = rawReply
-    .replace(/^VIBE:[^\n]*\n?/i, "")
-    .replace(/^MOOD:[^\n]*\n?/i, "")
-    .replace(/^FIT:[^\n]*\n?/i, "")
-    .replace(/^TAKEAWAY:[^\n]*\n?/i, "")
-    .replace(/^INTENT:[^\n]*\n?/i, "")
-    .replace(/^REPLY:[^\n]*\n?/i, "")
+    .replace(/^(?:VIBE|MOOD|FIT|TAKEAWAY|INTENT|REPLY):[^\n]*(?:\r?\n|$)/gim, "")
     .trim();
 
   const firstBreak = rawReply.indexOf("\n");

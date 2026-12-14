@@ -8,7 +8,7 @@ import { NATURAL_REPLY_RULES, USER_MEANING_RULES, USER_STEERING_RULES } from "..
 import { executeGeneration, AiProviderError } from "../services/ai";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
 import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure, recordAiAttempts } from "../services/accounting";
-import { emitLangfuseMetadata } from "../services/observability";
+import { buildReplyMemoryStep, emitLangfuseMetadata } from "../services/observability";
 
 export const enhanceRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 const instructions = {
@@ -58,7 +58,18 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
     }
   }
   const started = Date.now();
+  const logContent = c.env.LANGFUSE_LOG_CONTENT === "true";
+  const memoryStart = Date.now();
   const memory = action === "grammar" ? { block: "", exposure: null } : await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT, [post, draft, instruction].filter(Boolean).join("\n"));
+  const memoryStep = buildReplyMemoryStep({
+    startedAtMs: memoryStart,
+    endedAtMs: Date.now(),
+    exposure: memory.exposure,
+    block: memory.block,
+    hasContext: Boolean(post || draft || instruction),
+    logContent,
+  });
+  const telemetrySteps = memoryStep ? [memoryStep] : undefined;
   const promptVersion = "enhance-v4";
   const enhancePrompt = [
     "Edit a draft X reply. Return only the revised draft.",
@@ -92,11 +103,13 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
     emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
       traceId,
       requestId,
-      operation: "generation",
+      operation: "enhance",
       provider: err instanceof AiProviderError ? err.provider : "groq",
       model: err instanceof AiProviderError ? err.model : enhancementModel,
       outcome: "failed",
       latencyMs: Date.now() - started,
+      startedAtMs: started,
+      endedAtMs: Date.now(),
       environment: c.env.ENVIRONMENT,
       release: c.env.RELEASE_VERSION,
       userId,
@@ -106,8 +119,9 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
       fallbackUsed: failedAttempts.length > 1,
       errorMessage: err instanceof Error ? err.message : "Enhancement provider error",
       attempts: failedAttempts,
+      steps: telemetrySteps,
       metadata: { feature: "enhance", action },
-      input: { action, draft, post, instruction, prompt: enhancePrompt },
+      input: { action, draft, post, instruction },
     });
     return c.json({ error: "Could not enhance this draft. Please try again." }, 502);
   }
@@ -120,11 +134,13 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
   emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
     traceId,
     requestId,
-    operation: "generation",
+    operation: "enhance",
     provider: result.provider,
     model: result.model,
     outcome: "succeeded",
     latencyMs: Date.now() - started,
+    startedAtMs: started,
+    endedAtMs: Date.now(),
     environment: c.env.ENVIRONMENT,
     release: c.env.RELEASE_VERSION,
     userId,
@@ -136,8 +152,9 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
     outputTokens: result.usage?.completion_tokens,
     totalTokens: result.usage?.total_tokens,
     attempts: result.attempts,
+    steps: telemetrySteps,
     metadata: { feature: "enhance", action },
-    input: { action, draft, post, instruction, prompt: enhancePrompt },
+    input: { action, draft, post, instruction },
     output: { text: result.text },
   });
   return c.json({ text: result.text, outputId: db ? requestId : undefined, usage: { plan, limit, remaining: Math.max(0, limit - used), generationCount: used, resetAt } });

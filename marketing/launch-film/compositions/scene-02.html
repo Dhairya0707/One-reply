@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+        background: #f5f5f6;
+      }
+      .part-a {
+        position: absolute;
+        inset: 0;
+        background: #f5f5f6;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 54px;
+      }
+      .part-a h1 {
+        font-size: 96px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        color: #07080b;
+      }
+      .part-a h1 span {
+        color: #7857f6;
+      }
+      .steps-row {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .step-pill {
+        padding: 22px 30px;
+        border-radius: 18px;
+        background: #ffffff;
+        border: 2px solid rgba(7, 8, 11, 0.1);
+        box-shadow: 0 14px 32px rgba(7, 8, 11, 0.06);
+        font-size: 38px;
+        font-weight: 500;
+        color: #07080b;
+      }
+      .step-pill b {
+        color: #7857f6;
+        margin-right: 8px;
+      }
+      .part-b {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(150deg, #15161f 0%, #30245a 45%, #7857f6 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 44px;
+      }
+      .bot-head {
+        font-size: 92px;
+        font-weight: 600;
+        color: #f5f5f6;
+        letter-spacing: -0.025em;
+      }
+      .slop-bubble {
+        position: relative;
+        width: 1260px;
+        padding: 46px 54px;
+        border-radius: 28px;
+        background: rgba(14, 16, 23, 0.85);
+        border: 3px solid rgba(248, 113, 113, 0.72);
+        font-size: 52px;
+        line-height: 1.35;
+        color: rgba(245, 245, 246, 0.72);
+      }
+      .slash-line {
+        position: absolute;
+        left: 36px;
+        right: 36px;
+        top: 50%;
+        height: 6px;
+        background: #f87171;
+        transform-origin: left center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="scene-02" data-start="0" data-duration="4.0" data-width="1920" data-height="1080">
+      <div class="clip part-a" id="part-a" data-start="0" data-duration="2.0" data-track-index="0">
+        <h1 id="tax-title">5 tabs just to <span>sound normal.</span></h1>
+        <div class="steps-row" id="steps-row">
+          <div class="step-pill"><b>1</b>Copy post</div>
+          <div class="step-pill"><b>2</b>Open ChatGPT</div>
+          <div class="step-pill"><b>3</b>Explain thread</div>
+          <div class="step-pill"><b>4</b>Prompt</div>
+          <div class="step-pill"><b>5</b>Paste back</div>
+        </div>
+      </div>
+      <div class="clip part-b" id="part-b" data-start="2.0" data-duration="2.0" data-track-index="0">
+        <div class="bot-head" id="bot-head">Or sound like a bot.</div>
+        <div class="slop-bubble" id="slop">
+          “Spot on! Huge milestone! Thanks for sharing!”
+          <div class="slash-line" id="slash"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      gsap.set("#tax-title", { opacity: 1, y: 0 });
+      gsap.set(".step-pill", { opacity: 0, y: 18 });
+      gsap.set("#bot-head", { opacity: 1, y: 0 });
+      gsap.set("#slop", { opacity: 1, scale: 1 });
+      gsap.set("#slash", { scaleX: 0 });
+      const tl = gsap.timeline({ paused: true });
+      tl.to(".step-pill", { opacity: 1, y: 0, duration: 0.25, stagger: 0.14, ease: "power3.out" }, 0.08)
+        .to("#slash", { scaleX: 1, duration: 0.45, ease: "power3.inOut" }, 2.65)
+        .to("#slop", { opacity: 0.5, duration: 0.3, ease: "power2.out" }, 3.1);
+      window.__timelines["scene-02"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

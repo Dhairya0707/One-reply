@@ -6,6 +6,7 @@ import { createClerkClient } from "@clerk/backend";
 import { verifyToken } from "@clerk/backend";
 import type { Bindings, Variables } from "../types";
 import { adminAuth } from "../middleware/adminAuth";
+import { constantTimeEqual, signAdminToken } from "../services/adminToken";
 import { getUtcDateAndReset, resolveEntitlements } from "../services/entitlements";
 import { getAdminObservability } from "../services/adminObservability";
 import { isCheckoutAvailable } from "./billing";
@@ -13,8 +14,44 @@ import { isCheckoutAvailable } from "./billing";
 export const adminRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 adminRoute.use("/api/admin/*", async (c, next) => {
-  if (c.req.path === "/api/admin/bootstrap") return next();
+  if (c.req.path === "/api/admin/bootstrap" || c.req.path === "/api/admin/auth/login") {
+    return next();
+  }
   return adminAuth(c, next);
+});
+
+const loginSchema = z.object({
+  username: z.string().min(1).max(200),
+  password: z.string().min(1).max(500),
+});
+
+adminRoute.post("/api/admin/auth/login", zValidator("json", loginSchema), async (c) => {
+  const expectedUser = c.env.ADMIN_USERNAME;
+  const expectedPass = c.env.ADMIN_PASSWORD;
+  const tokenSecret = c.env.ADMIN_TOKEN_SECRET;
+
+  if (!expectedUser || !expectedPass || !tokenSecret) {
+    return c.json({ error: "Static admin authentication is not configured" }, 503);
+  }
+
+  const { username, password } = c.req.valid("json");
+  const userMatch = constantTimeEqual(username.trim(), expectedUser);
+  const passMatch = constantTimeEqual(password, expectedPass);
+
+  if (!userMatch || !passMatch) {
+    return c.json({ error: "Invalid username or password" }, 401);
+  }
+
+  const { token, expiresAt } = await signAdminToken(expectedUser, tokenSecret);
+  return c.json({
+    token,
+    expiresAt,
+    user: {
+      userId: `admin:${expectedUser}`,
+      username: expectedUser,
+      role: "owner",
+    },
+  });
 });
 
 function auditId(): string {

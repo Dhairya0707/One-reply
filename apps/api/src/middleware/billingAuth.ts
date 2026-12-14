@@ -1,4 +1,4 @@
-import { verifyToken } from "@clerk/backend";
+import { verifyWebSession } from "./webSession";
 import type { Context, Next } from "hono";
 import type { Bindings, Variables } from "../types";
 
@@ -12,12 +12,9 @@ export async function billingAuth(c: Context<{ Bindings: Bindings; Variables: Va
   if (!c.env.CLERK_SECRET_KEY || c.env.CLERK_SECRET_KEY.includes("dummy")) {
     return c.json({ error: "Billing authentication is not configured" }, 503);
   }
-  const authorizedParties = [c.env.WEB_APP_ORIGIN, ...(c.env.ENVIRONMENT !== "production" ? ["http://localhost:3000", "http://127.0.0.1:3000"] : [])]
-    .filter((party): party is string => !!party);
-  if (!authorizedParties.length) return c.json({ error: "Billing web origin is not configured" }, 503);
   let userId: string;
   try {
-    const payload = await verifyToken(token, { secretKey: c.env.CLERK_SECRET_KEY, authorizedParties });
+    const payload = await verifyWebSession(token, c.env);
     if (!payload.sub) return c.json({ error: "Invalid Clerk session" }, 401);
     userId = payload.sub;
   } catch { return c.json({ error: "Invalid Clerk session" }, 401); }

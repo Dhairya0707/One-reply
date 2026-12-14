@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+        background: #f5f5f6;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .end-wash {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 22% 82%, rgba(52, 211, 153, 0.14), transparent 45%),
+                    radial-gradient(circle at 82% 20%, rgba(129, 140, 248, 0.18), transparent 45%);
+      }
+      .lockup {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 28px;
+      }
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 36px;
+      }
+      .mark {
+        width: 116px;
+        height: 120px;
+        color: #07080b;
+      }
+      .wordmark {
+        font-size: 138px;
+        font-weight: 700;
+        letter-spacing: -0.035em;
+        color: #07080b;
+      }
+      .tagline {
+        font-size: 52px;
+        font-weight: 600;
+        color: #07080b;
+        letter-spacing: -0.02em;
+      }
+      .url {
+        font-size: 48px;
+        font-weight: 500;
+        color: #525866;
+        letter-spacing: -0.01em;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="scene-09" data-start="0" data-duration="4.5" data-width="1920" data-height="1080">
+      <div id="s9-stage" class="clip" style="display:flex;align-items:center;justify-content:center;" data-start="0" data-duration="4.5" data-track-index="0">
+        <div class="end-wash"></div>
+        <div class="lockup">
+          <div class="brand-row">
+            <svg class="mark" id="mark" viewBox="0 0 122 126" fill="currentColor">
+              <path d="M 33.5 0 C 15 0 0 13 0 29 L 0 56 L 34 56 L 34 29 L 19 29 C 19 20 25 10 33.5 0 Z" />
+              <path d="M 81.5 0 C 63 0 48 13 48 29 L 48 56 L 82 56 L 82 29 L 67 29 C 67 20 73 10 81.5 0 Z" />
+              <path d="M 42 71 L 122 64 L 122 99 L 95 126 L 95 85 L 42 85 Z" />
+            </svg>
+            <div class="wordmark" id="word">OneReply</div>
+          </div>
+          <div class="tagline" id="tagline">Your thoughts. Your voice. Better replies on X.</div>
+          <div class="url" id="url">onereply.cc.cd</div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      gsap.set("#mark", { scale: 1.5, x: 260, opacity: 0 });
+      gsap.set("#word", { opacity: 0, x: 30, filter: "blur(8px)" });
+      gsap.set("#tagline", { opacity: 0, y: 14 });
+      gsap.set("#url", { opacity: 0, y: 14 });
+      const tl = gsap.timeline({ paused: true });
+      tl.to("#mark", { opacity: 1, scale: 1, duration: 0.45, ease: "power3.out" }, 0.05)
+        .to("#mark", { x: 0, duration: 0.45, ease: "power3.inOut" }, 0.45)
+        .to("#word", { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "power3.out" }, 0.55)
+        .to("#tagline", { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 0.78)
+        .to("#url", { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 0.96);
+      window.__timelines["scene-09"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

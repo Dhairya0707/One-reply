@@ -1,3 +1,5 @@
+import { readVoiceSample } from "./core/voice-scan.js";
+import { profileOwner } from "./core/profile-owner.js";
 import {
   findActiveComposer,
   matchesReplyComposer,
@@ -149,33 +151,7 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
     initialScrollY: 0,
   };
 
-  const getLoggedInHandle = () => {
-    // 1. Profile link in primary navigation
-    const profileLink = document.querySelector(
-      'a[data-testid="AppTabBar_Profile_Link"]',
-    );
-    if (profileLink) {
-      const href = profileLink.getAttribute("href") || "";
-      const match = href.match(/^\/([A-Za-z0-9_]{1,15})/);
-      if (match && !RESERVED_PATHS.has(match[1].toLowerCase())) {
-        return match[1];
-      }
-    }
-
-    // 2. Side navigation account switcher
-    const accountSwitcher = document.querySelector(
-      '[data-testid="SideNav_AccountSwitcher_Button"]',
-    );
-    if (accountSwitcher) {
-      const text = accountSwitcher.innerText || "";
-      const match = text.match(/@([A-Za-z0-9_]{1,15})/);
-      if (match && !RESERVED_PATHS.has(match[1].toLowerCase())) {
-        return match[1];
-      }
-    }
-
-    return null;
-  };
+  const getLoggedInHandle = () => profileOwner(document, location, RESERVED_PATHS);
 
   const getProfileInfo = () => {
     const isTwitter = /^(x|twitter)\.com$/i.test(location.hostname);
@@ -403,10 +379,10 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
         : null;
     }
 
-    // 4. Link & URL extraction (from tweet body and card)
-    const cardElem = article.querySelector(
+    // 4. Link & URL extraction (from focal post body and non-quoted card)
+    const cardElem = [...article.querySelectorAll(
       '[data-testid="card.wrapper"], [data-testid="tweetCard"], [data-testid="card.layoutLarge.detail"], [data-testid="card.layoutSmall.detail"]',
-    );
+    )].find((el) => el.closest("article") === article && !quoteContainer?.contains(el));
     let cardContext = null;
     let cardTitle = null;
     let cardDescription = null;
@@ -441,17 +417,18 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
       }
     }
 
-    // Also check links inside the tweet text itself
-    const tweetLinks = [
-      ...article.querySelectorAll('a[href]'),
-    ].filter(a => {
-      if (a.closest('article') !== article || quoteContainer?.contains(a)) return false;
-      if (a.closest('[role="group"], [data-testid="User-Name"]')) return false;
-      try {
-        const url = new URL(a.href);
-        return /^https?:$/.test(url.protocol) && !/(^|\.)(x|twitter)\.com$/i.test(url.hostname);
-      } catch { return false; }
-    });
+    // Also check links strictly inside the focal post's text nodes (ignore UI buttons/Grok badges)
+    const tweetLinks = mainNodes
+      .flatMap((node) => [...node.querySelectorAll("a[href]")])
+      .filter((a) => {
+        if (a.closest("article") !== article || quoteContainer?.contains(a)) return false;
+        try {
+          const url = new URL(a.href);
+          return /^https?:$/.test(url.protocol) && !/(^|\.)(x|twitter)\.com$/i.test(url.hostname);
+        } catch {
+          return false;
+        }
+      });
 
     for (const a of tweetLinks) {
       const href = a.getAttribute("href") || "";
@@ -640,9 +617,15 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
       }
     } catch {}
 
+    const statusTime =
+      getPostStatusLink(article, id)?.querySelector("time")?.getAttribute("datetime") ||
+      article.querySelector("time")?.getAttribute("datetime") ||
+      null;
+
     contextSnapshot = { id: id || canonicalUrl, article, comments: threadComments, articles: contextArticles };
     return {
       id: id || canonicalUrl,
+      postTimestamp: statusTime,
       text,
       authorName: authorName || "Author",
       authorHandle: authorHandle || "",
@@ -677,25 +660,18 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
   let isContextAwarenessEnabled = false;
 
   const syncContextAwarenessSetting = () => {
-    try {
-      chrome.storage?.local?.get(["oneReplyDials", "dials"], (res) => {
-        const saved = res?.oneReplyDials || res?.dials;
-        const enabled = (saved?.contextAware ?? saved?.features?.context) !== false;
-        if (enabled !== isContextAwarenessEnabled) {
-          isContextAwarenessEnabled = enabled;
-          publishPostContext();
-        }
-      });
-    } catch {}
-  };
-
-  try {
-    chrome.storage?.onChanged?.addListener((changes, areaName) => {
-      if (areaName === "local" && (changes.oneReplyDials || changes.dials)) {
-        syncContextAwarenessSetting();
+    safeSendMessage({ type: "GET_CONTENT_SETTINGS" }, (settings) => {
+      if (typeof settings?.contextAware !== "boolean") return;
+      if (settings.contextAware !== isContextAwarenessEnabled) {
+        isContextAwarenessEnabled = settings.contextAware;
+        publishPostContext();
       }
     });
-  } catch {}
+  };
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === "CONTENT_SETTINGS_CHANGED") syncContextAwarenessSetting();
+  });
 
   const isAdOrPromotedArticle = (art) => {
     if (!art) return true;
@@ -907,72 +883,15 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
     for (const article of articles) {
       if (samples.size + newExtracted.length >= limit) break;
 
-      // 1. Check for pure repost (ignore)
-      const socialContext = article.querySelector(
-        '[data-testid="socialContext"]',
-      );
-      if (socialContext && /reposted/i.test(socialContext.textContent || "")) {
-        continue;
-      }
-
-      // 2. Check author and status links
-      const statusLinks = [...article.querySelectorAll('a[href*="/status/"]')];
-      let ownStatusId = null;
-      let ownStatusUrl = null;
-
-      for (const link of statusLinks) {
-        const href = link.getAttribute("href") || "";
-        const match = href.match(new RegExp(`/${handle}/status/(\\d+)`, "i"));
-        if (match) {
-          ownStatusId = match[1];
-          ownStatusUrl = new URL(href, location.origin).href;
-          break;
-        }
-      }
-
-      // 3. For replies: check author username block
-      const userNameNode = article.querySelector('[data-testid="User-Name"]');
-      const userNameText = (userNameNode?.textContent || "").toLowerCase();
-      const isAuthoredByTarget =
-        userNameText.includes(`@${handle}`) || Boolean(ownStatusId);
-
-      if (!isAuthoredByTarget || !ownStatusId) {
-        continue; // Belongs to parent context tweet or other user
-      }
-
-      // 4. Extract tweet text
-      const textNodes = [
-        ...article.querySelectorAll('[data-testid="tweetText"]'),
-      ];
-      const text = textNodes
-        .map((n) => extractTextFromNode(n))
-        .filter(Boolean)
-        .join("\n\n");
-
-      // 5. Smart Quality Filtering
-      if (kind === "posts") {
-        if (text.length < 15) continue;
-      } else {
-        // Track B (Replies): Filter low-signal noise / 1-word reactions
-        if (!isSubstantiveReply(text)) continue;
-      }
-
-      if (
-        !samples.has(ownStatusId) &&
-        !newExtracted.some((x) => x.id === ownStatusId)
-      ) {
-        const reactingToMedia =
-          kind === "replies" ? checkParentMedia(article) : false;
-        const item = {
-          id: ownStatusId,
-          text,
-          url: ownStatusUrl || `https://x.com/${handle}/status/${ownStatusId}`,
-          reactingToMedia,
-        };
-        newExtracted.push(item);
-        // Highlight this article visually in real time
-        highlightCapturedTweet(article, samples.size + newExtracted.length);
-      }
+      const sample = readVoiceSample(article, handle, extractTextFromNode);
+      if (!sample) continue;
+      if (kind === "posts" ? sample.text.length < 15 : !isSubstantiveReply(sample.text)) continue;
+      const duplicate = item => item.id === sample.id ||
+        ((!item.url || !sample.url) && item.text === sample.text);
+      if ([...samples.values()].some(duplicate) || newExtracted.some(duplicate)) continue;
+      sample.reactingToMedia = kind === "replies" && checkParentMedia(article);
+      newExtracted.push(sample);
+      highlightCapturedTweet(article, samples.size + newExtracted.length);
     }
 
     return newExtracted;
@@ -980,6 +899,10 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
 
   // Perform bounded, cancellable scan with highlight & scroll restoration
   const startScan = (kind, limit, sendResponse) => {
+    if (activeScanState.isScanning) {
+      sendResponse({ error: "Stop the current scan before starting another." });
+      return;
+    }
     const info = getProfileInfo();
     const handle = info.username;
 
@@ -1018,17 +941,24 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
     const label = kind === "posts" ? "Posts" : "Replies";
     const samples = new Map();
 
+    const scan = activeScanState;
     const stopScanAction = () => {
-      activeScanState.isScanning = false;
+      scan.isScanning = false;
     };
 
     showScanPill(`Scanning ${label} (0/${limit})...`, stopScanAction);
 
     let rounds = 0;
     let unchangedCount = 0;
-    let lastHeight = 0;
+    let lastPosition = -1;
+    const scanPath = location.pathname;
 
     const step = () => {
+      if (!scan.isScanning || location.pathname !== scanPath) {
+        finishScan("Scan stopped");
+        return;
+      }
+      const previousCount = samples.size;
       // Collect and highlight visible items
       const newItems = extractItemsFromDOM(kind, handle, samples, limit);
       for (const item of newItems) {
@@ -1040,10 +970,8 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
 
       updateScanPill(`Scanning ${label} (${samples.size}/${limit})...`);
 
-      // Check exit conditions
-      if (!activeScanState.isScanning) {
-        finishScan("Scan stopped");
-        return;
+      if (samples.size !== previousCount) {
+        safeSendMessage({ type: "VOICE_SCAN_PROGRESS", kind, count: samples.size, limit });
       }
 
       if (samples.size >= limit) {
@@ -1051,13 +979,10 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
         return;
       }
 
-      const currentHeight = document.documentElement.scrollHeight;
-      if (currentHeight === lastHeight) {
-        unchangedCount++;
-      } else {
-        unchangedCount = 0;
-      }
-      lastHeight = currentHeight;
+      // X recycles timeline rows, so document height can stay constant while scrolling.
+      const position = window.scrollY;
+      unchangedCount = position === lastPosition && samples.size === previousCount ? unchangedCount + 1 : 0;
+      lastPosition = position;
 
       if (rounds >= 100 || unchangedCount >= 4) {
         finishScan(`Finished · ${samples.size} ${label.toLowerCase()} saved`);
@@ -1074,14 +999,17 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
     };
 
     const finishScan = (completionMsg) => {
-      activeScanState.isScanning = false;
-      // Remove all visual highlights and restore scroll position
-      clearCapturedHighlights();
-      window.scrollTo({ top: initialScrollY, behavior: "smooth" });
-      hideScanPill(completionMsg);
+      scan.isScanning = false;
+      if (scan === activeScanState) {
+        clearCapturedHighlights();
+        if (location.pathname === scanPath) window.scrollTo({ top: initialScrollY, behavior: "smooth" });
+      }
+      const empty = !samples.size && completionMsg !== "Scan stopped";
+      if (scan === activeScanState) hideScanPill(empty ? "No matching " + kind + " found" : completionMsg);
 
       sendResponse({
-        success: true,
+        success: !empty,
+        ...(empty ? { error: `No matching ${kind} found for @${handle}. Open the ${label} tab, wait for the timeline to load and retry.` } : {}),
         posts: [...samples.values()],
         kind,
         username: handle,
@@ -1239,8 +1167,18 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
     }
 
     if (message?.type === "CHECK_PROFILE_TAB") {
-      sendResponse(getProfileInfo());
-      return false;
+      // A tab can finish loading before X hydrates the account controls.
+      let attempts = 0;
+      const check = () => {
+        const info = getProfileInfo();
+        if (info.loggedInHandle || attempts++ >= 8) {
+          sendResponse(info);
+          return;
+        }
+        setTimeout(check, 250);
+      };
+      check();
+      return true;
     }
 
     if (message?.type === "STOP_SCAN") {

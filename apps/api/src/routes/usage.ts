@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
 import { getUtcDateAndReset, resolveEntitlements } from "../services/entitlements";
+import { isLiveWebSearchEnabled } from "../services/web-search";
 
 export const usageRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
@@ -16,6 +17,7 @@ usageRoute.get("/api/usage", clerkAuth, async (c) => {
     }
     const { dateUtc, resetAt } = getUtcDateAndReset();
     const limit = userPlan === "pro" ? 500 : 20;
+    const liveWebSearch = isLiveWebSearchEnabled(c.env);
     return c.json({
       dateUtc,
       generationCount: 0,
@@ -28,6 +30,11 @@ usageRoute.get("/api/usage", clerkAuth, async (c) => {
       publicPlanName: userPlan === "pro" ? "Creator" : "Free",
       accessSource: "legacy_plan",
       status: "active",
+      features: {
+        voiceStudio: true,
+        refinements: true,
+        liveWebSearch,
+      },
       resetAt,
     });
   }
@@ -36,6 +43,7 @@ usageRoute.get("/api/usage", clerkAuth, async (c) => {
   const gen = entitlements.limits.generation;
   const ref = entitlements.limits.refine;
   const voice = entitlements.limits.voice_analysis;
+  const liveWebSearch = isLiveWebSearchEnabled(c.env);
 
   return c.json({
     isGuest: userId.startsWith("guest_") || userId === "user_dev_guest",
@@ -52,7 +60,10 @@ usageRoute.get("/api/usage", clerkAuth, async (c) => {
     accessSource: entitlements.accessSource,
     activeGrant: entitlements.activeGrant,
     status: entitlements.status,
-    features: entitlements.features,
+    features: {
+      ...entitlements.features,
+      liveWebSearch,
+    },
     limits: entitlements.limits,
     resetAt: entitlements.resetAt,
   });

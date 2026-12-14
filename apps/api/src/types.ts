@@ -14,8 +14,12 @@ export interface Bindings {
   ENHANCEMENT_GROQ_MODEL?: string;
   NVIDIA_API_KEY?: string;
   NVIDIA_MODEL?: string;
+  NVIDIA_WEB_MODEL?: string;
   NVIDIA_VOICE_MODEL?: string;
   NVIDIA_VOICE_FALLBACK_MODEL?: string;
+  TINYFISH_API_KEY?: string;
+  SERPER_API_KEY?: string;
+  LIVE_WEB_SEARCH_ENABLED?: string;
   FREE_DAILY_LIMIT?: string;
   PRO_DAILY_LIMIT?: string;
   DODO_PAYMENTS_API_KEY?: string;
@@ -36,6 +40,10 @@ export interface Bindings {
   CLOUDFLARE_API_TOKEN?: string;
   CLERK_WEBHOOK_SECRET?: string;
   ADMIN_BOOTSTRAP_USER_IDS?: string;
+  ADMIN_USERNAME?: string;
+  ADMIN_PASSWORD?: string;
+  ADMIN_TOKEN_SECRET?: string;
+  ADMIN_APP_ORIGIN?: string;
   RELEASE_VERSION?: string;
 }
 
@@ -46,7 +54,7 @@ export interface Variables {
   userEmail?: string;
   userPlan: "free" | "pro";
   userStatus?: "active" | "suspended" | "deleted";
-  authMethod?: "clerk" | "extension" | "guest";
+  authMethod?: "clerk" | "extension" | "guest" | "admin_static";
   requestId?: string;
   traceId?: string;
   adminRole?: "owner" | "support";

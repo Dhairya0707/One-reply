@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="./assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="38.5"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div id="host-scene-01" class="clip" data-composition-id="scene-01" data-composition-src="./compositions/scene-01.html" data-start="0" data-duration="3.5" data-track-index="0"></div>
+      <div id="host-scene-02" class="clip" data-composition-id="scene-02" data-composition-src="./compositions/scene-02.html" data-start="3.5" data-duration="4.0" data-track-index="0"></div>
+      <div id="host-scene-03" class="clip" data-composition-id="scene-03" data-composition-src="./compositions/scene-03.html" data-start="7.5" data-duration="3.0" data-track-index="0"></div>
+      <div id="host-scene-04" class="clip" data-composition-id="scene-04" data-composition-src="./compositions/scene-04.html" data-start="10.5" data-duration="5.5" data-track-index="0"></div>
+      <div id="host-scene-05" class="clip" data-composition-id="scene-05" data-composition-src="./compositions/scene-05.html" data-start="16.0" data-duration="6.0" data-track-index="0"></div>
+      <div id="host-scene-06" class="clip" data-composition-id="scene-06" data-composition-src="./compositions/scene-06.html" data-start="22.0" data-duration="5.0" data-track-index="0"></div>
+      <div id="host-scene-07" class="clip" data-composition-id="scene-07" data-composition-src="./compositions/scene-07.html" data-start="27.0" data-duration="5.0" data-track-index="0"></div>
+      <div id="host-scene-08" class="clip" data-composition-id="scene-08" data-composition-src="./compositions/scene-08.html" data-start="32.0" data-duration="2.0" data-track-index="0"></div>
+      <div id="host-scene-09" class="clip" data-composition-id="scene-09" data-composition-src="./compositions/scene-09.html" data-start="34.0" data-duration="4.5" data-track-index="0"></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.to({}, { duration: 38.5 }, 0);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

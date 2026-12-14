@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+        background: #07080b;
+      }
+      .blue-glow {
+        position: absolute;
+        left: -200px;
+        top: 50%;
+        width: 900px;
+        height: 900px;
+        transform: translateY(-50%);
+        background: radial-gradient(circle, rgba(129, 140, 248, 0.52), transparent 68%);
+        filter: blur(54px);
+      }
+      .chevron {
+        position: absolute;
+        left: 260px;
+        top: 50%;
+        width: 240px;
+        height: 240px;
+        transform: translateY(-50%);
+        filter: drop-shadow(0 0 36px rgba(129, 140, 248, 0.85));
+      }
+      .white-flash {
+        position: absolute;
+        inset: 0;
+        background: #f5f5f6;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="scene-08" data-start="0" data-duration="2.0" data-width="1920" data-height="1080">
+      <div id="s8-stage" class="clip" data-start="0" data-duration="2.0" data-track-index="0">
+        <div class="blue-glow" id="bglow" data-layout-allow-overflow></div>
+        <svg class="chevron" id="chev" data-layout-allow-overflow viewBox="0 0 120 120" fill="none">
+          <path d="M26 20 C 44 50, 44 70, 26 100 L 102 68 C 110 64, 110 56, 102 52 Z" fill="#ffffff" stroke="#818cf8" stroke-width="8" stroke-linejoin="round"/>
+        </svg>
+        <div class="white-flash" id="flash" data-layout-allow-occlusion></div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      gsap.set("#chev", { x: -120, opacity: 0, scale: 0.85 });
+      gsap.set("#bglow", { opacity: 0.4, x: 0 });
+      gsap.set("#flash", { opacity: 0 });
+      const tl = gsap.timeline({ paused: true });
+      tl.to("#chev", { opacity: 1, x: 1180, scale: 1.05, duration: 1.45, ease: "power2.inOut" }, 0.05)
+        .to("#bglow", { x: 1200, opacity: 0.9, duration: 1.45, ease: "power2.inOut" }, 0.05)
+        .to("#flash", { opacity: 1, duration: 0.35, ease: "power2.in" }, 1.6);
+      window.__timelines["scene-08"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

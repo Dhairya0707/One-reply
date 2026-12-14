@@ -33,6 +33,7 @@ test("video post metadata, transcript, and multi-image context flow through payl
   const payload = replyContextPayload({
     id: "2131975538143298013",
     url: "https://x.com/payalpixel/status/2131975538143298013",
+    postTimestamp: "2026-12-13T04:52:33.000Z",
     text: "[Media Post: Video]",
     hasVideo: true,
     videoPoster: "https://pbs.twimg.com/ext_tw_video_thumb/poster.jpg",
@@ -44,6 +45,7 @@ test("video post metadata, transcript, and multi-image context flow through payl
 
   assert.equal(payload.postId, "2131975538143298013");
   assert.equal(payload.postUrl, "https://x.com/payalpixel/status/2131975538143298013");
+  assert.equal(payload.postTimestamp, "2026-12-13T04:52:33.000Z");
   assert.equal(payload.imageUrl, "https://pbs.twimg.com/ext_tw_video_thumb/poster.jpg");
   assert.deepEqual(payload.imageUrls, [
     "https://pbs.twimg.com/ext_tw_video_thumb/poster.jpg",
@@ -69,9 +71,11 @@ test("video post metadata, transcript, and multi-image context flow through payl
   };
   vm.runInNewContext(await readFile(new URL("../service-worker.js", import.meta.url), "utf8"), { chrome, fetch, URL, AbortSignal });
 
-  await new Promise((resolve) => listener({ type: "GENERATE_REPLY", ...payload }, {}, resolve));
+  await new Promise((resolve) => listener({ type: "GENERATE_REPLY", ...payload, liveWeb: true }, {}, resolve));
   assert.equal(request.body.postId, "2131975538143298013");
   assert.equal(request.body.postUrl, "https://x.com/payalpixel/status/2131975538143298013");
+  assert.equal(request.body.postTimestamp, "2026-12-13T04:52:33.000Z");
+  assert.equal(request.body.liveWeb, true);
   assert.equal(request.body.videoTranscript, "Manager ki burai karni hai!");
   assert.equal(request.body.videoUrl, "https://video.twimg.com/tweet_video/demo.mp4");
   assert.equal(request.body.imageUrls.length, 2);

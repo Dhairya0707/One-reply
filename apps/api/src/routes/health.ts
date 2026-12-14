@@ -22,6 +22,11 @@ healthRoute.get("/health", (c) => {
         configured: Boolean(c.env.NVIDIA_API_KEY),
         model: c.env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
       },
+      liveWebSearch: {
+        enabled: c.env.LIVE_WEB_SEARCH_ENABLED === "true",
+        configured: Boolean(c.env.TINYFISH_API_KEY || c.env.SERPER_API_KEY),
+        provider: c.env.TINYFISH_API_KEY ? "tinyfish" : c.env.SERPER_API_KEY ? "serper" : null,
+      },
     },
     database: {
       d1_bound: Boolean(c.env.DB),

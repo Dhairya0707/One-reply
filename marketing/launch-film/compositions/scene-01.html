@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+        background: #07080b;
+      }
+      .glow-bar {
+        position: absolute;
+        left: -15%;
+        right: -15%;
+        bottom: -240px;
+        height: 460px;
+        background: radial-gradient(50% 60% at 30% 50%, rgba(129, 140, 248, 0.52), transparent 70%),
+                    radial-gradient(50% 60% at 70% 50%, rgba(120, 87, 246, 0.48), transparent 70%);
+        filter: blur(72px);
+      }
+      .top-title {
+        position: absolute;
+        top: 110px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: 84px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        color: #f5f5f6;
+      }
+      .top-title span {
+        color: #a5b4fc;
+      }
+      .post-card {
+        position: absolute;
+        left: 50%;
+        top: 56%;
+        width: 1120px;
+        transform: translate(-50%, -50%);
+        background: #0e1017;
+        border: 2px solid rgba(255, 255, 255, 0.14);
+        border-radius: 32px;
+        padding: 48px 54px;
+        box-shadow: 0 36px 90px rgba(0, 0, 0, 0.55);
+      }
+      .post-head {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        margin-bottom: 28px;
+      }
+      .avatar {
+        width: 78px;
+        height: 78px;
+        border-radius: 50%;
+        object-fit: cover;
+      }
+      .author-name {
+        font-size: 38px;
+        font-weight: 600;
+        color: #f5f5f6;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .author-handle {
+        font-size: 30px;
+        color: rgba(245, 245, 246, 0.56);
+        margin-top: 2px;
+      }
+      .post-body {
+        font-size: 46px;
+        line-height: 1.38;
+        color: #f5f5f6;
+        font-weight: 400;
+        margin-bottom: 34px;
+      }
+      .post-actions {
+        display: flex;
+        align-items: center;
+        gap: 64px;
+        padding-top: 24px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        color: rgba(245, 245, 246, 0.65);
+        font-size: 30px;
+      }
+      .reply-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 24px;
+        border-radius: 999px;
+        background: rgba(129, 140, 248, 0.14);
+        border: 2px solid rgba(129, 140, 248, 0.48);
+        color: #a5b4fc;
+        font-weight: 600;
+      }
+      .hand-cursor {
+        position: absolute;
+        width: 96px;
+        height: 96px;
+        left: 550px;
+        top: 975px;
+        filter: drop-shadow(0 10px 22px rgba(0,0,0,0.45));
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="scene-01" data-start="0" data-duration="3.5" data-width="1920" data-height="1080">
+      <div id="s1-stage" class="clip" data-start="0" data-duration="3.5" data-track-index="0">
+        <div class="glow-bar" id="glow" data-layout-allow-overflow></div>
+        <div class="top-title" id="hook">You see a post worth <span>a real reply.</span></div>
+        <div class="post-card" id="card">
+          <div class="post-head">
+            <img class="avatar" src="../assets/demo/avatar-maya.jpg" alt="Maya Lin" />
+            <div>
+              <div class="author-name">Maya Lin <svg width="30" height="30" viewBox="0 0 24 24" fill="#60a5fa"><path d="M22.5 12.5c0-1.58-.875-2.95-2.148-3.6.154-.435.238-.905.238-1.4 0-2.21-1.71-3.998-3.818-3.998-.47 0-.92.084-1.336.25C14.818 2.415 13.51 1.5 12 1.5s-2.816.917-3.437 2.25c-.415-.165-.866-.25-1.336-.25-2.11 0-3.818 1.79-3.818 4 0 .494.083.964.237 1.4-1.272.65-2.147 2.018-2.147 3.6 0 1.495.782 2.798 1.942 3.486-.02.17-.032.34-.032.514 0 2.21 1.708 4 3.818 4 .47 0 .92-.086 1.335-.25.62 1.334 1.926 2.25 3.437 2.25 1.512 0 2.818-.916 3.437-2.25.415.163.865.248 1.336.248 2.11 0 3.818-1.79 3.818-4 0-.174-.012-.344-.033-.513 1.158-.687 1.943-1.99 1.943-3.484zm-6.616-3.334l-4.334 6.5c-.145.217-.382.334-.625.334-.143 0-.288-.04-.416-.126l-.115-.094-2.415-2.415c-.293-.293-.293-.768 0-1.06s.768-.294 1.06 0l1.77 1.767 3.825-5.74c.23-.345.696-.436 1.04-.207.346.23.44.696.21 1.04z"/></svg></div>
+              <div class="author-handle">@mayalin_builds</div>
+            </div>
+          </div>
+          <div class="post-body">
+            Shipped our billing rewrite. Postgres idempotency keys saved retries.
+          </div>
+          <div class="post-actions">
+            <div class="reply-btn" id="reply-pill">💬 18 replies</div>
+            <div>↻ 14</div>
+            <div>♡ 196</div>
+          </div>
+        </div>
+        <svg class="hand-cursor" id="cursor" data-layout-allow-overflow viewBox="0 0 64 64" fill="none">
+          <path d="M24 10v22l-5-5c-2.2-2.2-5.8-2.2-8 0s-2.2 5.8 0 8l14.5 14.5c2.2 2.2 5.2 3.5 8.4 3.5H45c6.6 0 12-5.4 12-12V28c0-2.8-2.2-5-5-5-1.2 0-2.3.4-3.2 1.1-.7-2.4-2.9-4.1-5.5-4.1-1.3 0-2.5.4-3.5 1.2-.8-2.2-2.9-3.8-5.4-3.8-1.1 0-2.1.3-3 .9V10c0-3-2.5-5.5-5.5-5.5S24 7 24 10z" fill="#ffffff" stroke="#07080b" stroke-width="4" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      gsap.set("#hook", { opacity: 1, y: 0 });
+      gsap.set("#card", { opacity: 1, y: 0, scale: 1 });
+      gsap.set("#cursor", { x: 240, y: 120, opacity: 0 });
+      const tl = gsap.timeline({ paused: true });
+      tl.to("#cursor", { opacity: 1, x: 0, y: 0, duration: 1.1, ease: "power3.out" }, 0.65)
+        .to("#reply-pill", { scale: 1.08, borderColor: "#818cf8", duration: 0.35, ease: "power2.out" }, 1.6)
+        .to("#cursor", { scale: 0.9, duration: 0.14, ease: "power2.in" }, 2.15)
+        .to("#cursor", { scale: 1, duration: 0.2, ease: "power2.out" }, 2.3);
+      window.__timelines["scene-01"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

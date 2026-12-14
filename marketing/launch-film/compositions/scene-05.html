@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .draft-card {
+        width: 1320px;
+        padding: 48px 56px;
+        border-radius: 34px;
+        background: #07080b;
+        border: 3px solid #34d399;
+        box-shadow: 0 36px 90px rgba(7, 8, 11, 0.16);
+      }
+      .meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 28px;
+      }
+      .fresh-pill {
+        font-family: var(--font-mono);
+        font-size: 32px;
+        font-weight: 600;
+        color: #34d399;
+      }
+      .voice-tag {
+        padding: 8px 22px;
+        border-radius: 999px;
+        background: rgba(129, 140, 248, 0.2);
+        color: #a5b4fc;
+        font-size: 30px;
+        font-weight: 600;
+      }
+      .reply-copy {
+        position: relative;
+        min-height: 140px;
+        margin-bottom: 34px;
+      }
+      .copy-v {
+        position: absolute;
+        inset: 0;
+        font-size: 56px;
+        line-height: 1.25;
+        font-weight: 600;
+        color: #f5f5f6;
+      }
+      .actions-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 26px;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .chips {
+        display: flex;
+        gap: 16px;
+      }
+      .chip {
+        padding: 12px 26px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1.5px solid rgba(255, 255, 255, 0.14);
+        color: #f5f5f6;
+        font-size: 32px;
+        font-weight: 500;
+      }
+      .chip.active {
+        background: rgba(129, 140, 248, 0.28);
+        border-color: #818cf8;
+      }
+      .insert-btn {
+        padding: 16px 38px;
+        border-radius: 999px;
+        background: #34d399;
+        color: #07080b;
+        font-size: 34px;
+        font-weight: 700;
+      }
+      .x-reply-box {
+        position: absolute;
+        width: 1260px;
+        padding: 44px 52px;
+        border-radius: 30px;
+        background: #0e1017;
+        border: 2px solid rgba(129, 140, 248, 0.45);
+        box-shadow: 0 36px 90px rgba(7, 8, 11, 0.2);
+      }
+      .x-replying-to {
+        font-size: 30px;
+        color: rgba(245, 245, 246, 0.56);
+        margin-bottom: 24px;
+      }
+      .x-replying-to span {
+        color: #60a5fa;
+      }
+      .x-composer {
+        display: flex;
+        align-items: flex-start;
+        gap: 24px;
+      }
+      .user-avatar {
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        object-fit: cover;
+      }
+      .x-draft-text {
+        flex: 1;
+        font-size: 48px;
+        line-height: 1.3;
+        color: #f5f5f6;
+        font-weight: 500;
+      }
+      .x-footer {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 30px;
+      }
+      .x-post-pill {
+        padding: 14px 40px;
+        border-radius: 999px;
+        background: #1d9bf0;
+        color: #ffffff;
+        font-size: 34px;
+        font-weight: 700;
+      }
+      .hand-cursor {
+        position: absolute;
+        width: 96px;
+        height: 96px;
+        left: 420px;
+        top: 660px;
+        filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.35));
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="scene-05" data-start="0" data-duration="6.0" data-width="1920" data-height="1080">
+      <div id="s5-stage" class="clip" style="display:flex;align-items:center;justify-content:center;" data-start="0" data-duration="6.0" data-track-index="0">
+        <div class="draft-card" id="draft-card">
+          <div class="meta-row">
+            <div class="fresh-pill">● 100% FRESH · YOUR VOICE</div>
+            <div class="voice-tag">Sharp · Direct</div>
+          </div>
+          <div class="reply-copy">
+            <div class="copy-v" id="v1">Postgres keys keep billing retries boring.</div>
+            <div class="copy-v" id="v2">Postgres keys save every retry.</div>
+          </div>
+          <div class="actions-row">
+            <div class="chips">
+              <div class="chip" id="shorter-chip">Shorter</div>
+              <div class="chip">Humanize</div>
+            </div>
+            <div class="insert-btn" id="insert-btn">Insert into X</div>
+          </div>
+        </div>
+
+        <div class="x-reply-box" id="x-box">
+          <div class="x-replying-to">Replying to <span>@mayalin_builds</span></div>
+          <div class="x-composer">
+            <img class="user-avatar" src="../assets/demo/avatar-user.jpg" alt="You" />
+            <div class="x-draft-text">Postgres keys save every retry.</div>
+          </div>
+          <div class="x-footer">
+            <div class="x-post-pill">Reply</div>
+          </div>
+        </div>
+
+        <svg class="hand-cursor" id="cursor" data-layout-allow-overflow viewBox="0 0 64 64" fill="none">
+          <path d="M24 10v22l-5-5c-2.2-2.2-5.8-2.2-8 0s-2.2 5.8 0 8l14.5 14.5c2.2 2.2 5.2 3.5 8.4 3.5H45c6.6 0 12-5.4 12-12V28c0-2.8-2.2-5-5-5-1.2 0-2.3.4-3.2 1.1-.7-2.4-2.9-4.1-5.5-4.1-1.3 0-2.5.4-3.5 1.2-.8-2.2-2.9-3.8-5.4-3.8-1.1 0-2.1.3-3 .9V10c0-3-2.5-5.5-5.5-5.5S24 7 24 10z" fill="#ffffff" stroke="#07080b" stroke-width="4" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      gsap.set("#v1", { opacity: 1 });
+      gsap.set("#v2", { opacity: 0, y: 12 });
+      gsap.set("#x-box", { opacity: 0, scale: 0.94, y: 24 });
+      gsap.set("#cursor", { opacity: 0, x: 0, y: 120 });
+      const tl = gsap.timeline({ paused: true });
+      tl.to("#cursor", { opacity: 1, x: -30, y: 30, duration: 0.5, ease: "power3.out" }, 0.9)
+        .to("#shorter-chip", { backgroundColor: "rgba(129, 140, 248, 0.35)", borderColor: "#818cf8", duration: 0.2 }, 1.5)
+        .to("#v1", { opacity: 0, y: -12, duration: 0.2, ease: "power2.in" }, 1.65)
+        .to("#v2", { opacity: 1, y: 0, duration: 0.25, ease: "power3.out" }, 1.85)
+        .to("#cursor", { x: 960, y: 30, duration: 0.55, ease: "power2.inOut" }, 2.75)
+        .to("#insert-btn", { scale: 0.94, duration: 0.14, ease: "power2.in" }, 3.4)
+        .to("#draft-card", { opacity: 0, scale: 0.95, duration: 0.25, ease: "power2.in" }, 3.6)
+        .to("#cursor", { opacity: 0, duration: 0.2 }, 3.6)
+        .to("#x-box", { opacity: 1, scale: 1, y: 0, duration: 0.3, ease: "power3.out" }, 3.9);
+      window.__timelines["scene-05"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

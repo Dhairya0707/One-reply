@@ -160,6 +160,7 @@ export function replyContextPayload(post) {
   return {
     postId: post.id || null,
     postUrl: post.url || null,
+    postTimestamp: post.postTimestamp || null,
     post: post.text,
     postAuthor: post.authorName || post.authorHandle,
     authorHandle: post.authorHandle,

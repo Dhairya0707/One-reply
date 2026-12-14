@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import { Chrome } from "lucide-react";
 import { OneReplyMark } from "@/components/OneReplyMark";
+import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/wensity/button";
 import { HamburgerMenu } from "@/components/wensity/animated-hamburger-menu";
@@ -124,12 +125,13 @@ export function Navbar() {
   return (
     <header
       className={cn(
-        "fixed inset-x-0 top-0 z-50 px-4 pt-3 sm:px-6 sm:pt-4 pointer-events-none transition-[background] duration-200",
+        "fixed inset-x-0 top-0 z-50 pointer-events-none transition-[background] duration-200",
         scrolled &&
           "bg-gradient-to-b from-[var(--bg)] from-45% via-[var(--bg)]/85 via-75% to-transparent",
       )}
     >
-      <div className="mx-auto max-w-[1160px] pointer-events-auto">
+      <AnnouncementBar />
+      <div className="mx-auto max-w-[1160px] px-4 pt-2.5 sm:px-6 sm:pt-3 pointer-events-auto">
         <div
           className={cn(
             "craft-frame frame-nav bg-[var(--bg)] transition-[border-color,box-shadow,background-color] duration-300",

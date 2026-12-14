@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { emitLangfuseMetadata, emitLangfuseScore } from "../src/services/observability.ts";
+import {
+  buildAssistantMessageOutput,
+  buildOpenAiChatMessagesInput,
+  emitLangfuseMetadata,
+  emitLangfuseScore,
+} from "../src/services/observability.ts";
 
 describe("Langfuse privacy boundary", () => {
   it("sends operational metadata without user content or identifiers", async () => {
@@ -83,12 +88,14 @@ describe("Langfuse privacy boundary", () => {
       assert.ok(postedBody.includes("gen_ai.usage.input_tokens"));
       assert.ok(postedBody.includes("fallbackUsed"));
       assert.ok(postedBody.includes("question"));
+      assert.ok(!postedBody.includes("langfuse.trace.input"));
+      assert.ok(!postedBody.includes("langfuse.trace.output"));
     } finally {
       globalThis.fetch = originalFetch;
     }
   });
 
-  it("emits multi-step video resolution, failover attempts, tags, and sessionId cleanly", async () => {
+  it("emits Langfuse v4 root I/O, typed steps, OpenAI chat messages + multimodal parts, model params, and levels", async () => {
     const originalFetch = globalThis.fetch;
     let postedJson = null;
     globalThis.fetch = async (_url, init) => {
@@ -98,9 +105,13 @@ describe("Langfuse privacy boundary", () => {
 
     try {
       let backgroundTask;
+      const attemptInput = buildOpenAiChatMessagesInput({
+        prompt: "A".repeat(20000),
+        imageUrl: "https://pbs.twimg.com/media/test.jpg",
+      });
       emitLangfuseMetadata({
-        LANGFUSE_PUBLIC_KEY: "public-test",
-        LANGFUSE_SECRET_KEY: "secret-test",
+        LANGFUSE_PUBLIC_KEY: "cmxm37gqb003zad0jdtv36ywh",
+        LANGFUSE_SECRET_KEY: "sk-lf-test",
         LANGFUSE_LOG_CONTENT: "true",
       }, (task) => { backgroundTask = task; }, {
         traceId: "trace-video-1",
@@ -114,11 +125,16 @@ describe("Langfuse privacy boundary", () => {
         promptVersion: "generate-v5",
         tags: ["video", "groq", "fallback"],
         fallbackUsed: true,
+        input: { post: "test", imageUrl: "https://pbs.twimg.com/media/test.jpg" },
+        output: { text: "nice rainbow" },
         steps: [{
           name: "resolve-x-video",
+          type: "tool",
           startedAtMs: 1700000000000,
           endedAtMs: 1700000000180,
           outcome: "succeeded",
+          input: { hasClientVideoUrl: false },
+          output: { videoResolved: true, source: "syndication" },
           attributes: { videoResolved: true, source: "syndication" },
         }],
         attempts: [
@@ -133,6 +149,8 @@ describe("Langfuse privacy boundary", () => {
             endedAtMs: 1700000000680,
             statusCode: 503,
             errorMessage: "NVIDIA HTTP 503",
+            modelParameters: { temperature: 0.7, max_tokens: 2048 },
+            input: attemptInput,
           },
           {
             observationId: "obs_attempt_2",
@@ -146,6 +164,10 @@ describe("Langfuse privacy boundary", () => {
             inputTokens: 410,
             outputTokens: 60,
             totalTokens: 470,
+            reasoningTokens: 15,
+            modelParameters: { temperature: 0.7, max_tokens: 1000, reasoning_effort: "low" },
+            input: attemptInput,
+            output: buildAssistantMessageOutput("nice rainbow", "short thinking"),
           },
         ],
       });
@@ -159,8 +181,30 @@ describe("Langfuse privacy boundary", () => {
       assert.equal(spans[2].status.code, 2);
       assert.equal(spans[3].name, "generate-response");
       assert.equal(spans[3].spanId, "obs_attempt_2");
-      assert.ok(JSON.stringify(spans[0].attributes).includes("x_2131975538143298013"));
-      assert.ok(JSON.stringify(spans[0].attributes).includes("generate-v5"));
+
+      const rootAttrs = Object.fromEntries(spans[0].attributes.map((a) => [a.key, a.value]));
+      assert.ok(rootAttrs["langfuse.observation.input"]?.stringValue);
+      assert.ok(rootAttrs["langfuse.observation.output"]?.stringValue);
+      assert.equal(rootAttrs["langfuse.version"]?.stringValue, "generate-v5");
+      assert.equal(rootAttrs["langfuse.session.id"]?.stringValue, "x_2131975538143298013");
+
+      const stepAttrs = Object.fromEntries(spans[1].attributes.map((a) => [a.key, a.value]));
+      assert.equal(stepAttrs["langfuse.observation.type"]?.stringValue, "tool");
+
+      const failedAttrs = Object.fromEntries(spans[2].attributes.map((a) => [a.key, a.value]));
+      assert.equal(failedAttrs["langfuse.observation.level"]?.stringValue, "ERROR");
+      assert.equal(failedAttrs["langfuse.observation.status_message"]?.stringValue, "NVIDIA HTTP 503");
+
+      const genAttrs = Object.fromEntries(spans[3].attributes.map((a) => [a.key, a.value]));
+      assert.equal(genAttrs["langfuse.observation.level"]?.stringValue, "DEFAULT");
+      assert.ok(genAttrs["langfuse.observation.model.parameters"]?.stringValue.includes("reasoning_effort"));
+      // Truncated oversized prompt must remain valid JSON for Langfuse message formatting
+      const parsedGenInput = JSON.parse(genAttrs["langfuse.observation.input"].stringValue);
+      assert.equal(parsedGenInput[0].role, "user");
+      assert.equal(parsedGenInput[0].content[1].type, "image_url");
+      const parsedGenOutput = JSON.parse(genAttrs["langfuse.observation.output"].stringValue);
+      assert.equal(parsedGenOutput.role, "assistant");
+      assert.equal(parsedGenOutput.content, "nice rainbow");
     } finally {
       globalThis.fetch = originalFetch;
     }

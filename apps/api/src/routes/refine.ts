@@ -7,8 +7,15 @@ import { clerkAuth } from "../middleware/auth";
 import { AiProviderError, executeGeneration } from "../services/ai";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
 import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure, recordAiAttempts } from "../services/accounting";
-import { emitLangfuseMetadata } from "../services/observability";
+import {
+  buildLiveWebSearchStep,
+  buildReplyMemoryStep,
+  buildVideoResolveStep,
+  emitLangfuseMetadata,
+  type TelemetrySpanStep,
+} from "../services/observability";
 import { resolveXVideoAsset } from "../services/x-video";
+import { isLiveWebSearchEnabled, searchLiveWeb } from "../services/web-search";
 import {
   formatReplySources,
   isQuestionPost,
@@ -63,6 +70,8 @@ const refineSchema = z.object({
   algoMode: z.boolean().optional().default(false),
   humanTone: z.boolean().optional().default(false),
   contextAware: z.boolean().optional().default(true),
+  liveWeb: z.boolean().optional().default(false),
+  postTimestamp: z.string().max(100).nullable().optional(),
   threadComments: z
     .array(
       z.object({
@@ -211,12 +220,15 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   }
 
   const startedMs = Date.now();
+  const logContent = c.env.LANGFUSE_LOG_CONTENT === "true";
+  const memoryStartMs = Date.now();
   const memory = await selectReplyMemory(
     db,
     userId,
     c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
     [body.post, body.draft, body.take].filter(Boolean).join("\n"),
   );
+  const memoryEndMs = Date.now();
 
   const videoResolveStartMs = Date.now();
   const resolvedVideo = (body.hasVideo || body.isGif)
@@ -229,25 +241,57 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   const videoResolveEndMs = Date.now();
   const effectiveVideoUrl = resolvedVideo.videoUrl;
   const effectiveVideoDurationSec = body.videoDurationSec ?? resolvedVideo.durationSec;
-  const telemetrySteps = (body.hasVideo || body.isGif)
-    ? [{
-        name: "resolve-x-video",
-        startedAtMs: videoResolveStartMs,
-        endedAtMs: videoResolveEndMs,
-        outcome: (effectiveVideoUrl ? "succeeded" : "failed") as "succeeded" | "failed",
-        attributes: {
-          videoResolved: Boolean(effectiveVideoUrl),
-          source: body.videoUrl ? "client" : (effectiveVideoUrl ? "syndication" : "none"),
-          videoDurationSec: effectiveVideoDurationSec ?? undefined,
-        },
-      }]
-    : undefined;
+  const telemetrySteps: TelemetrySpanStep[] = [];
+
+  const memoryStep = buildReplyMemoryStep({
+    startedAtMs: memoryStartMs,
+    endedAtMs: memoryEndMs,
+    exposure: memory.exposure,
+    block: memory.block,
+    hasContext: Boolean(body.post || body.draft || body.take),
+    logContent,
+  });
+  if (memoryStep) telemetrySteps.push(memoryStep);
+
+  if (body.hasVideo || body.isGif) {
+    telemetrySteps.push(buildVideoResolveStep({
+      startedAtMs: videoResolveStartMs,
+      endedAtMs: videoResolveEndMs,
+      postId: body.postId,
+      clientVideoUrl: body.videoUrl,
+      resolvedVideoUrl: effectiveVideoUrl,
+      durationSec: effectiveVideoDurationSec,
+      logContent,
+    }));
+  }
+
+  const webSearch = body.liveWeb && isLiveWebSearchEnabled(c.env)
+    ? await searchLiveWeb(c.env, {
+        postId: body.postId,
+        post: body.post,
+        quoteContext: body.quoteContext,
+        cardTitle: body.cardTitle,
+        linkDomain: body.linkDomain,
+        linkUrl: body.linkUrl,
+        take: body.take,
+      })
+    : null;
+
+  if (webSearch && webSearch.outcome !== "skipped") {
+    telemetrySteps.push(buildLiveWebSearchStep({ webSearch, logContent }));
+  }
+
   const sessionId = body.postId ? `x_${body.postId}` : undefined;
   const mediaTag = body.isGif ? "gif" : body.hasVideo ? "video" : body.hasImage ? "image" : "text";
+  const liveWebUsed = Boolean(webSearch?.used && webSearch.contextBlock);
   const promptVersion = "refine-v5";
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const postDatePart = body.postTimestamp ? ` | POST DATE: ${String(body.postTimestamp).slice(0, 10)}` : "";
 
   const promptParts = [
     "You are an expert X (Twitter) reply editor. Rewrite the draft according to the instruction.",
+    `CURRENT DATE: ${todayIso}${postDatePart}.`,
     `REWRITE INSTRUCTION: ${actionInstruction}`,
     formatReplySources({
       ...body,
@@ -257,6 +301,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     body.hasImage || body.hasVideo || body.isGif
       ? `MEDIA CONTEXT: Author attached ${body.isGif ? "a GIF clip" : body.hasVideo ? "a video (watch the entire clip from start to finish including cuts, reactions, on-screen text, and spoken audio)" : "media"}${body.imageAlt ? ` ("${body.imageAlt}")` : ""}.${body.videoTranscript?.trim() ? ` VIDEO CAPTIONS/SPEECH: ${JSON.stringify(body.videoTranscript.trim().slice(0, 600))}.` : ""} ${MEDIA_PREMISE_RULES} Use this understanding only within the scope of the requested edit.`
       : "",
+    webSearch?.contextBlock || "",
     isCustomEdit
       ? `USER STEERING: ${body.take?.trim()}\n${USER_STEERING_RULES} If the user supplies a new point, replace conflicting or stronger claims from the old draft and build the reply around that point. For a formatting-only request, preserve the draft's wording, meaning and numbers except where the requested formatting requires a change. The user's input takes precedence over the draft and style defaults.`
       : body.take?.trim()
@@ -288,6 +333,7 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
       videoUrl: effectiveVideoUrl,
       hasVideo: body.hasVideo,
       isGif: body.isGif,
+      liveWebUsed,
       tone: body.action === "witty" ? "Witty" : undefined,
       maxLen: lengthInfo.maxLen,
       preserveDraft: isCustomEdit,
@@ -311,17 +357,19 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
       model: err instanceof AiProviderError ? err.model : "unknown",
       outcome: "failed",
       latencyMs: Date.now() - startedMs,
+      startedAtMs: startedMs,
+      endedAtMs: Date.now(),
       environment: c.env.ENVIRONMENT,
       release: c.env.RELEASE_VERSION,
       userId,
       plan: effectivePlan,
       sessionId,
       promptVersion,
-      tags: [mediaTag, body.action, "failed", ...(failedAttempts.length > 1 ? ["fallback"] : [])],
+      tags: [mediaTag, body.action, ...(liveWebUsed ? ["live-web"] : []), "failed", ...(failedAttempts.length > 1 ? ["fallback"] : [])],
       fallbackUsed: failedAttempts.length > 1,
       errorMessage: err instanceof Error ? err.message : "Provider error",
       attempts: failedAttempts,
-      steps: telemetrySteps,
+      steps: telemetrySteps.length ? telemetrySteps : undefined,
       metadata: {
         action: body.action,
         length: body.length,
@@ -330,14 +378,17 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
         isGif: Boolean(body.isGif),
         hasImage: Boolean(body.hasImage),
         videoResolved: Boolean(effectiveVideoUrl),
+        liveWebRequested: Boolean(body.liveWeb),
+        liveWebUsed,
       },
       input: {
         action: body.action,
         draft: body.draft,
         post: body.post,
         take: body.take,
+        imageUrl: body.imageUrl,
+        imageUrls: body.imageUrls,
         videoUrl: effectiveVideoUrl,
-        prompt,
       },
     });
     throw err;
@@ -364,19 +415,21 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
     model: result.model,
     outcome: "succeeded",
     latencyMs: Date.now() - startedMs,
+    startedAtMs: startedMs,
+    endedAtMs: Date.now(),
     environment: c.env.ENVIRONMENT,
     release: c.env.RELEASE_VERSION,
     userId,
     plan: effectivePlan,
     sessionId,
     promptVersion,
-    tags: [mediaTag, body.action, result.provider, ...(result.fallbackUsed ? ["fallback"] : [])],
+    tags: [mediaTag, body.action, ...(liveWebUsed ? ["live-web"] : []), result.provider, ...(result.fallbackUsed ? ["fallback"] : [])],
     fallbackUsed: result.fallbackUsed ?? false,
     inputTokens: result.usage?.prompt_tokens,
     outputTokens: result.usage?.completion_tokens,
     totalTokens: result.usage?.total_tokens,
     attempts: result.attempts,
-    steps: telemetrySteps,
+    steps: telemetrySteps.length ? telemetrySteps : undefined,
     metadata: {
       action: body.action,
       length: body.length,
@@ -386,14 +439,17 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
       isGif: Boolean(body.isGif),
       hasImage: Boolean(body.hasImage),
       videoResolved: Boolean(effectiveVideoUrl),
+      liveWebRequested: Boolean(body.liveWeb),
+      liveWebUsed,
     },
     input: {
       action: body.action,
       draft: body.draft,
       post: body.post,
       take: body.take,
+      imageUrl: body.imageUrl,
+      imageUrls: body.imageUrls,
       videoUrl: effectiveVideoUrl,
-      prompt,
     },
     output: {
       text: result.text,

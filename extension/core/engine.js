@@ -342,6 +342,9 @@ export function assembleReplyPrompt({
   contextAware = true,
   threadComments = [],
   previousDrafts = [],
+  currentDate,
+  postTimestamp = null,
+  webContext = "",
 }) {
   const isPostQuestion = isQuestionPost(post);
   const pitchBlock = resolvePitchInstruction(pitch);
@@ -430,12 +433,18 @@ export function assembleReplyPrompt({
     ? `AVOID REPEATING: Start differently from these recent openers: ${avoidOpeners.join(", ")}.`
     : "";
 
+  const resolvedDate = currentDate || new Date().toISOString().slice(0, 10);
+  const postDatePart = postTimestamp ? ` | POST DATE: ${String(postTimestamp).slice(0, 10)}` : "";
+  const timeContextBlock = `CURRENT DATE: ${resolvedDate}${postDatePart}. If the post references a newly launched product, model, or event not covered in your knowledge or LIVE WEB CONTEXT, stick to what the post itself states rather than inventing specs or fake experience.`;
+
   const promptParts = [
     "You are an everyday peer on X (Twitter). Write ONE authentic, human reply.",
+    timeContextBlock,
     `POST by ${postAuthor || "someone"}${authorHandle ? ` (@${authorHandle})` : ""}: "${post || ""}"${quoteContext ? ` (Quoting: "${quoteContext}")` : ""}`,
     parentRuleBlock,
     linkRuleBlock,
     mediaRuleBlock,
+    webContext?.trim() || "",
     threadContextBlock,
     userTakeBlock,
     voiceBlock,

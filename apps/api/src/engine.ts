@@ -20,9 +20,10 @@ export const MEDIA_PREMISE_RULES =
 export function prepareVoiceProfile(profile?: string | null): string {
   if (!profile?.trim()) return "";
   // Verbatim excerpts teach cadence during synthesis. They should not be copied into a reply.
-  const habits = profile.replace(/\n### Voice Examples\b[\s\S]*$/i, "").trim();
-  if (habits.length <= 1400) return habits;
-  return habits.slice(0, 1400).replace(/\s+\S*$/, "").trim();
+  const habits = profile.split(/^#{1,6}\s+Voice Examples\b/im, 1)[0].trim();
+  const maxChars = 7000;
+  if (habits.length <= maxChars) return habits;
+  return habits.slice(0, maxChars).replace(/\s+\S*$/, "").trim();
 }
 
 export function formatReplySources({
@@ -252,6 +253,9 @@ export function assembleReplyPrompt({
   threadComments = [],
   previousDrafts = [],
   replyMemory = "",
+  currentDate,
+  postTimestamp = null,
+  webContext = "",
 }: {
   post: string;
   postAuthor?: string;
@@ -287,6 +291,9 @@ export function assembleReplyPrompt({
   threadComments?: Array<{ handle: string; name?: string; text: string }>;
   previousDrafts?: string[];
   replyMemory?: string;
+  currentDate?: string;
+  postTimestamp?: string | null;
+  webContext?: string;
 }): { prompt: string; maxLen: number; isPostQuestion: boolean } {
   const isPostQ = isQuestionPost(post);
   const pitchBlock = resolvePitchInstruction(pitch);
@@ -382,15 +389,21 @@ export function assembleReplyPrompt({
       ? `AVOID REPEATING: Start differently from these recent openers: ${avoidOpeners.join(", ")}.`
       : "";
 
+  const resolvedDate = currentDate || new Date().toISOString().slice(0, 10);
+  const postDatePart = postTimestamp ? ` | POST DATE: ${String(postTimestamp).slice(0, 10)}` : "";
+  const timeContextBlock = `CURRENT DATE: ${resolvedDate}${postDatePart}. If the post references a newly launched product, model, or event not covered in your verified knowledge or LIVE WEB CONTEXT, stick to what the post itself states—never invent specs, benchmarks, prices, or fake personal use.`;
+
   const promptParts = [
     "You are an everyday peer on X (Twitter). Write ONE authentic, human reply.",
+    timeContextBlock,
     formatReplySources({
       post, postAuthor, authorHandle, quoteContext, parentContext,
       threadComments: contextAware && Array.isArray(threadComments) ? threadComments : undefined,
     }),
-    `POST INTENT: Read the entire selected post, including its closing lines, and identify what the author is inviting people to do. Address a substantive question, request, or invitation directly before reacting to background details. For an invitation to connect with builders or peers, introduce the user's relevant work or experience when supported by USER INPUT, CUSTOM GUIDANCE, or USER VOICE PROFILE, and respond naturally to the invitation. A relevant introduction is not an unsolicited sales pitch. Do not merely praise or summarize the post. Never invent the user's projects, role, experience, or current blocker; if these details are unavailable, respond to the invitation without claiming them. Respect explicit user input and avoid forcing a product mention when it is irrelevant.`,
+    `POST INTENT: Read the entire selected post, including its closing lines, and identify whether it is serious or an ironic/self-aware joke (for example, mocking an X trope like engagement-bait hiring posts and then doing it ironically with a random selfie). Address a genuine question, request, or invitation directly; if the closing line or setup is clearly a bit or shitpost, play along with the joke instead of taking it literally like HR or support. For an earnest invitation to connect with builders or peers, introduce the user's relevant work or experience when supported by USER INPUT, CUSTOM GUIDANCE, or USER VOICE PROFILE. Never invent the user's projects, role, experience, or current blocker. Respect explicit user input and avoid forcing a product mention when it is irrelevant.`,
     linkRuleBlock,
     mediaRuleBlock,
+    webContext?.trim() || "",
     userTakeBlock,
     voiceBlock,
     guidanceBlock,
@@ -410,7 +423,7 @@ export function assembleReplyPrompt({
     REPLY_LANGUAGE_RULE,
     USER_MEANING_RULES,
     `CORE WRITING RULES:
-- Respond to the author's request or invitation when present; otherwise respond to the post's main point. Use a specific detail only when it helps your reply connect to that point.
+- Respond to the author's request or invitation when genuine; on memes, shitposts, or ironic posts, play along with the bit in 1 crisp line rather than tacking on a generic follow-up question.
 - Sound like a real person typing quickly on their phone on X: conversational, zero corporate filler or generic advice.
 - No hashtags.
 - Do not start with an @mention or a greeting ("Hey", "Great post").`,

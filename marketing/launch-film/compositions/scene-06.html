@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+        background: #07080b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .control-claim {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+      }
+      .c-line {
+        font-size: 112px;
+        font-weight: 600;
+        color: #f5f5f6;
+        letter-spacing: -0.028em;
+      }
+      .c-line span {
+        color: #34d399;
+      }
+      .capsules-stage {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 32px;
+      }
+      .cap-row {
+        display: flex;
+        gap: 32px;
+      }
+      .cap {
+        padding: 24px 48px;
+        border-radius: 999px;
+        font-size: 48px;
+        font-weight: 500;
+        color: #f5f5f6;
+        background: rgba(14, 16, 23, 0.9);
+      }
+      .cap.emerald {
+        border: 3px solid #34d399;
+        box-shadow: 0 0 42px rgba(52, 211, 153, 0.42);
+      }
+      .cap.indigo {
+        border: 3px solid #818cf8;
+        box-shadow: 0 0 36px rgba(129, 140, 248, 0.35);
+      }
+      .cap.lavender {
+        border: 3px solid #a5b4fc;
+        box-shadow: 0 0 36px rgba(165, 180, 252, 0.32);
+      }
+      .cap.violet {
+        border: 3px solid #7857f6;
+        box-shadow: 0 0 36px rgba(120, 87, 246, 0.36);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="scene-06" data-start="0" data-duration="5.0" data-width="1920" data-height="1080">
+      <div class="clip control-claim" id="claim-box" data-start="0" data-duration="2.1" data-track-index="0">
+        <div class="c-line"><span>No auto-posting.</span></div>
+        <div class="c-line">You hit send.</div>
+      </div>
+      <div class="clip capsules-stage" id="capsules" data-start="2.1" data-duration="2.9" data-track-index="0">
+        <div class="cap-row">
+          <div class="cap indigo g-row">Reads thread + self-replies</div>
+          <div class="cap lavender g-row">Your Voice Studio rules</div>
+        </div>
+        <div class="cap-row">
+          <div class="cap emerald" id="hero-cap">No auto-posting · You hit send</div>
+        </div>
+        <div class="cap-row">
+          <div class="cap violet g-row">Zero tab switching</div>
+          <div class="cap indigo g-row">2 steps, not 5</div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      gsap.set("#claim-box", { opacity: 1 });
+      gsap.set("#hero-cap", { opacity: 0, scale: 0.88 });
+      gsap.set(".g-row", { opacity: 0, y: 20 });
+      const tl = gsap.timeline({ paused: true });
+      tl.to("#hero-cap", { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.4)" }, 2.15)
+        .to(".g-row", { opacity: 1, y: 0, duration: 0.4, stagger: 0.1, ease: "power3.out" }, 2.55);
+      window.__timelines["scene-06"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

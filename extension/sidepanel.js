@@ -472,6 +472,7 @@ let isDrafting = false;
 let draftGeneration = 0;
 let activeTimers = [];
 let hasVoiceProfile = false;
+let liveWebAvailable = false;
 
 const STORAGE_KEY = "onereply_adjust_params_v1";
 const defaultParams = {
@@ -486,6 +487,7 @@ const defaultParams = {
     context: true,
     algo: false,
     softPitch: false,
+    liveWeb: false,
   },
 };
 
@@ -542,6 +544,12 @@ function applySavedParamsObject(saved = {}) {
           ? saved.algoMode
           : Boolean(saved.features?.algo),
       softPitch: saved.pitch === "soft" || Boolean(saved.features?.softPitch),
+      liveWeb:
+        typeof saved.liveWeb === "boolean"
+          ? saved.liveWeb
+          : typeof saved.features?.liveWeb === "boolean"
+            ? saved.features.liveWeb
+            : Boolean(params?.features?.liveWeb),
     },
   };
   if (typeof saved.autoStart === "boolean") {
@@ -653,6 +661,7 @@ async function saveParams() {
         contextAware: params.features.context,
         algoMode: params.features.algo,
         pitch: params.features.softPitch ? "soft" : "off",
+        liveWeb: Boolean(params.features.liveWeb),
       },
     });
 
@@ -1476,13 +1485,21 @@ async function generateReply(customAngle = null) {
     polarityLayer.innerHTML = "";
   }
   const isVideoContext = Boolean(currentPost?.hasVideo || currentPost?.isGif);
+  const isLiveWebActive = Boolean(liveWebAvailable && params.features.liveWeb);
   if (statusPillText)
     statusPillText.textContent = customAngle
       ? "Using your angle..."
       : isVideoContext
         ? "Watching video (few sec extra)..."
-        : "Writing the reply...";
-  if (timingEl) timingEl.textContent = isVideoContext ? "Reading video..." : "Drafting...";
+        : isLiveWebActive
+          ? "Searching live web (few sec extra)..."
+          : "Writing the reply...";
+  if (timingEl)
+    timingEl.textContent = isVideoContext
+      ? "Reading video..."
+      : isLiveWebActive
+        ? "Searching web..."
+        : "Drafting...";
   if (insertBtn) insertBtn.disabled = true;
 
   const startTime = performance.now();
@@ -1501,6 +1518,7 @@ async function generateReply(customAngle = null) {
     algoMode: params.features.algo,
     humanTone: params.features.human,
     contextAware: params.features.context,
+    liveWeb: isLiveWebActive,
     previousDrafts: draftHistory.slice(-4).map(entry => entry.text),
   };
 
@@ -1660,13 +1678,21 @@ async function refineDraft(mode, instruction = "") {
   };
 
   const isVideoContext = Boolean(currentPost?.hasVideo || currentPost?.isGif);
+  const isLiveWebActive = Boolean(liveWebAvailable && params.features.liveWeb);
   const statusPillText = $("status-pill-text");
   if (statusPillText) {
     statusPillText.textContent = isVideoContext
       ? "Refining with video (few sec extra)..."
-      : "Writing the reply...";
+      : isLiveWebActive
+        ? "Refining with live web (few sec extra)..."
+        : "Writing the reply...";
   }
-  if (timingEl) timingEl.textContent = isVideoContext ? "Reading video..." : "Refining...";
+  if (timingEl)
+    timingEl.textContent = isVideoContext
+      ? "Reading video..."
+      : isLiveWebActive
+        ? "Searching web..."
+        : "Refining...";
   if (draftingOverlay) draftingOverlay.classList.remove("hidden");
   if (draftTextarea) draftTextarea.classList.add("opacity-0");
   if (insertBtn) insertBtn.disabled = true;
@@ -1686,6 +1712,7 @@ async function refineDraft(mode, instruction = "") {
     algoMode: params.features.algo,
     humanTone: params.features.human,
     contextAware: params.features.context,
+    liveWeb: isLiveWebActive,
     previousDrafts: draftHistory.slice(-4).map(entry => entry.text),
   };
 
@@ -1990,6 +2017,9 @@ function renderParamsUI() {
     };
     summaryParts.push(approachLabels[params.approach] || params.approach);
   }
+  if (liveWebAvailable && params.features.liveWeb) {
+    summaryParts.push("Web");
+  }
   const labelEl = $("preset-inline-label");
   if (labelEl) labelEl.textContent = summaryParts.join(" · ");
 
@@ -2036,9 +2066,18 @@ function renderParamsUI() {
   });
 
   // Feature toggle pills
-  const activeCount = Object.values(params.features).filter(Boolean).length;
+  const liveWebBtn = $("feat-live-web");
+  if (liveWebBtn) {
+    liveWebBtn.classList.toggle("hidden", !liveWebAvailable);
+  }
+  const visibleToggles = [...document.querySelectorAll(".feat-toggle")].filter(
+    (btn) => !btn.classList.contains("hidden"),
+  );
+  const activeCount = visibleToggles.filter((btn) =>
+    Boolean(params.features[btn.dataset.feat]),
+  ).length;
   if ($("options-count"))
-    $("options-count").textContent = `${activeCount} of 6 active`;
+    $("options-count").textContent = `${activeCount} of ${visibleToggles.length} active`;
 
   document.querySelectorAll(".feat-toggle").forEach((btn) => {
     btn.setAttribute(
@@ -2353,6 +2392,14 @@ function applyUsageData(u) {
     typeof u.limits?.refine?.remaining === "number"
       ? u.limits.refine.remaining
       : null;
+  const nextLiveWeb = Boolean(u.features?.liveWebSearch);
+  if (!nextLiveWeb && params.features.liveWeb) {
+    params.features.liveWeb = false;
+  }
+  if (nextLiveWeb !== liveWebAvailable) {
+    liveWebAvailable = nextLiveWeb;
+    renderParamsUI();
+  }
 
   if (!isGuest && creditsLeft <= 0 && currentPost?.text && !draftTextarea?.value.trim()) {
     showDailyLimitNotice();
@@ -2465,6 +2512,8 @@ async function updateUsageBadge() {
 // -----------------------------------------------------------------------------
 // 14. IN-PANEL VIEW NAVIGATION & VOICE STUDIO
 // -----------------------------------------------------------------------------
+const scanTabs = { posts: null, replies: null };
+const scanErrors = { posts: "", replies: "" };
 let isScanningPosts = false;
 let isScanningReplies = false;
 let postsPreviewVisible = true;
@@ -2598,15 +2647,21 @@ async function navigateToXTab(subpath) {
   if (tab?.id && tab.url && /^https?:\/\/(x|twitter)\.com\//.test(tab.url)) {
     try {
       tabInfo = await sendTabMessage(tab.id, { type: "CHECK_PROFILE_TAB" });
-    } catch {}
+    } catch {
+      const el = $(subpath === "" ? "postsScanStatus" : "repliesScanStatus");
+      if (el) el.textContent = "Refresh the X page to reconnect OneReply, then try again.";
+      return;
+    }
   }
 
   // On X, use the current account rather than a handle cached before an account switch.
-  const handle = tabInfo && !tabInfo.loggedInHandle
+  const handle = /^https?:\/\/(x|twitter)\.com\//.test(tab?.url || "") && !tabInfo?.loggedInHandle
     ? ""
     : await resolveUserHandle(tabInfo);
 
   if (handle) {
+    const status = $(subpath === "" ? "postsScanStatus" : "repliesScanStatus");
+    if (status) status.textContent = "";
     const targetUrl = `https://x.com/${handle}${subpath}`;
     if (tab?.id && tab.url && /^https?:\/\/(x|twitter)\.com\//.test(tab.url)) {
       await chrome.tabs.update(tab.id, { url: targetUrl });
@@ -2616,7 +2671,9 @@ async function navigateToXTab(subpath) {
   } else {
     const statusHint = subpath === "" ? "postsScanStatus" : "repliesScanStatus";
     const el = $(statusHint);
-    if (el) el.textContent = "Couldn't detect your X account. Click Profile in X's sidebar, then scan here.";
+    if (el) el.textContent = tabInfo?.isProfile
+      ? "Can't verify this profile yet. Wait for X to load, then try again."
+      : "Sign in to X and open your profile, then try again.";
   }
 }
 
@@ -2626,13 +2683,16 @@ $("btnNavReplies")?.addEventListener("click", () =>
 );
 
 // Voice Studio Tab Guard & Status Checking
+let profileCheck = 0;
 async function checkProfileTabGuard() {
+  const request = ++profileCheck;
   const tab = await getActiveTab();
   const stored = await chrome.storage.local.get([
     "adoptedPosts",
     "adoptedReplies",
     "ownerHandle",
   ]);
+  if (request !== profileCheck) return;
   const hasPosts = (stored.adoptedPosts || []).length > 0;
   const hasReplies = (stored.adoptedReplies || []).length > 0;
   const savedHandle = stored.ownerHandle
@@ -2658,9 +2718,17 @@ async function checkProfileTabGuard() {
   try {
     const info = await sendTabMessage(tab.id, { type: "CHECK_PROFILE_TAB" });
 
+    if (request !== profileCheck) return;
     if (info?.loggedInHandle) {
+      for (const id of ["postsScanStatus", "repliesScanStatus"]) {
+        const status = $(id);
+        if (/^(Can't verify this profile|Sign in to X and open|Refresh the X page)/.test(status?.textContent || "")) {
+          status.textContent = "";
+        }
+      }
       const handle = info.loggedInHandle;
       await chrome.storage.local.set({ ownerHandle: handle });
+      if (request !== profileCheck) return;
       const badge = $("studioHandleBadge");
       if (badge) {
         badge.textContent = `@${handle.replace(/^@/, "")}`;
@@ -2718,6 +2786,7 @@ async function checkProfileTabGuard() {
       );
     }
   } catch {
+    if (request !== profileCheck) return;
     setTrackAGuard(
       false,
       hasPosts
@@ -2805,17 +2874,17 @@ function renderVoiceStudioFromData(data) {
     }
   }
 
-  if ($("postsScanStatus")) {
-    $("postsScanStatus").textContent =
+  if (!isScanningPosts && $("postsScanStatus")) {
+    $("postsScanStatus").textContent = scanErrors.posts || (
       posts.length > 0
         ? `Saved ${posts.length} posts${handle ? ` from ${handle}` : ""}.`
-        : "No posts adopted yet. Click 'Scan posts' to begin.";
+        : "No posts adopted yet. Click 'Scan posts' to begin.");
   }
-  if ($("repliesScanStatus")) {
-    $("repliesScanStatus").textContent =
+  if (!isScanningReplies && $("repliesScanStatus")) {
+    $("repliesScanStatus").textContent = scanErrors.replies || (
       replies.length > 0
         ? `Saved ${replies.length} replies${handle ? ` from ${handle}` : ""}.`
-        : "No replies adopted yet. Click 'Scan replies' to begin.";
+        : "No replies adopted yet. Click 'Scan replies' to begin.");
   }
 
   renderPostsPreview(posts, handle);
@@ -3097,11 +3166,13 @@ $("btnScanPosts")?.addEventListener("click", async () => {
     if ($("postsScanStatus"))
       $("postsScanStatus").textContent = "Stopping scan…";
     try {
-      await chrome.tabs.sendMessage(tab.id, { type: "STOP_SCAN" });
+      await chrome.tabs.sendMessage(scanTabs.posts, { type: "STOP_SCAN" });
     } catch {}
     return;
   }
 
+  scanTabs.posts = tab.id;
+  scanErrors.posts = "";
   isScanningPosts = true;
   const btn = $("btnScanPosts");
   if (btn) {
@@ -3119,8 +3190,7 @@ $("btnScanPosts")?.addEventListener("click", async () => {
     });
 
     if (response?.error) {
-      if ($("postsScanStatus"))
-        $("postsScanStatus").textContent = response.error;
+      scanErrors.posts = response.error;
     } else if (response?.posts) {
       if (response.username) {
         await chrome.storage.local.set({ ownerHandle: response.username });
@@ -3152,9 +3222,9 @@ $("btnScanPosts")?.addEventListener("click", async () => {
         $("btnTogglePostsPreview").textContent = "Hide";
     }
   } catch (err) {
-    if ($("postsScanStatus"))
-      $("postsScanStatus").textContent = err.message || "Scan interrupted.";
+    scanErrors.posts = err.message || "Scan interrupted.";
   } finally {
+    scanTabs.posts = null;
     isScanningPosts = false;
     if (btn) {
       btn.textContent = "Scan posts";
@@ -3165,6 +3235,7 @@ $("btnScanPosts")?.addEventListener("click", async () => {
 });
 
 $("btnClearPosts")?.addEventListener("click", async () => {
+  scanErrors.posts = "";
   await chrome.storage.local.remove(["adoptedPosts", "voicePosts"]);
   refreshVoiceStudio();
 });
@@ -3178,11 +3249,13 @@ $("btnScanReplies")?.addEventListener("click", async () => {
     if ($("repliesScanStatus"))
       $("repliesScanStatus").textContent = "Stopping scan…";
     try {
-      await chrome.tabs.sendMessage(tab.id, { type: "STOP_SCAN" });
+      await chrome.tabs.sendMessage(scanTabs.replies, { type: "STOP_SCAN" });
     } catch {}
     return;
   }
 
+  scanTabs.replies = tab.id;
+  scanErrors.replies = "";
   isScanningReplies = true;
   const btn = $("btnScanReplies");
   if (btn) {
@@ -3200,8 +3273,7 @@ $("btnScanReplies")?.addEventListener("click", async () => {
     });
 
     if (response?.error) {
-      if ($("repliesScanStatus"))
-        $("repliesScanStatus").textContent = response.error;
+      scanErrors.replies = response.error;
     } else if (response?.posts) {
       if (response.username) {
         await chrome.storage.local.set({ ownerHandle: response.username });
@@ -3233,9 +3305,9 @@ $("btnScanReplies")?.addEventListener("click", async () => {
         $("btnToggleRepliesPreview").textContent = "Hide";
     }
   } catch (err) {
-    if ($("repliesScanStatus"))
-      $("repliesScanStatus").textContent = err.message || "Scan interrupted.";
+    scanErrors.replies = err.message || "Scan interrupted.";
   } finally {
+    scanTabs.replies = null;
     isScanningReplies = false;
     if (btn) {
       btn.textContent = "Scan replies";
@@ -3246,6 +3318,7 @@ $("btnScanReplies")?.addEventListener("click", async () => {
 });
 
 $("btnClearReplies")?.addEventListener("click", async () => {
+  scanErrors.replies = "";
   await chrome.storage.local.remove(["adoptedReplies", "voiceReplies"]);
   refreshVoiceStudio();
 });
@@ -3464,6 +3537,8 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
       );
     }
 
+    const progress = status?.querySelector("span:last-child");
+    if (progress) progress.textContent = `Analyzing ${posts.length} posts and ${replies.length} replies. Your current profile stays active until the new one is ready.`;
     const response = await new Promise((resolve, reject) => {
       chrome.runtime.sendMessage(
         {
@@ -3521,7 +3596,7 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
       status.textContent = /fetch|network|failed to fetch|offline/i.test(
         message,
       )
-        ? "Could not reach OneReply API. Check that the backend is running, then try again."
+        ? "Couldn’t reach OneReply. Your samples are saved. Check your connection and retry."
         : message;
       status.dataset.result = "error";
       status.style.color = "var(--warn)";
@@ -3596,6 +3671,17 @@ chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo, tab) => {
 // -----------------------------------------------------------------------------
 // Listen for background post context broadcast
 chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type === "VOICE_SCAN_PROGRESS") {
+    const { kind, count, limit } = message;
+    if (!sender.tab?.id || scanTabs[kind] !== sender.tab.id) return;
+    const badge = $(kind + "CountBadge");
+    const counter = $(kind === "posts" ? "studioPostsCount" : "studioRepliesCount");
+    const status = $(kind + "ScanStatus");
+    if (badge) badge.textContent = `${count} / ${limit}`;
+    if (counter) counter.textContent = String(count);
+    if (status) status.textContent = `Found ${count} ${kind}. Stop to save these samples now.`;
+    return;
+  }
   if (message?.type === "ONEREPLY_USAGE_CHANGED") updateUsageBadge();
   if (message?.type === "INLINE_DRAFT_READY" && inlineDraftReady) {
     getActiveTab().then((tab) => {

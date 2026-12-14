@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+        background: #07080b;
+      }
+      .browser {
+        position: absolute;
+        left: 90px;
+        right: 90px;
+        top: 84px;
+        bottom: 84px;
+        border-radius: 30px;
+        background: #0e1017;
+        border: 2px solid rgba(255, 255, 255, 0.14);
+        display: flex;
+        overflow: hidden;
+        box-shadow: 0 36px 100px rgba(0, 0, 0, 0.65);
+      }
+      .feed-pane {
+        flex: 1;
+        padding: 54px 60px;
+        border-right: 2px solid rgba(255, 255, 255, 0.1);
+      }
+      .thread-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 22px;
+        border-radius: 999px;
+        background: rgba(129, 140, 248, 0.15);
+        border: 1.5px solid rgba(129, 140, 248, 0.45);
+        color: #a5b4fc;
+        font-size: 30px;
+        font-weight: 600;
+        margin-bottom: 34px;
+      }
+      .post-head {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        margin-bottom: 22px;
+      }
+      .avatar {
+        width: 68px;
+        height: 68px;
+        border-radius: 50%;
+        object-fit: cover;
+      }
+      .author {
+        font-size: 34px;
+        font-weight: 600;
+        color: #f5f5f6;
+      }
+      .handle {
+        font-size: 28px;
+        color: rgba(245, 245, 246, 0.55);
+      }
+      .tweet-copy {
+        font-size: 38px;
+        line-height: 1.4;
+        color: #f5f5f6;
+        margin-bottom: 26px;
+      }
+      .self-reply {
+        padding: 24px 28px;
+        border-radius: 20px;
+        background: rgba(129, 140, 248, 0.08);
+        border: 2px solid rgba(129, 140, 248, 0.42);
+        font-size: 32px;
+        line-height: 1.38;
+        color: rgba(245, 245, 246, 0.88);
+      }
+      .side-pane {
+        width: 720px;
+        background: #07080b;
+        padding: 48px 46px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .panel-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .panel-brand {
+        font-size: 38px;
+        font-weight: 700;
+        color: #f5f5f6;
+      }
+      .ctx-badge {
+        padding: 10px 20px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.14);
+        border: 1.5px solid rgba(52, 211, 153, 0.45);
+        color: #34d399;
+        font-size: 28px;
+        font-weight: 600;
+      }
+      .thought-box {
+        padding: 32px;
+        border-radius: 24px;
+        background: #131620;
+        border: 2px solid rgba(165, 180, 252, 0.45);
+        min-height: 220px;
+      }
+      .box-label {
+        font-family: var(--font-mono);
+        font-size: 28px;
+        color: #a5b4fc;
+        margin-bottom: 18px;
+      }
+      .typed-note {
+        font-size: 40px;
+        line-height: 1.35;
+        color: #f5f5f6;
+        font-weight: 500;
+      }
+      .tone-row {
+        display: flex;
+        gap: 14px;
+      }
+      .tone-chip {
+        padding: 12px 24px;
+        border-radius: 999px;
+        font-size: 30px;
+        font-weight: 500;
+        background: rgba(255, 255, 255, 0.06);
+        color: rgba(245, 245, 246, 0.65);
+        border: 1.5px solid rgba(255, 255, 255, 0.12);
+      }
+      .tone-chip.on {
+        background: rgba(129, 140, 248, 0.22);
+        color: #f5f5f6;
+        border-color: #818cf8;
+      }
+      .draft-btn {
+        padding: 24px 36px;
+        border-radius: 20px;
+        background: #7857f6;
+        color: #ffffff;
+        font-size: 40px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .kbd {
+        font-family: var(--font-mono);
+        font-size: 34px;
+        padding: 6px 16px;
+        border-radius: 10px;
+        background: rgba(7, 8, 11, 0.35);
+      }
+      .hand-cursor {
+        position: absolute;
+        width: 96px;
+        height: 96px;
+        left: 1480px;
+        top: 860px;
+        filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.5));
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="scene-04" data-start="0" data-duration="5.5" data-width="1920" data-height="1080">
+      <div id="s4-stage" class="clip" data-start="0" data-duration="5.5" data-track-index="0">
+        <div class="browser" id="browser" data-layout-allow-overflow>
+          <div class="feed-pane">
+            <div class="thread-tag">Reading thread context</div>
+            <div class="post-head">
+              <img class="avatar" src="../assets/demo/avatar-maya.jpg" alt="Maya Lin" />
+              <div>
+                <div class="author">Maya Lin</div>
+                <div class="handle">@mayalin_builds</div>
+              </div>
+            </div>
+            <div class="tweet-copy">
+              Shipped our billing rewrite after 3 weeks of webhook edge cases. Moving idempotency keys into Postgres made retries boring again.
+            </div>
+            <div class="self-reply" id="self-reply">
+              ↳ Adding a unique constraint on webhook_event_id caught duplicate retries right at the DB layer.
+            </div>
+          </div>
+          <div class="side-pane" id="side-pane">
+            <div class="panel-top">
+              <div class="panel-brand">OneReply</div>
+              <div class="ctx-badge" id="ctx-badge">Thread synced</div>
+            </div>
+            <div class="thought-box">
+              <div class="box-label">YOUR THOUGHT</div>
+              <div class="typed-note" id="note-text">postgres keys saved me twice too</div>
+            </div>
+            <div class="tone-row">
+              <div class="tone-chip">Plain</div>
+              <div class="tone-chip on" id="chip-sharp">Sharp</div>
+              <div class="tone-chip on" id="chip-direct">Direct</div>
+            </div>
+            <div class="draft-btn" id="draft-btn">
+              <span>Draft reply</span>
+              <span class="kbd">⌘↵</span>
+            </div>
+          </div>
+        </div>
+        <svg class="hand-cursor" id="cursor" data-layout-allow-overflow viewBox="0 0 64 64" fill="none">
+          <path d="M24 10v22l-5-5c-2.2-2.2-5.8-2.2-8 0s-2.2 5.8 0 8l14.5 14.5c2.2 2.2 5.2 3.5 8.4 3.5H45c6.6 0 12-5.4 12-12V28c0-2.8-2.2-5-5-5-1.2 0-2.3.4-3.2 1.1-.7-2.4-2.9-4.1-5.5-4.1-1.3 0-2.5.4-3.5 1.2-.8-2.2-2.9-3.8-5.4-3.8-1.1 0-2.1.3-3 .9V10c0-3-2.5-5.5-5.5-5.5S24 7 24 10z" fill="#ffffff" stroke="#07080b" stroke-width="4" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      gsap.set("#browser", { scale: 1, x: 0, y: 0 });
+      gsap.set("#side-pane", { x: 460, opacity: 0 });
+      gsap.set("#self-reply", { opacity: 0.45, borderColor: "rgba(255,255,255,0.12)" });
+      gsap.set("#note-text", { opacity: 0, y: 10 });
+      gsap.set("#cursor", { opacity: 0, x: 180, y: 180 });
+      const tl = gsap.timeline({ paused: true });
+      tl.to("#side-pane", { x: 0, opacity: 1, duration: 0.65, ease: "power3.out" }, 0.1)
+        .to("#self-reply", { opacity: 1, borderColor: "#818cf8", duration: 0.45, ease: "power2.out" }, 0.65)
+        .to("#browser", { scale: 1.22, x: -260, y: 18, duration: 0.9, ease: "power2.inOut" }, 1.65)
+        .to("#note-text", { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 2.35)
+        .to("#cursor", { opacity: 1, x: -75, y: -45, duration: 0.7, ease: "power3.out" }, 3.8)
+        .to("#draft-btn", { scale: 0.96, backgroundColor: "#818cf8", duration: 0.14, ease: "power2.in" }, 4.65)
+        .to("#cursor", { scale: 0.86, duration: 0.14, ease: "power2.in" }, 4.65)
+        .to(["#draft-btn", "#cursor"], { scale: 1, duration: 0.2, ease: "power2.out" }, 4.8);
+      window.__timelines["scene-04"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
