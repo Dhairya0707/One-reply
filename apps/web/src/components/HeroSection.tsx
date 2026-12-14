@@ -412,7 +412,7 @@ export function HeroSection() {
         // Spacing:
         // Mobile (~60%): nav->pill ~36px, pill->h1 16px, h1->sub 16px, sub->cta 24px, cta->trust 18px
         // Desktop: nav->pill ~60px, pill->h1 26px, h1->sub 26px, sub->cta 38px, cta->trust 30px, trust->demo 96px (pb-96 gives >=38px hub clearance)
-        "relative mx-auto max-w-[1440px] pt-[134px] pb-12 sm:pt-[166px] sm:pb-[96px] px-4 sm:px-6 overflow-x-clip",
+        "relative mx-auto max-w-[1440px] pt-[158px] pb-12 sm:pt-[166px] sm:pb-[96px] px-4 sm:px-6 overflow-x-clip",
         motionPaused && "hero-paused",
       )}
     >
@@ -455,7 +455,7 @@ export function HeroSection() {
 
         {/* 2. Mini X-style post card #1 (upper-left far, blurred) */}
         <div
-          className="hidden md:block absolute left-[1.5%] xl:left-[2%] top-[168px] w-[176px]"
+          className="hidden lg:block absolute left-[1.5%] xl:left-[2%] top-[168px] w-[176px]"
           style={{
             transform:
               "translate3d(calc(var(--px) * -2px), calc(var(--py) * -1.5px), 0)",
@@ -494,7 +494,7 @@ export function HeroSection() {
 
         {/* 3. Verified badge micro-chip (upper-left wing, near depth) */}
         <div
-          className="hidden md:block absolute left-[13%] xl:left-[15.5%] top-[102px]"
+          className="hidden lg:block absolute left-[13%] xl:left-[15.5%] top-[102px]"
           style={{
             transform:
               "translate3d(calc(var(--px) * -3.5px), calc(var(--py) * 2.5px), 0)",
@@ -515,7 +515,7 @@ export function HeroSection() {
 
         {/* 4. @handle chip (lower-left outer corner, near depth) */}
         <div
-          className="hidden md:block absolute left-[2%] xl:left-[3%] top-[562px]"
+          className="hidden lg:block absolute left-[2%] xl:left-[3%] top-[562px]"
           style={{
             transform:
               "translate3d(calc(var(--px) * -3px), calc(var(--py) * 3px), 0)",
@@ -536,7 +536,7 @@ export function HeroSection() {
 
         {/* 5. Mini comment / repost / heart pill (bottom-left wing, far depth) */}
         <div
-          className="hidden md:block absolute left-[11%] xl:left-[12%] top-[592px]"
+          className="hidden lg:block absolute left-[11%] xl:left-[12%] top-[592px]"
           style={{
             transform:
               "translate3d(calc(var(--px) * -2px), calc(var(--py) * -2px), 0)",
@@ -562,7 +562,7 @@ export function HeroSection() {
 
         {/* 6. Quote-mark glyph (close, top-right far) */}
         <div
-          className="hidden md:block absolute right-[3%] top-[82px]"
+          className="hidden lg:block absolute right-[3%] top-[82px]"
           style={{
             transform:
               "translate3d(calc(var(--px) * 2px), calc(var(--py) * -2px), 0)",
@@ -600,7 +600,7 @@ export function HeroSection() {
 
         {/* 8. Mini X-style post card #2 (upper-right far, blurred) */}
         <div
-          className="hidden md:block absolute right-[1.5%] xl:right-[2%] top-[168px] w-[176px]"
+          className="hidden lg:block absolute right-[1.5%] xl:right-[2%] top-[168px] w-[176px]"
           style={{
             transform:
               "translate3d(calc(var(--px) * 2px), calc(var(--py) * -1.5px), 0)",
@@ -634,7 +634,7 @@ export function HeroSection() {
 
         {/* 9. Thread line fragment (bottom-right outer on desktop) */}
         <div
-          className="hidden md:block absolute right-[2.5%] xl:right-[3.5%] top-[548px]"
+          className="hidden lg:block absolute right-[2.5%] xl:right-[3.5%] top-[548px]"
           style={{
             transform:
               "translate3d(calc(var(--px) * 3px), calc(var(--py) * 3px), 0)",
@@ -666,7 +666,7 @@ export function HeroSection() {
 
         {/* 10. @handle + reply count chip (bottom-right wing, far depth) */}
         <div
-          className="hidden md:block absolute right-[10.5%] xl:right-[12%] top-[590px]"
+          className="hidden lg:block absolute right-[10.5%] xl:right-[12%] top-[590px]"
           style={{
             transform:
               "translate3d(calc(var(--px) * 2px), calc(var(--py) * -2px), 0)",
@@ -720,7 +720,7 @@ export function HeroSection() {
 
         {/* Subhead -> h1ToSub: 16px mobile, 26px desktop */}
         <p className="mx-auto mt-4 sm:mt-[26px] max-w-[520px] text-[16.5px] sm:text-[18.5px] leading-[1.45] font-normal text-[#cbd5e1] [html.light_&]:text-[#334155] [text-wrap:balance]">
-          Share what you think. Get a reply that sounds like you. You hit send.
+          Open a post on X. Turn a rough thought into a reply in your voice, right in Chrome’s side panel.
         </p>
 
         {/* CTA Buttons -> subToCta: 24px mobile, 38px desktop */}
@@ -756,7 +756,7 @@ export function HeroSection() {
             size="lg"
             className="h-11 sm:h-12 px-5 text-[15.5px] font-medium"
           >
-            <a href="#why-onereply">Why not ChatGPT?</a>
+            <a href="#why-onereply">Compare with ChatGPT</a>
           </Button>
         </div>
 
@@ -784,8 +784,8 @@ export function HeroSection() {
 
           <Separator orientation="vertical" className="hidden sm:block h-4" />
 
-          <span className="inline-flex items-center gap-2">
-            <span>Draft with</span>
+          <span className="hidden sm:inline-flex items-center gap-2">
+            <span>Insert with</span>
             <Kbd
               size="md"
               keys={[insert]}

@@ -729,6 +729,12 @@ let isAngleFocused = false;
 
 function updateCharMetrics() {
   if (!draftTextarea) return;
+  const view = $("view-drafting");
+  const empty = String(!draftTextarea.value.trim());
+  if (view.dataset.empty !== empty) {
+    view.dataset.empty = empty;
+    syncAnglePlaceholder();
+  }
   const len = draftTextarea.value.length;
   const max = 280;
   const ring = $("char-ring");
@@ -758,7 +764,6 @@ draftTextarea?.addEventListener("input", () => {
   showDraftFeedback(undefined);
   typingBoost = Math.min(1.0, typingBoost + 0.25);
   updateCharMetrics();
-  syncAnglePlaceholder();
 
   clearTimeout(manualEditTimer);
   manualEditTimer = setTimeout(() => {
@@ -782,15 +787,15 @@ draftTextarea?.addEventListener("blur", () => {
 function autoResizeAngleInput() {
   if (!angleInput) return;
   angleInput.style.height = "auto";
-  angleInput.style.height = Math.min(angleInput.scrollHeight, 72) + "px";
+  if (angleInput.scrollHeight) angleInput.style.height = Math.min(angleInput.scrollHeight, 72) + "px";
 }
 
 function syncAnglePlaceholder() {
   if (!angleInput) return;
   const hasExistingDraft = Boolean(draftTextarea?.value.trim());
   angleInput.placeholder = hasExistingDraft
-    ? "Steer this draft (e.g. punchier, no emojis)..."
-    : "Add your angle or point (optional)...";
+    ? "How should it change?"
+    : "Add your angle (optional)";
   const trayTitle = $("angle-tray-title");
   if (trayTitle) {
     trayTitle.textContent = hasExistingDraft
@@ -980,7 +985,6 @@ function undoDraft() {
   if (draftTextarea) draftTextarea.value = draftHistory[historyIndex]?.text || "";
   updateCharMetrics();
   updateHistoryUI();
-  syncAnglePlaceholder();
   showToast(`Restored revision ${historyIndex + 1} of ${draftHistory.length}`);
 }
 
@@ -990,7 +994,6 @@ function redoDraft() {
   if (draftTextarea) draftTextarea.value = draftHistory[historyIndex]?.text || "";
   updateCharMetrics();
   updateHistoryUI();
-  syncAnglePlaceholder();
   showToast(`Restored revision ${historyIndex + 1} of ${draftHistory.length}`);
 }
 
@@ -1072,6 +1075,7 @@ function extractHeuristicTakeaway(text) {
 
 function renderPost(post, { skipAutoStart = false } = {}) {
   currentPost = post;
+  $("context-card").classList.toggle("hidden", !post?.text);
   const newPostId =
     post?.id || post?.url || (post?.text ? post.text.slice(0, 50) : null);
   if (newPostId !== currentPostId) {
@@ -1271,16 +1275,17 @@ function renderPost(post, { skipAutoStart = false } = {}) {
   const noticeOverlay = $("notice-overlay");
   const draftingOverlay = $("drafting-overlay");
 
+  $("btn-retry-post").classList.add("hidden");
   if (!accountReady) {
-    $("notice-title").textContent = post?.text ? "Loading account…" : "Open an X post to detect context";
+    $("notice-title").textContent = "Loading account…";
     return;
   }
   if (isGuest) {
     if (noticeOverlay) {
       noticeOverlay.classList.remove("hidden");
-      $("notice-title").textContent = "Sign in required to draft";
+      $("notice-title").textContent = "Draft your first reply";
       $("notice-sub").textContent =
-        "Unlock 20 daily credits and authentic AI voice tuning.";
+        "Sign in for 20 free AI actions a day. Review each reply before you post it on X.";
       $("notice-cta").textContent = "Sign in to OneReply";
       $("notice-cta").dataset.target =
         `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
@@ -1291,10 +1296,15 @@ function renderPost(post, { skipAutoStart = false } = {}) {
   } else if (!post || !post.text) {
     if (noticeOverlay) {
       noticeOverlay.classList.remove("hidden");
-      $("notice-title").textContent = "Open an X post to detect context";
+      $("notice-title").textContent = "Choose a post on X";
       $("notice-sub").textContent =
-        "Navigate to any tweet or thread and OneReply drafts automatically.";
-      $("notice-cta")?.classList.add("hidden");
+        autoStartEnabled
+          ? "Open a post and OneReply will draft a reply here for you to review."
+          : "Open a post, then select Draft reply here. You can add your own angle first.";
+      $("notice-cta").textContent = "Open X";
+      $("notice-cta").dataset.target = "https://x.com/home";
+      $("notice-cta").classList.remove("hidden");
+      $("btn-retry-post").classList.remove("hidden");
       $("btn-guest-paste-token")?.classList.add("hidden");
     }
     if (draftTextarea) draftTextarea.classList.add("opacity-0");
@@ -1351,6 +1361,7 @@ $("btn-toggle-context")?.addEventListener("click", () => {
 });
 
 // Rescan Post Button
+$("btn-retry-post").addEventListener("click", () => $("btn-rescan-post").click());
 $("btn-rescan-post")?.addEventListener("click", async () => {
   showToast("Rescanning active X post...");
   await refreshPost();
@@ -1625,7 +1636,6 @@ async function generateReply(customAngle = null) {
     }
 
     commitDraftToHistory(replyText, res.outputId);
-    syncAnglePlaceholder();
     if (res?.usage && typeof res.usage.remaining === "number") {
       creditsLeft = res.usage.remaining;
       updateCreditsUI();
@@ -1833,7 +1843,7 @@ function submitAngle() {
 // -----------------------------------------------------------------------------
 let isInsertingReply = false;
 async function insertReply() {
-  if (isInsertingReply) return;
+  if (isInsertingReply || !$("polarity-text-layer").classList.contains("hidden")) return;
   const text = draftTextarea?.value.trim();
   if (!text) {
     showToast("No draft to insert");
@@ -1923,6 +1933,10 @@ function copyReply() {
 }
 
 $("copy-btn")?.addEventListener("click", copyReply);
+
+$("generate-btn").addEventListener("click", () => {
+  generateReply(angleInput?.value.trim() || null);
+});
 
 $("regen-btn")?.addEventListener("click", () => {
   generateReply();
@@ -2270,9 +2284,6 @@ $("btn-guest-paste-token")?.addEventListener("click", () => {
   toggleAccountSheet(true, $("input-manual-token"));
 });
 
-$("signin-pill")?.addEventListener("click", () => {
-  chrome.tabs.create({ url: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard` });
-});
 $("notice-cta")?.addEventListener("click", () => {
   chrome.tabs.create({
     url:

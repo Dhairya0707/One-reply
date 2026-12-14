@@ -165,7 +165,7 @@ export function Navbar() {
             </Link>
 
             {/* Center: Direct Wensity Glide Navigation (Zero Dropdowns) */}
-            <div className="hidden md:flex items-center justify-center lg:justify-self-center">
+            <div className="hidden lg:flex items-center justify-center lg:justify-self-center">
               <NavigationMenu size="compact">
                 <NavigationMenuList>
                   {NAV_LINKS.map((item) => (
@@ -237,7 +237,7 @@ export function Navbar() {
               </div>
 
               {/* Mobile drawer trigger */}
-              <div className="md:hidden flex items-center">
+              <div className="lg:hidden flex items-center">
                 <HamburgerMenu
                   variant="squeeze"
                   open={mobileOpen}

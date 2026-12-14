@@ -42,7 +42,7 @@
         <span id="toast-text">Inserted into X reply composer</span>
       </div>
 
-      <div id="view-drafting" class="view relative z-10 flex flex-col h-full min-h-0">
+      <div id="view-drafting" data-empty="true" class="view relative z-10 flex flex-col h-full min-h-0">
         <!-- 1. TOP ACCOUNT & CREDITS BAR -->
         <header class="panel-top-bar flex items-center justify-between px-3 pb-2 shrink-0">
           <div id="account-area" class="flex items-center gap-2">
@@ -107,14 +107,7 @@
                   />
                 </svg>
               </button>
-              <button
-                id="signin-pill"
-                type="button"
-                class="btn-primary interactive-btn h-7 px-3 rounded-[8px] text-[12px] font-semibold cursor-pointer flex items-center"
-              >
-                Sign in
-              </button>
-              <span class="guest-label text-[12px] t-faint">Guest</span>
+              <span class="text-[12px] font-semibold">OneReply</span>
             </div>
           </div>
 
@@ -185,7 +178,7 @@
         <!-- 2. MAIN WORKSPACE -->
         <main class="flex-1 flex flex-col justify-start px-3 pt-1 pb-2 gap-2.5 overflow-y-auto no-scrollbar min-h-0">
           <!-- DETECTED POST STRIP -->
-          <section id="context-card" class="craft-frame frame-card shrink-0">
+          <section id="context-card" class="hidden craft-frame frame-card shrink-0">
             <div class="craft-inner">
               <div class="px-3 py-2.5">
                 <div class="post-summary-header">
@@ -358,7 +351,8 @@
                   rows="4"
                   maxlength="280"
                   spellcheck="true"
-                  placeholder="Your reply will appear here..."
+                  aria-label="Reply draft"
+                  placeholder="Write your reply or select Draft reply below…"
                   class="draft-textarea w-full min-h-[104px] max-h-[156px] resize-none text-[15px] leading-[1.6] focus:outline-none"
                 ></textarea>
 
@@ -413,16 +407,10 @@
                   id="notice-overlay"
                   class="absolute inset-0 px-4 py-3 flex flex-col items-center justify-center text-center gap-1.5 bg-[var(--inner-bg)]/90 backdrop-blur-sm z-20"
                 >
-                  <p id="notice-title" class="text-[12.5px] font-semibold">
-                    Checking the active tab…
-                  </p>
-                  <p
-                    id="notice-sub"
-                    class="text-[12px] t-muted max-w-[240px] leading-snug"
-                  >
-
-                  </p>
-                  <div class="mt-1 flex flex-wrap items-center justify-center gap-2 shrink-0">
+                  <img src="icons/icon.svg" width="46" height="46" alt="" />
+                  <h2 id="notice-title" aria-live="polite">Checking the active tab…</h2>
+                  <p id="notice-sub" class="t-muted"></p>
+                  <div class="notice-actions">
                     <button
                       id="notice-cta"
                       type="button"
@@ -430,6 +418,10 @@
                     >
                       Sign in to OneReply
                     </button>
+                    <button
+                      id="btn-retry-post" type="button"
+                      class="hidden btn-ghost interactive-btn cursor-pointer"
+                    >Check again</button>
                     <button
                       id="btn-guest-paste-token"
                       type="button"
@@ -452,10 +444,7 @@
                     id="signal-meta"
                     class="flex items-center gap-1.5 t-faint truncate"
                   >
-                    <span style="color: var(--good)">●</span>
-                    <span id="freshness-label">Fresh 100%</span>
-                    <span>·</span>
-                    <span>Reply</span>
+                    <span>You control when to post</span>
                   </div>
 
                   <!-- Revision History Controls -->
@@ -635,6 +624,11 @@
           <!-- Main Actions: Insert, Copy, Regenerate -->
           <div class="flex items-center gap-2">
             <button
+              id="generate-btn"
+              type="button"
+              class="btn-primary interactive-btn flex-1 h-11 rounded-[14px] font-semibold text-[13px] cursor-pointer"
+            >Draft reply</button>
+            <button
               id="insert-btn"
               type="button"
               class="btn-primary interactive-btn flex-1 h-11 px-4 rounded-[14px] font-semibold text-[13px] flex items-center justify-center gap-2 cursor-pointer"
@@ -738,7 +732,8 @@
               <textarea
                 id="angle-input"
                 rows="1"
-                placeholder="Add your angle or point (optional)..."
+                aria-label="Draft instructions"
+                placeholder="Add your angle (optional)"
                 class="angle-input w-full text-[13.5px] leading-[1.5] resize-none overflow-hidden focus:outline-none placeholder:whitespace-nowrap placeholder:truncate max-h-[72px] self-center"
               ></textarea>
               <button

@@ -3224,9 +3224,14 @@ html.light [role="radio"]:focus-visible {
   padding-right: 1.75rem;
 }
 
-/* Keep the guest header to avatar + Sign in on the narrowest panels. */
-@media (max-width: 340px) {
-  .guest-label {
+@media (max-width: 350px) {
+  #credits-pill, #voice-pill {
+    padding-inline: 6px;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  #voice-pill svg {
     display: none;
   }
 }
@@ -3692,4 +3697,64 @@ html.light [role="radio"]:focus-visible {
 
 .memory-source[data-source="learned"] {
   color: color-mix(in srgb, var(--accent) 70%, var(--muted-strong));
+}
+
+/* The notice replaces the editor until there is a usable post and account. */
+#view-drafting:has(#notice-overlay:not(.hidden)) {
+  & > footer, & #draft-header, & #draft-footer, & #draft-textarea {
+    display: none;
+  }
+
+  & #draft-card {
+    width: 100%;
+    max-width: 420px;
+    margin: auto;
+  }
+
+  & #notice-overlay {
+    position: static;
+    padding: 22px 4px 16px;
+    gap: 10px;
+    background: transparent;
+  }
+}
+
+#notice-title {
+  margin-top: 6px;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+#notice-sub {
+  max-width: 265px;
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.notice-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  width: min(100%, 260px);
+}
+
+.notice-actions button {
+  height: 38px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#view-drafting[data-empty="false"] #generate-btn,
+#view-drafting[data-empty="true"] :is(#insert-btn, #copy-btn, #regen-btn, .chips-scroll),
+#view-drafting[data-empty="true"] #draft-footer:has(#undo-btn:disabled):has(#redo-btn:disabled) {
+  display: none;
+}
+
+#view-drafting:has(#drafting-overlay:not(.hidden), #polarity-text-layer:not(.hidden)) :is(#generate-btn, #insert-btn, #copy-btn, #regen-btn) {
+  visibility: hidden;
 }
