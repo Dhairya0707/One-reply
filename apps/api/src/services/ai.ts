@@ -15,6 +15,7 @@ export interface UnifiedGenerationResult {
   fit: string;
   vibe: string;
   freshness: number;
+  qualityFlags?: string[];
   reasoning: string;
   provider: "groq" | "nvidia";
   model: string;
@@ -51,6 +52,12 @@ export async function executeGeneration(
   env: Bindings,
   options: {
     prompt: string;
+    imageOnly?: boolean;
+    post?: string;
+    threadComments?: Array<{ handle: string; text: string }>;
+    sourceContext?: string;
+    signal?: AbortSignal;
+    regenerate?: boolean;
     imageUrl?: string | null;
     imageUrls?: string[];
     videoUrl?: string | null;
@@ -81,6 +88,7 @@ export async function executeGeneration(
   let usage: UnifiedGenerationResult["usage"];
 
   const groqModel = options.groqModel || env.GROQ_MODEL || "qwen/qwen3.8-27b";
+  const textFallbackModel = "openai/gpt-oss-120b";
   const defaultNvidiaModel = env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
   const nvidiaModel = options.liveWebUsed && env.NVIDIA_WEB_MODEL
     ? env.NVIDIA_WEB_MODEL
@@ -112,11 +120,18 @@ export async function executeGeneration(
     return { resolvedEffort, resolvedMaxTokens };
   };
 
+  let repairHint = "";
+  function providerPrompt(videoAvailable: boolean) {
+    return options.prompt + (isVideoPost && !videoAvailable
+      ? "\nNo video is available to you. Ignore viewing instructions. Use only supplied text and still images. Never claim to have seen or heard the clip."
+      : "") + repairHint;
+  }
+
   const callGroqPrimary = async () => {
     const { resolvedEffort, resolvedMaxTokens } = buildGroqParams();
     return groqPool.call(
       {
-        prompt: options.prompt,
+        prompt: providerPrompt(false),
         imageUrl: options.imageUrl,
         imageUrls: options.imageUrls,
         maxTokens: resolvedMaxTokens,
@@ -133,17 +148,19 @@ export async function executeGeneration(
     reasoningBudget: options.preserveDraft ? 0 : 512,
   });
 
-  const callNvidiaCandidate = async (retries = 1) => {
+  const callNvidiaCandidate = async (retries = 1, timeoutMs = 20000) => {
     const { maxTokens, reasoningBudget } = buildNvidiaParams();
     return callNvidia(
       env.NVIDIA_API_KEY!,
       {
-        prompt: options.prompt,
+        prompt: providerPrompt(Boolean(safeVideoUrl)),
         imageUrl: options.imageUrl,
         imageUrls: options.imageUrls,
         videoUrl: safeVideoUrl,
         maxTokens,
         reasoningBudget,
+        timeoutMs,
+        signal: options.signal,
         temperature: options.temperature,
         retries,
       },
@@ -169,7 +186,9 @@ export async function executeGeneration(
           temperature: options.temperature ?? 0.7,
           top_p: 0.95,
           max_tokens: groqParams.resolvedMaxTokens,
-          ...(groqParams.resolvedEffort ? { reasoning_effort: groqParams.resolvedEffort } : {}),
+          ...(defaultModel === textFallbackModel && defaultModel !== groqModel
+            ? { reasoning_effort: "low" }
+            : groqParams.resolvedEffort ? { reasoning_effort: groqParams.resolvedEffort } : {}),
         }
       : {
           temperature: options.temperature ?? 0.7,
@@ -178,7 +197,7 @@ export async function executeGeneration(
           reasoning_budget: nvidiaParams.reasoningBudget,
         };
     const attemptInput = buildOpenAiChatMessagesInput({
-      prompt: options.prompt,
+      prompt: providerPrompt(provider === "nvidia" && Boolean(safeVideoUrl)),
       imageUrl: options.imageUrl,
       imageUrls: options.imageUrls,
       videoUrl: provider === "nvidia" ? safeVideoUrl : null,
@@ -239,7 +258,7 @@ export async function executeGeneration(
   if (preferNvidiaFirst) {
     try {
       const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () =>
-        callNvidiaCandidate(groqPool.hasKeys() ? 0 : 1)
+        callNvidiaCandidate(groqPool.hasKeys() ? 0 : 1, groqPool.hasKeys() ? 8000 : 20000)
       );
       rawOutput = nvidiaRes.text;
       reasoning = nvidiaRes.reasoning;
@@ -248,7 +267,7 @@ export async function executeGeneration(
       usage = nvidiaRes.usage;
     } catch (nvidiaErr) {
       console.warn("NVIDIA primary failed; evaluating Groq fallback.");
-      if (groqPool.hasKeys()) {
+      if (groqPool.hasKeys() && !options.signal?.aborted) {
         try {
           const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
           rawOutput = groqRes.text;
@@ -272,7 +291,21 @@ export async function executeGeneration(
     }
   } else if (groqPool.hasKeys()) {
     try {
-      const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
+      const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary).catch(async error => {
+        // Keep media on vision-capable models. A Qwen rate limit can be model-specific.
+        const status = error?.status;
+        if (!groqModel.startsWith("qwen/") || hasAnyImage || isVideoPost ||
+            options.signal?.aborted || error?.name === "AbortError" ||
+            (status && status !== 408 && status !== 429 && status < 500)) throw error;
+        fallbackUsed = true;
+        return runRecordedAttempt("groq", textFallbackModel, () => groqPool.call({
+          prompt: providerPrompt(false),
+          maxTokens: buildGroqParams().resolvedMaxTokens,
+          temperature: options.temperature,
+          reasoningEffort: "low",
+          maxAttempts: 1,
+        }, textFallbackModel));
+      });
       rawOutput = groqRes.text;
       reasoning = groqRes.reasoning;
       providerUsed = "groq";
@@ -280,7 +313,7 @@ export async function executeGeneration(
       usage = groqRes.usage;
     } catch (groqErr) {
       console.warn("Groq provider failed; evaluating fallback.");
-      if (env.NVIDIA_API_KEY) {
+      if (env.NVIDIA_API_KEY && !options.signal?.aborted) {
         try {
           const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
           rawOutput = nvidiaRes.text;
@@ -340,14 +373,57 @@ export async function executeGeneration(
   }
 
   let shaped = shapeReply(rawOutput, options);
+  const repairableFlags = new Set([
+    "duplicate",
+    "possible_counter_question",
+    "unsolicited_exclusivity",
+    "dropped_take",
+    "unverified_comment_claim",
+    "language_mismatch",
+  ]);
+  const activeRepairFlags = shaped.qualityFlags.filter((flag) => repairableFlags.has(flag));
+  if (shaped.text && activeRepairFlags.length > 0 && attempts.length === 1 && env.REPLY_REPAIR_ENABLED === "true" &&
+      !options.signal?.aborted && (providerUsed === "groq" ? env.NVIDIA_API_KEY : groqPool.hasKeys())) {
+    const original = shaped;
+    repairHint = buildTargetedRepairHint(activeRepairFlags, original.text, options.userTake);
+    try {
+      const backup = providerUsed === "groq"
+        ? await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate(0))
+        : await runRecordedAttempt("groq", groqModel, callGroqPrimary);
+      const candidate = shapeReply(backup.text, options);
+      const candidateRepairFlags = candidate.qualityFlags.filter((flag) => repairableFlags.has(flag));
+      const improved = Boolean(
+        candidate.text &&
+        !candidate.qualityFlags.includes("duplicate") &&
+        (candidateRepairFlags.length < activeRepairFlags.length ||
+          (activeRepairFlags.includes("duplicate") && calculateNovelty(candidate.text, options.previousDrafts) > 0)),
+      );
+      if (improved) {
+        shaped = candidate;
+        providerUsed = providerUsed === "groq" ? "nvidia" : "groq";
+        modelUsed = backup.model;
+        usage = backup.usage;
+        reasoning = backup.reasoning;
+        fallbackUsed = true;
+      }
+    } catch {
+      // A usable first draft survives an optional quality/diversity retry.
+    }
+  }
   // A rate-limited or malformed first pass should not become a blank draft.
   // Try the backup model once before charging the user for nothing.
   if (!shaped.text) {
+    if (shaped.qualityFlags.includes("copied_reply")) {
+      repairHint = "\nWrite a different comeback to the original post. Do not reuse a nearby reply, even with a different emoji. Put plain words inside any formatter.";
+    } else if (options.imageOnly) {
+      repairHint = "\nUse the attachment itself. If you cannot identify the subject, leave REPLY empty.";
+    }
     if (attempts.length > 0) {
       attempts[attempts.length - 1].outcome = "failed";
       attempts[attempts.length - 1].errorMessage = "Empty shaped output";
     }
-    if (providerUsed === "groq" && env.NVIDIA_API_KEY) {
+    if (attempts.every(attempt => attempt.provider === "groq") &&
+        !options.signal?.aborted && providerUsed === "groq" && env.NVIDIA_API_KEY) {
       try {
         const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
         rawOutput = nvidiaRes.text;
@@ -360,7 +436,7 @@ export async function executeGeneration(
       } catch (err) {
         throw new AiProviderError("The draft came back empty and fallback failed.", "nvidia", nvidiaModel, { cause: err, attempts });
       }
-    } else if (providerUsed === "nvidia" && groqPool.hasKeys()) {
+    } else if (attempts.length === 1 && !options.signal?.aborted && providerUsed === "nvidia" && groqPool.hasKeys()) {
       try {
         const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
         rawOutput = groqRes.text;
@@ -402,14 +478,168 @@ function stripThinkTags(raw: string): string {
     .trim();
 }
 
+const TAKE_STOPWORDS = new Set([
+  "this", "that", "with", "from", "have", "will", "would", "could", "should",
+  "they", "them", "their", "your", "about", "what", "when", "where", "which",
+  "there", "here", "just", "very", "really", "some", "more", "less", "good",
+  "nice", "actually", "also", "only", "make", "made", "been", "being", "into",
+]);
+
+function buildTargetedRepairHint(flags: string[], previousText: string, userTake?: string): string {
+  const hints: string[] = [];
+  if (flags.includes("duplicate")) {
+    hints.push("The last draft repeated a previous reply. Keep the same point but change the wording. Avoid this exact text: " + JSON.stringify(previousText));
+  }
+  if (flags.includes("possible_counter_question")) {
+    hints.push("Do not ask a question back to the author. Answer directly with zero question marks.");
+  }
+  if (flags.includes("dropped_take") && userTake?.trim()) {
+    hints.push("The last draft dropped USER INPUT. Express this exact point directly without replacing it: " + JSON.stringify(userTake.trim()));
+  }
+  if (flags.includes("unsolicited_exclusivity")) {
+    hints.push("Do not add exclusivity words like 'only', 'exclusively', or 'my whole setup'.");
+  }
+  if (flags.includes("unverified_comment_claim")) {
+    hints.push("Do not state unverified prices, numbers, or claims from nearby comments as fact.");
+  }
+  if (flags.includes("language_mismatch")) {
+    hints.push("Match the selected post's language and script exactly.");
+  }
+  return hints.length ? "\n" + hints.join(" ") : "";
+}
+
+function hasScriptMismatch(postText: string, replyText: string, userTake = ""): boolean {
+  if (!postText || /\benglish\b/i.test(userTake)) return false;
+  const scripts: Array<[RegExp, number]> = [
+    [/[\u0900-\u097F]/g, 3],
+    [/[\u0600-\u06FF]/g, 3],
+    [/[\u0400-\u04FF]/g, 3],
+    [/[\u4E00-\u9FFF]/g, 2],
+  ];
+  for (const [pattern, minCount] of scripts) {
+    const postMatches = postText.match(pattern);
+    if (postMatches && postMatches.length >= minCount) {
+      return !new RegExp(pattern.source).test(replyText);
+    }
+  }
+  return false;
+}
+
+export function replyQualityFlags(text: string, options: {
+  maxLen: number;
+  post?: string;
+  userTake?: string;
+  threadComments?: Array<{ handle: string; text: string }>;
+  sourceContext?: string;
+  previousDrafts?: string[];
+  regenerate?: boolean;
+  isPostQuestion?: boolean;
+  allowQuestion?: boolean;
+}) {
+  const flags: string[] = [];
+  if (!text.trim()) return ["blank"];
+  if (/^\s*(VIBE|MOOD|FIT|INTENT|TAKEAWAY|REPLY):/im.test(text)) flags.push("metadata");
+  if (text.length > options.maxLen) flags.push("over_limit");
+
+  const withoutUrls = text.replace(/https?:\/\/\S+/gi, "");
+  const strippedTrailing = withoutUrls.replace(/[\s"'”’)\]\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]+$/gu, "");
+  if (options.isPostQuestion && !options.allowQuestion && (/[?؟]$/.test(strippedTrailing) || /[?؟]/.test(withoutUrls))) {
+    flags.push("possible_counter_question");
+  }
+
+  const normalize = (s: string) => s.normalize("NFC").trim().toLowerCase().replace(/\s+/gu, " ");
+  if (options.regenerate && options.previousDrafts?.some(s => normalize(s) === normalize(text))) {
+    flags.push("duplicate");
+  }
+
+  const take = String(options.userTake || "").trim();
+  if (take) {
+    if (!/\b(only|just|solely|exclusively|nothing else|that'?s all|that'?s about it|whole setup)\b/i.test(take)) {
+      if (/(?<!\bnot\s)(?<!\bif\s)\bonly\b(?!\s+(?:if|when|way|thing|time|difference|reason|part|problem|issue|works|helps|takes))|\b(?:exclusively|solely|my whole setup|that['’]?s about it)\b/i.test(text)) {
+        flags.push("unsolicited_exclusivity");
+      }
+    }
+
+    const isMetaInstruction = /^(?:(?:one|two|three|a|\d+)\s+line|keep|make|fix|write|add|remove|don'?t|change|use)\b/i.test(take);
+    const takeHasNonAscii = /[^\x00-\x7F]/.test(take);
+    const postHasNonAscii = /[^\x00-\x7F]/.test(options.post || "");
+    const crossScriptTranslation = Boolean(options.post && takeHasNonAscii !== postHasNonAscii);
+    if (!isMetaInstruction && !crossScriptTranslation) {
+      const normalizedReply = normalize(text);
+      const literalTokens = [
+        ...(take.match(/--[a-z0-9-]+/gi) || []),
+        ...(take.match(/\b\d+(?:[–-]\d+)?\b/g) || []),
+      ].map((t) => t.toLowerCase());
+      const wordTokens = (normalize(take).match(/[\p{L}\p{M}\p{N}]{3,}/gu) || [])
+        .filter((w) => /[^\x00-\x7F]/.test(w) || (w.length >= 4 && !TAKE_STOPWORDS.has(w)));
+      const distinctive = [...new Set([...literalTokens, ...wordTokens])].slice(0, 6);
+      if (distinctive.length > 0) {
+        const matched = distinctive.some((token) => {
+          if (normalizedReply.includes(token)) return true;
+          if (/^[a-z]{5,}$/.test(token)) {
+            return normalizedReply.includes(token.slice(0, 4));
+          }
+          return false;
+        });
+        if (!matched) flags.push("dropped_take");
+      }
+    }
+  }
+
+  if (options.threadComments?.length) {
+    const pricePattern = /[$€£₹]\s?\d+(?:[.,]\d+)?(?:\s?[kKmMbB])?|\b\d+(?:[.,]\d+)?\s?(?:dollars?|usd|eur|euros?|inr|rs)\b/gi;
+    const commentText = options.threadComments.map((c) => c.text).join("\n");
+    const commentClaims = (commentText.match(pricePattern) || []).map((v) => v.toLowerCase().replace(/\s+/g, ""));
+    const verifiedSource = `${options.sourceContext || options.post || ""}\n${take}`.toLowerCase().replace(/\s+/g, "");
+    const normalizedReplyCompact = text.toLowerCase().replace(/\s+/g, "");
+    const leaked = commentClaims.some((claim) => !verifiedSource.includes(claim) && normalizedReplyCompact.includes(claim));
+    if (leaked) flags.push("unverified_comment_claim");
+  }
+
+  if (options.post && hasScriptMismatch(options.post, text, take)) {
+    flags.push("language_mismatch");
+  }
+
+  return flags;
+}
+
+// Only the model can opt into a formatter. Never infer one from the source post.
+function renderReplyFormat(reply: string, maxLen: number, allowEmoji = true): string {
+  const match = reply.match(/^\[\[(binary|hex):([^\]\n]*)\]\](.*)$/i);
+  if (!match) return reply;
+  const [, format, content, tail] = match;
+  const words = content.trim();
+  if (!words) return "";
+  const emoji = tail.trim();
+  if (emoji && !/^(?:\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*\u200D?)+$/u.test(emoji)) {
+    return words + tail;
+  }
+  const binary = format.toLowerCase() === "binary";
+  const suffix = allowEmoji && emoji ? " " + emoji : "";
+  // Some providers put already formatted bytes inside the wrapper.
+  const formatted = binary ? /^(?:[01]{8}\s+)*[01]{8}$/ : /^(?:[\da-f]{2}\s+)+[\da-f]{2}$/i;
+  if (formatted.test(words)) return words.length + suffix.length <= maxLen ? words + suffix : "";
+  const bytes = new TextEncoder().encode(words);
+  const width = binary ? 8 : 2;
+  // Keep the complete thought in plain text if encoding would cut it short.
+  if (bytes.length * (width + 1) - 1 + suffix.length > maxLen) return words + suffix;
+  return Array.from(bytes, byte => byte.toString(binary ? 2 : 16).padStart(width, "0")).join(" ") + suffix;
+}
+
 function shapeReply(
   rawOutput: string,
   options: {
     maxLen: number;
+    imageOnly?: boolean;
+    post?: string;
+    threadComments?: Array<{ handle: string; text: string }>;
+    sourceContext?: string;
     userTake?: string;
     allowEmoji?: boolean;
     isPostQuestion?: boolean;
     allowQuestion?: boolean;
+    previousDrafts?: string[];
+    regenerate?: boolean;
   }
 ) {
   let textToParse = stripThinkTags(rawOutput);
@@ -440,46 +670,62 @@ function shapeReply(
   intent = intent.replace(/^\[+/, "").replace(/\]+$/, "").trim();
 
   if (hasHeaderTags && (!replyMatch || !replyMatch[1].trim())) {
-    return { text: "", takeaway, intent, mood, fit, vibe };
+    return { text: "", takeaway, intent, mood, fit, vibe, qualityFlags: ["blank"] };
   }
 
   let rawReply = replyMatch ? replyMatch[1].trim() : textToParse;
-  rawReply = rawReply
-    .replace(/^(?:VIBE|MOOD|FIT|TAKEAWAY|INTENT|REPLY):[^\n]*(?:\r?\n|$)/gim, "")
-    .trim();
-
-  const firstBreak = rawReply.indexOf("\n");
-  if (options.isPostQuestion && replyMatch) {
-    // A provider may put each part of the answer on its own line.
-    rawReply = rawReply.split(/\r?\n\s*(?:VIBE|MOOD|FIT|TAKEAWAY|INTENT|REPLY):/i)[0]
-      .replace(/\s*\r?\n\s*/g, " ");
-  } else if (firstBreak > 15) {
-    rawReply = rawReply.slice(0, firstBreak).trim();
+  const qualityFlags = replyQualityFlags(rawReply, options);
+  // Keep multiline prose, but stop before another output block or a model self-check.
+  const footer = rawReply.search(/^[ \t]*(?:(?:VIBE|MOOD|FIT|TAKEAWAY|INTENT|REPLY):|(?:check(?:ing)? )?character count(?: for (?:the )?reply)?\s*:)/im);
+  if (footer >= 0) {
+    rawReply = rawReply.slice(0, footer).trim();
+    if (!qualityFlags.includes("metadata")) qualityFlags.push("metadata");
   }
 
-  // Deterministic Anti-AI Linting
+  if (options.isPostQuestion) rawReply = rawReply.replace(/\s*\r?\n\s*/g, " ");
+
+  // Preserve content while enforcing display constraints.
+  const rendered = renderReplyFormat(rawReply, options.maxLen, options.allowEmoji);
   const text = lintReply(
-    rawReply,
+    rendered,
     options.maxLen,
     options.userTake || "",
-    options.allowEmoji !== false,
-    options.isPostQuestion ?? false,
-    options.allowQuestion ?? false
+    options.allowEmoji !== false
   );
 
-  return { text, takeaway, intent, mood, fit, vibe };
+  if (text && rendered !== rawReply && !options.userTake?.trim() && options.threadComments?.length) {
+    // A different trailing reaction doesn't make copied bytes an original reply.
+    const message = (value: string) => value.replace(/[\s\p{S}\uFE0F\u200D]+/gu, "").toLowerCase();
+    const candidate = message(text);
+    if (candidate && options.threadComments.some(comment => message(comment.text) === candidate)) {
+      return { text: "", takeaway, intent, mood, fit, vibe, qualityFlags: ["copied_reply"] };
+    }
+  }
+
+  // Reject a whole default reply that asks for context without using the image.
+  if (options.imageOnly && !options.userTake?.trim() && !options.allowQuestion) {
+    const body = text.replace(/^(?:hey|hi|hello)\b[^,!?\n]{0,40}[,!?]\s*/i, "")
+      .replace(/[\s\p{P}\p{S}\uFE0F\u200D]+$/gu, "");
+    if (/^(?:what['’]?s (?:the story|going on|happening)(?: (?:behind|with|in))? (?:this|that|here|this image|this photo)|(?:can you )?(?:tell me more|give (?:me )?(?:more )?context))$/i.test(body)) {
+      return { text: "", takeaway, intent, mood, fit, vibe, qualityFlags: ["generic_question"] };
+    }
+  }
+  // A wrapper or truncated suffix can conceal a repeat until cleanup.
+  if (text !== rawReply && options.regenerate) {
+    const cleaned = replyQualityFlags(text, options);
+    if (cleaned.includes("duplicate") && !qualityFlags.includes("duplicate")) qualityFlags.push("duplicate");
+  }
+  return { text, takeaway, intent, mood, fit, vibe, qualityFlags };
 }
 
 /**
- * Deterministic Anti-AI Linter
+ * Clean provider formatting and apply reply limits.
  */
 export function lintReply(
   rawText: string,
   maxLen = 280,
   userTake = "",
-  allowEmoji = true,
-  isPostQuestion = false,
-  allowQuestion = false
+  allowEmoji = true
 ): string {
   if (!rawText) return "";
   let text = rawText.trim();
@@ -501,28 +747,13 @@ export function lintReply(
     ) {
       text = text.slice(1, -1).trim();
     }
-    text = text.replace(/^\[+/, "").replace(/\]+$/, "").trim();
+
   } while (text !== prev);
 
-  // 3. Em Dash and En Dash elimination (Anti-AI Law)
-  text = text.replace(/\s*[—–]\s*/g, ", ");
-  text = text.replace(/\s*--\s*/g, ", ");
-
-  // 4. Staging Formulas & AI Rhetorical Formulas Purge
-  text = text
-    .replace(/\b(it'?s\s+)?not\s+just\s+about\s+([^,]+),\s*(it'?s\s+(also\s+)?about\s+)?/gi, "$2 and ")
-    .replace(/\b(it'?s\s+)?not\s+just\s+([^,]+),\s*(it'?s\s+(also\s+)?)/gi, "$2 and ")
-    .replace(/^at\s+its\s+core,\s*/i, "")
-    .replace(/^here'?s\s+the\s+thing[:,\s]*/i, "")
-    .replace(/^let\s+that\s+sink\s+in[:,\s]*/i, "")
-    .replace(/^in\s+a\s+world\s+where\s*/i, "")
-    .replace(/^the\s+reality\s+is[:,\s]*/i, "")
-    .replace(/^it'?s\s+almost\s+as\s+if\s*/i, "");
-
-  // 4b. Emoji handling
+  // Emoji handling
   const safeTake = String(userTake || "");
   if (allowEmoji === false) {
-    text = text.replace(/\p{Extended_Pictographic}/gu, "");
+    text = text.replace(/(?:\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*\u200D?)+|\p{Regional_Indicator}{2}/gu, "");
   } else {
     const allowedHype = new Set(safeTake.match(/[✨🚀🤝]/gu) || []);
     for (const emoji of ["✨", "🚀", "🤝"]) {
@@ -532,20 +763,7 @@ export function lintReply(
     }
   }
 
-  // 5. Strip hollow praise openers
-  text = text.replace(/^(great post|incredible insights?|love this|so sleek!?)[!,.]*\s*/i, "");
-
-  // 5b. Deterministic AI Tell & Buzzword Eradication
-  text = text
-    .replace(/\b(delve|tapestry|testament to|pivotal moment|evolving landscape|game-changer|beacon of|multifaceted|fosters|underscores)\b/gi, "")
-    .replace(/\bserves as a\b/gi, "is a")
-    .replace(/\bstands as a\b/gi, "is a")
-    .replace(/\bserves as\b/gi, "is")
-    .replace(/\bstands as\b/gi, "is")
-    .replace(/\bboasts\b/gi, "has")
-    .replace(/\bfeatures\b/gi, "has");
-
-  // 5c. Strip forced skeptical punchlines and stock internet clichés
+  // Strip forced skeptical punchlines and stock internet clichés
   const forcedClosers = [
     /\s*(?:and|but|so)?\s*(?:what'?s|where'?s|what is|where is) the catch\b[^.?!]*(?:[.?!]+)?\s*$/i,
     /\s*(?:and|but|so)?\s*nothing is ever free(?: on the internet)?\b[^.?!]*(?:[.?!]+)?\s*$/i,
@@ -556,36 +774,16 @@ export function lintReply(
     if (trimmed !== text && trimmed.length >= 20) text = trimmed;
   }
 
-  // 6. Safeguard for Question Posts: Never end with or deflect with a counter-question unless requested
-  if (isPostQuestion && !allowQuestion && text.includes("?")) {
-    let cleaned = text.replace(
-      /\s*\b(?:what|why|how|who|where|when|which|is it|is that|can|could|do you|would|anyone|are we|right|tell me)\b[^?]*\?\s*$/i,
-      ""
-    ).trim();
-
-    if (cleaned.endsWith("?")) {
-      const lastPunct = Math.max(cleaned.lastIndexOf("."), cleaned.lastIndexOf("!"));
-      if (lastPunct > 20) {
-        cleaned = cleaned.slice(0, lastPunct + 1).trim();
-      } else {
-        cleaned = cleaned.replace(/\?+$/, "");
-      }
-    }
-
-    if (cleaned.length >= 20) {
-      text = cleaned;
-    } else {
-      text = text.replace(/\?+$/, "");
-    }
-  }
-
-  // 7. Normalize whitespace and clean up double punctuation
+  // Normalize whitespace
   text = text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
-  text = text.replace(/,\s*,/g, ",").replace(/,\s*\./g, ".").replace(/\.\s*\./g, ".");
-
-  // 8. Clamp to character limit at sentence or word boundary if over limit
+  // Clamp to character limit at sentence or word boundary if over limit
   if (text.length > maxLen) {
-    const sentenceSlice = text.slice(0, maxLen);
+    let end = 0;
+    for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
+      if (end + segment.length > maxLen) break;
+      end += segment.length;
+    }
+    const sentenceSlice = text.slice(0, end);
     const lastPeriod = Math.max(
       sentenceSlice.lastIndexOf("."),
       sentenceSlice.lastIndexOf("?"),
@@ -603,7 +801,7 @@ export function lintReply(
     }
   }
 
-  text = text.replace(/^\[+/, "").replace(/\]+$/, "").trim();
+
   return text;
 }
 
@@ -612,41 +810,18 @@ export function lintReply(
  */
 export function calculateNovelty(newText: string, prevDrafts: string[] = []): number {
   if (!prevDrafts || prevDrafts.length === 0 || !newText) return 100;
-  const tokenize = (s: string) =>
-    (s || "")
-      .toLowerCase()
-      .replace(/[^\w\s]/g, "")
-      .split(/\s+/)
-      .filter(Boolean);
-  const newWords = tokenize(newText);
-  if (newWords.length < 3) return 100;
-
-  const newBigrams = new Set<string>();
-  for (let i = 0; i < newWords.length - 1; i++) {
-    newBigrams.add(`${newWords[i]}_${newWords[i + 1]}`);
+  const normalize = (value: string) => value.normalize("NFC").toLowerCase().trim().replace(/\s+/gu, " ");
+  const grams = (value: string) => {
+    const words = normalize(value).match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+    return new Set(words.length < 3 ? words : words.slice(1).map((word, i) => words[i] + " " + word));
+  };
+  const current = grams(newText);
+  let closest = 0;
+  for (const draft of prevDrafts) {
+    if (normalize(newText) === normalize(draft)) return 0;
+    const prior = grams(draft);
+    const shared = [...current].filter(g => prior.has(g)).length;
+    if (shared) closest = Math.max(closest, shared / (current.size + prior.size - shared));
   }
-
-  const prevBigrams = new Set<string>();
-  for (const prev of prevDrafts) {
-    const pw = tokenize(prev);
-    for (let i = 0; i < pw.length - 1; i++) {
-      prevBigrams.add(`${pw[i]}_${pw[i + 1]}`);
-    }
-  }
-
-  if (newBigrams.size === 0) return 100;
-
-  let overlap = 0;
-  for (const bg of newBigrams) {
-    if (prevBigrams.has(bg)) overlap++;
-  }
-
-  const prevOpeners = new Set(
-    prevDrafts.map((d) => tokenize(d)[0]).filter(Boolean)
-  );
-  const sameOpenerPenalty = prevOpeners.has(newWords[0]) ? 12 : 0;
-
-  const ratio = overlap / newBigrams.size;
-  const score = Math.round((1 - ratio) * 100) - sameOpenerPenalty;
-  return Math.max(50, Math.min(100, score));
+  return Math.round(100 * (1 - closest));
 }

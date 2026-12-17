@@ -10,6 +10,7 @@ export interface Bindings {
   CLERK_PEM_PUBLIC_KEY?: string;
   GROQ_API_KEYS?: string; // Comma-separated list of up to 5 Groq keys
   GROQ_API_KEY?: string;
+  REPLY_REPAIR_ENABLED?: string;
   GROQ_MODEL?: string;
   ENHANCEMENT_GROQ_MODEL?: string;
   NVIDIA_API_KEY?: string;

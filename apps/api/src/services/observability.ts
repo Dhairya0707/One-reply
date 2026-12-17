@@ -345,7 +345,7 @@ export function emitLangfuseMetadata(
   if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY) return;
   const baseUrl = (env.LANGFUSE_BASE_URL || "https://cloud.langfuse.com").replace(/\/$/, "");
   const auth = btoa(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`);
-  const logContent = env.LANGFUSE_LOG_CONTENT === "true";
+  const logContent = canLogContent(env);
   const nowMs = Date.now();
   const rootStartMs = meta.startedAtMs ?? Math.max(0, nowMs - Math.max(0, meta.latencyMs));
   const rootEndMs = Math.max(rootStartMs, meta.endedAtMs ?? nowMs);
@@ -674,7 +674,7 @@ export function emitLangfuseScore(
   if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !score.traceId) return;
   const baseUrl = (env.LANGFUSE_BASE_URL || "https://cloud.langfuse.com").replace(/\/$/, "");
   const auth = btoa(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`);
-  const logContent = env.LANGFUSE_LOG_CONTENT === "true";
+  const logContent = canLogContent(env);
 
   const body = {
     id: score.scoreId,
@@ -712,4 +712,8 @@ export function emitLangfuseScore(
   if (waitUntil) {
     waitUntil(task);
   }
+}
+
+export function canLogContent(env: { ENVIRONMENT?: string; LANGFUSE_LOG_CONTENT?: string }) {
+  return env.LANGFUSE_LOG_CONTENT === "true";
 }

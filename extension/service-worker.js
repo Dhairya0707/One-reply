@@ -936,7 +936,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const data = await res.json();
       if (method === "PUT") {
         const tabs = await chrome.tabs.query({});
-        const allowedOrigins = new Set([DEFAULT_WEB_APP_ORIGIN, "http://localhost:3000", "http://127.0.0.1:3000"]);
+        const allowedOrigins = new Set([DEFAULT_WEB_APP_ORIGIN]);
         for (const tab of tabs) {
           try {
             if (tab.id && allowedOrigins.has(new URL(tab.url).origin)) {
@@ -974,7 +974,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const data = await res.json();
       if (method === "PUT") {
         const tabs = await chrome.tabs.query({});
-        const origins = new Set([DEFAULT_WEB_APP_ORIGIN, "http://localhost:3000", "http://127.0.0.1:3000"]);
+        const origins = new Set([DEFAULT_WEB_APP_ORIGIN]);
         for (const tab of tabs) {
           try {
             if (tab.id && origins.has(new URL(tab.url).origin)) {

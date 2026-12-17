@@ -8,6 +8,7 @@
  */
 
 export interface GroqCallOptions {
+  maxAttempts?: number;
   prompt: string;
   imageUrl?: string | null;
   imageUrls?: string[];
@@ -218,7 +219,7 @@ class GroqKeyPool {
     };
 
     let lastError: any = null;
-    const attempts = Math.max(this.keys.length, 1);
+    const attempts = Math.min(options.maxAttempts ?? Infinity, Math.max(this.keys.length, 1));
     for (let attempt = 0; attempt < attempts; attempt++) {
       const keyInfo = this.getHealthyKey();
       if (!keyInfo) break;

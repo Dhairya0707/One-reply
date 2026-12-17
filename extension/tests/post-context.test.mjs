@@ -119,3 +119,8 @@ test("recovers the Jensen caption only from metadata for the current post", () =
   assert.equal(recoverFocalCaption("Actual text from the page", metadata), "Actual text from the page");
   assert.equal(recoverFocalCaption(metadata.authorName, { ...metadata, postId: "99" }), "");
 });
+
+test("an unloaded focal image cannot be replaced by a parent's image", () => {
+  const payload = replyContextPayload({hasImage:true, images:[], parentImageUrl:"https://pbs.twimg.com/media/parent.jpg"});
+  assert.deepEqual(payload.imageUrls, []);
+});

@@ -1,3 +1,5 @@
+import { draftContext } from "./core/draft-context.js";
+import { sanitizeReplyText } from "./core/reply-text.js";
 import { getReplyTargetId, replyContextPayload } from "./core/post-context.js";
 import { mountReplyMemory } from "./core/reply-memory.js";
 import { mountReplyFeedback } from "./core/reply-feedback.js";
@@ -465,12 +467,11 @@ let creditsLeft = 20;
 let refineLeft = null;
 const WEB_APP_URL =
   document.querySelector('meta[name="onereply-web-app-url"]')?.content ||
-  "http://localhost:3000";
+  "https://onereply.cc.cd";
 let userPlan = "free";
 let userEmail = "";
 let isDrafting = false;
 let draftGeneration = 0;
-let activeTimers = [];
 let hasVoiceProfile = false;
 let liveWebAvailable = false;
 
@@ -962,7 +963,7 @@ document.addEventListener("keydown", (e) => {
 // -----------------------------------------------------------------------------
 // 6. DRAFT REVISION HISTORY (Undo / Redo)
 // -----------------------------------------------------------------------------
-function commitDraftToHistory(newText, outputId) {
+function commitDraftToHistory(newText, outputId, take = draftHistory[historyIndex]?.take || "") {
   if (!newText || typeof newText !== "string") return;
   const trimmed = newText.trim();
   if (!trimmed) return;
@@ -970,7 +971,7 @@ function commitDraftToHistory(newText, outputId) {
 
   // Discard forward redo history if branching
   draftHistory = draftHistory.slice(0, historyIndex + 1);
-  draftHistory.push({ text: trimmed, outputId });
+  draftHistory.push({ text: trimmed, outputId, take });
   historyIndex = draftHistory.length - 1;
   updateHistoryUI();
 }
@@ -997,7 +998,16 @@ function redoDraft() {
   showToast(`Restored revision ${historyIndex + 1} of ${draftHistory.length}`);
 }
 
+$("forget-angle").addEventListener("click", () => {
+  if (isDrafting) return;
+  for (const entry of draftHistory) entry.take = "";
+  updateHistoryUI();
+  showToast("Saved angle cleared");
+});
+
 function updateHistoryUI() {
+  $("forget-angle").classList.toggle("hidden", !draftHistory[historyIndex]?.take);
+  $("signal-meta").classList.toggle("hidden", Boolean(draftHistory[historyIndex]?.take));
   showDraftFeedback(draftHistory[historyIndex]?.outputId);
   const undoBtn = $("undo-btn");
   const redoBtn = $("redo-btn");
@@ -1073,19 +1083,198 @@ function extractHeuristicTakeaway(text) {
   return first.slice(0, 45) + "…";
 }
 
-function renderPost(post, { skipAutoStart = false } = {}) {
+function setDraftingControlsDisabled(disabled) {
+  const generateBtn = $("generate-btn");
+  if (generateBtn) {
+    generateBtn.disabled = disabled;
+    generateBtn.setAttribute("aria-busy", String(disabled));
+    generateBtn.textContent = disabled ? "Drafting…" : "Draft reply";
+  }
+  const insertBtn = $("insert-btn");
+  if (insertBtn) {
+    insertBtn.disabled = disabled || isInsertingReply;
+    insertBtn.setAttribute("aria-busy", String(disabled));
+  }
+  const copyBtn = $("copy-btn");
+  if (copyBtn) copyBtn.disabled = disabled;
+  const regenBtn = $("regen-btn");
+  if (regenBtn) regenBtn.disabled = disabled;
+  const angleSubmit = $("angle-submit");
+  if (angleSubmit) angleSubmit.disabled = disabled;
+  document.querySelectorAll("[data-refine]").forEach((button) => {
+    button.disabled = disabled;
+    if (!disabled) button.classList.remove("is-loading");
+  });
+  updateHistoryUI();
+}
+
+const NOTICE_X_ICON =
+  '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>';
+
+function setNoticeCta({ label, target = "", action = "open-url", tabId = "", showXIcon = false, hidden = false }) {
+  const cta = $("notice-cta");
+  if (!cta) return;
+  cta.classList.toggle("hidden", hidden);
+  cta.dataset.action = action;
+  if (target) cta.dataset.target = target;
+  else delete cta.dataset.target;
+  if (tabId) cta.dataset.tabId = String(tabId);
+  else delete cta.dataset.tabId;
+  cta.textContent = "";
+  if (showXIcon) {
+    cta.insertAdjacentHTML("beforeend", NOTICE_X_ICON);
+  }
+  const span = document.createElement("span");
+  span.textContent = label;
+  cta.appendChild(span);
+}
+
+const DEMO_TONE_REPLIES = {
+  casual: "Give it five minutes before production wakes up.",
+  witty: "Famous last words before a user finds a button you forgot existed.",
+  bold: "Shipping at 2am takes guts. Just keep rollback one keystroke away.",
+  question: "What broke first once real users clicked around?",
+};
+
+function setNoticeStatus(text, tone = "neutral") {
+  const pill = $("notice-status-pill");
+  const label = $("notice-status-text");
+  if (!pill || !label) return;
+  if (!text || tone === "hidden") {
+    pill.classList.add("hidden");
+    pill.removeAttribute("data-tone");
+    return;
+  }
+  pill.classList.remove("hidden");
+  pill.dataset.tone = tone;
+  label.textContent = text;
+}
+
+function formatXTabLabel(tab) {
+  const rawTitle = String(tab?.title || "")
+    .replace(/^\(\d+\)\s*/, "")
+    .replace(/\s+\/\s*(X|Twitter)\s*$/i, "")
+    .trim();
+  let pathLabel = "x.com";
+  try {
+    const parsed = new URL(tab?.url || "https://x.com");
+    const statusMatch = parsed.pathname.match(/^\/([^/]+)\/status\/(\d+)/i);
+    if (statusMatch) {
+      pathLabel = `@${statusMatch[1]} · Post`;
+    } else if (/^\/home/i.test(parsed.pathname)) {
+      pathLabel = "Home timeline";
+    } else if (/^\/notifications/i.test(parsed.pathname)) {
+      pathLabel = "Notifications";
+    } else if (/^\/i\/bookmarks/i.test(parsed.pathname)) {
+      pathLabel = "Bookmarks";
+    } else if (parsed.pathname && parsed.pathname !== "/") {
+      pathLabel = `x.com${parsed.pathname}`;
+    }
+  } catch {
+    pathLabel = "x.com";
+  }
+  return {
+    title: rawTitle || pathLabel,
+    sub: pathLabel,
+  };
+}
+
+async function findOpenXTabs() {
+  try {
+    const tabs = await chrome.tabs?.query?.({
+      url: ["https://x.com/*", "https://twitter.com/*"],
+    });
+    if (!Array.isArray(tabs) || tabs.length === 0) return [];
+    return [...tabs].sort((a, b) => {
+      const aPost = /\/status\/\d+/i.test(a.url || "") ? 1 : 0;
+      const bPost = /\/status\/\d+/i.test(b.url || "") ? 1 : 0;
+      return bPost - aPost;
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function focusChromeTab(tabId) {
+  try {
+    const targetTab = await chrome.tabs.update(tabId, { active: true });
+    if (targetTab?.windowId) {
+      await chrome.windows?.update?.(targetTab.windowId, { focused: true });
+    }
+    await refreshPost(targetTab);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function renderOpenXTabsList(tabs) {
+  const wrapper = $("notice-open-tabs");
+  const list = $("notice-open-tabs-list");
+  if (!wrapper || !list) return;
+  list.textContent = "";
+  const visibleTabs = (tabs || []).slice(0, 2);
+  if (visibleTabs.length === 0) {
+    wrapper.classList.add("hidden");
+    return;
+  }
+  for (const tab of visibleTabs) {
+    if (!tab?.id) continue;
+    const { title, sub } = formatXTabLabel(tab);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "notice-tab-item";
+    btn.dataset.tabId = String(tab.id);
+
+    const main = document.createElement("span");
+    main.className = "notice-tab-main";
+
+    const badge = document.createElement("span");
+    badge.className = "notice-tab-badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.innerHTML = NOTICE_X_ICON;
+
+    const meta = document.createElement("span");
+    meta.className = "notice-tab-meta";
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "notice-tab-title";
+    titleEl.textContent = title;
+
+    const subEl = document.createElement("span");
+    subEl.className = "notice-tab-sub";
+    subEl.textContent = sub;
+
+    meta.append(titleEl, subEl);
+    main.append(badge, meta);
+
+    const jump = document.createElement("span");
+    jump.className = "notice-tab-jump";
+    jump.textContent = "Jump ↗";
+
+    btn.append(main, jump);
+    btn.addEventListener("click", async () => {
+      const ok = await focusChromeTab(tab.id);
+      if (!ok) chrome.tabs.create({ url: tab.url || "https://x.com/home" });
+    });
+    list.appendChild(btn);
+  }
+  wrapper.classList.toggle("hidden", list.children.length === 0);
+}
+
+function renderPost(post, { skipAutoStart = false, resetDraft = false, tabContext = null } = {}) {
   currentPost = post;
   $("context-card").classList.toggle("hidden", !post?.text);
   const newPostId =
     post?.id || post?.url || (post?.text ? post.text.slice(0, 50) : null);
-  if (newPostId !== currentPostId) {
+  if (resetDraft || newPostId !== currentPostId) {
     currentPostId = newPostId;
     postRevision++;
     draftGeneration++;
     chrome.runtime.sendMessage({ type: "CANCEL_DRAFT" })?.catch?.(() => {});
     lastDraftedPostId = null;
     isDrafting = false;
-    clearTimers();
+    draftTextarea.readOnly = false;
     clearTimeout(manualEditTimer);
     draftHistory = [];
     historyIndex = -1;
@@ -1093,12 +1282,7 @@ function renderPost(post, { skipAutoStart = false } = {}) {
     if (angleInput) angleInput.value = "";
     $("drafting-overlay")?.classList.add("hidden");
     if ($("draft-timing")) $("draft-timing").textContent = "";
-    if ($("insert-btn")) $("insert-btn").disabled = false;
-    document.querySelectorAll("[data-refine]").forEach((button) => {
-      button.disabled = false;
-      button.classList.remove("is-loading");
-    });
-    updateHistoryUI();
+    setDraftingControlsDisabled(false);
     showDraftFeedback(undefined);
     syncAnglePlaceholder();
     autoResizeAngleInput();
@@ -1273,39 +1457,105 @@ function renderPost(post, { skipAutoStart = false } = {}) {
 
   // 5. Update notice overlay visibility
   const noticeOverlay = $("notice-overlay");
-  const draftingOverlay = $("drafting-overlay");
+  const noticeOpenTabs = $("notice-open-tabs");
+  const noticeDemo = $("notice-demo");
+  const noticeQuickLinks = $("notice-quick-links");
+  const retryBtn = $("btn-retry-post");
 
-  $("btn-retry-post").classList.add("hidden");
+  retryBtn?.classList.add("hidden");
+  noticeOpenTabs?.classList.add("hidden");
+  noticeDemo?.classList.add("hidden");
+  noticeQuickLinks?.classList.add("hidden");
   if (!accountReady) {
+    setNoticeStatus("Syncing workspace", "neutral");
     $("notice-title").textContent = "Loading account…";
+    if ($("notice-sub")) $("notice-sub").textContent = "";
+    setNoticeCta({ label: "", hidden: true });
     return;
   }
   if (isGuest) {
     if (noticeOverlay) {
       noticeOverlay.classList.remove("hidden");
+      setNoticeStatus("20 free daily drafts", "neutral");
       $("notice-title").textContent = "Draft your first reply";
       $("notice-sub").textContent =
         "Sign in for 20 free AI actions a day. Review each reply before you post it on X.";
-      $("notice-cta").textContent = "Sign in to OneReply";
-      $("notice-cta").dataset.target =
-        `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
-      $("notice-cta")?.classList.remove("hidden");
+      setNoticeCta({
+        label: "Sign in to OneReply",
+        target: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`,
+        action: "open-url",
+      });
       $("btn-guest-paste-token")?.classList.remove("hidden");
     }
     if (draftTextarea) draftTextarea.classList.add("opacity-0");
   } else if (!post || !post.text) {
     if (noticeOverlay) {
       noticeOverlay.classList.remove("hidden");
-      $("notice-title").textContent = "Choose a post on X";
-      $("notice-sub").textContent =
-        autoStartEnabled
-          ? "Open a post and OneReply will draft a reply here for you to review."
-          : "Open a post, then select Draft reply here. You can add your own angle first.";
-      $("notice-cta").textContent = "Open X";
-      $("notice-cta").dataset.target = "https://x.com/home";
-      $("notice-cta").classList.remove("hidden");
-      $("btn-retry-post").classList.remove("hidden");
       $("btn-guest-paste-token")?.classList.add("hidden");
+      if (tabContext?.isXTab && tabContext.connectionError) {
+        setNoticeStatus("Reconnect needed", "warn");
+        $("notice-title").textContent = "Reconnect to X";
+        $("notice-sub").textContent =
+          "Reload this X tab once so OneReply can read the active post.";
+        setNoticeCta({
+          label: "Reload X tab",
+          action: "reload-tab",
+          tabId: tabContext.tabId || "",
+          showXIcon: true,
+        });
+        retryBtn?.classList.remove("hidden");
+      } else if (tabContext?.isXTab) {
+        setNoticeStatus("Listening on X", "neutral");
+        $("notice-title").textContent = "Tap any post on X";
+        $("notice-sub").textContent = autoStartEnabled
+          ? "Open a thread or click Reply on X, and OneReply drafts here."
+          : "Open a thread or click Reply on X, then scan this tab.";
+        noticeDemo?.classList.remove("hidden");
+        noticeQuickLinks?.classList.remove("hidden");
+        setNoticeCta({
+          label: "Check active tab",
+          action: "rescan",
+        });
+      } else {
+        setNoticeStatus("Standing by", "neutral");
+        $("notice-title").textContent = "Bring an X post into focus";
+        $("notice-sub").textContent = autoStartEnabled
+          ? "Jump to X and open any post. OneReply drafts a reply automatically."
+          : "Jump to X and open any post to start crafting your reply.";
+        noticeDemo?.classList.remove("hidden");
+        noticeQuickLinks?.classList.remove("hidden");
+        setNoticeCta({
+          label: "Open X",
+          target: "https://x.com/home",
+          action: "open-url",
+          showXIcon: true,
+        });
+        retryBtn?.classList.remove("hidden");
+        const revisionAtCheck = postRevision;
+        findOpenXTabs().then((openXTabs) => {
+          if (
+            revisionAtCheck !== postRevision ||
+            isGuest ||
+            (currentPost && currentPost.text) ||
+            openXTabs.length === 0
+          ) {
+            return;
+          }
+          const primaryTab = openXTabs[0];
+          const hasPost = /\/status\/\d+/i.test(primaryTab.url || "");
+          setNoticeStatus(
+            hasPost ? "X post open in Chrome" : "X tab ready in Chrome",
+            "good",
+          );
+          renderOpenXTabsList(openXTabs);
+          setNoticeCta({
+            label: hasPost ? "Return to X post" : "Switch to X tab",
+            action: "focus-x",
+            tabId: primaryTab.id,
+            showXIcon: true,
+          });
+        });
+      }
     }
     if (draftTextarea) draftTextarea.classList.add("opacity-0");
   } else {
@@ -1372,11 +1622,14 @@ let refreshRequest = 0;
 
 async function refreshPost(preloadedTab = null) {
   const request = ++refreshRequest;
+  let activeXTabId = null;
+  let isXTab = false;
   try {
     const tab = preloadedTab || (await getActiveTab());
-    const isXTab = Boolean(
+    isXTab = Boolean(
       tab?.url && /^https:\/\/(x|twitter)\.com\//i.test(tab.url),
     );
+    activeXTabId = tab?.id || null;
     if (tab?.id && isXTab) {
       const response = await sendTabMessage(tab.id, {
         type: "GET_POST",
@@ -1395,47 +1648,59 @@ async function refreshPost(preloadedTab = null) {
     }
   } catch (err) {
     if (request !== refreshRequest) return;
-    renderPost(null);
-    if (!isGuest && $("notice-sub")) {
-      $("notice-sub").textContent = "Refresh the X tab to reconnect OneReply.";
-    }
+    renderPost(null, {
+      tabContext: { isXTab, tabId: activeXTabId, connectionError: isXTab },
+    });
     return;
   }
-  if (request === refreshRequest) renderPost(null);
+  if (request === refreshRequest) {
+    renderPost(null, {
+      tabContext: { isXTab, tabId: activeXTabId, connectionError: false },
+    });
+  }
 }
 
 // -----------------------------------------------------------------------------
 // 8. DRAFT GENERATION ENGINE (Real Cloudflare Worker API)
 // -----------------------------------------------------------------------------
-function clearTimers() {
-  activeTimers.forEach((id) => {
-    clearTimeout(id);
-    clearInterval(id);
-  });
-  activeTimers = [];
-  const polarityLayer = $("polarity-text-layer");
-  if (polarityLayer) {
-    polarityLayer.classList.add("hidden");
-    polarityLayer.innerHTML = "";
-  }
+function presentDraft(text, outputId, take) {
+  text = sanitizeReplyText(text);
+  draftTextarea.value = text;
+  draftTextarea.scrollTop = 0;
+  draftTextarea.classList.remove("opacity-0");
+  updateCharMetrics();
+  commitDraftToHistory(text, outputId, take);
 }
 
 function showDailyLimitNotice() {
   const overlay = $("notice-overlay");
   if (overlay) overlay.classList.remove("hidden");
+  $("notice-open-tabs")?.classList.add("hidden");
+  $("notice-demo")?.classList.add("hidden");
+  $("notice-quick-links")?.classList.add("hidden");
+  $("btn-retry-post")?.classList.add("hidden");
+  setNoticeStatus("Daily limit reached", "warn");
   if ($("notice-title"))
     $("notice-title").textContent = "Today's drafting limit is used";
   if ($("notice-sub"))
     $("notice-sub").textContent =
       "Daily allowance resets at midnight UTC. Upgrade to Creator for 500/day.";
-  if ($("notice-cta")) {
-    $("notice-cta").classList.remove("hidden");
-    $("notice-cta").textContent = "Open Dashboard";
-    $("notice-cta").dataset.target =
-      `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`;
-  }
+  setNoticeCta({
+    label: "Open Dashboard",
+    target: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`,
+    action: "open-url",
+  });
   $("btn-guest-paste-token")?.classList.add("hidden");
   if (draftTextarea) draftTextarea.classList.add("opacity-0");
+}
+
+function beginDraftEdit() {
+  clearTimeout(manualEditTimer);
+  const text = draftTextarea.value.trim();
+  if (text && text !== draftHistory[historyIndex]?.text) commitDraftToHistory(text);
+  draftTextarea.readOnly = true;
+  isDrafting = true;
+  setDraftingControlsDisabled(true);
 }
 
 async function generateReply(customAngle = null) {
@@ -1453,7 +1718,8 @@ async function generateReply(customAngle = null) {
     return;
   }
   if (isDrafting) return;
-  isDrafting = true;
+  beginDraftEdit();
+  const context = draftContext(draftHistory, historyIndex, customAngle || angleInput?.value || "");
   const generation = ++draftGeneration;
   const revision = postRevision;
   const requestId = crypto.randomUUID();
@@ -1478,11 +1744,9 @@ async function generateReply(customAngle = null) {
   }
 
   if (generation !== draftGeneration || revision !== postRevision) return;
-  clearTimers();
   setShaderState("generating");
 
   const draftingOverlay = $("drafting-overlay");
-  const polarityLayer = $("polarity-text-layer");
   const noticeOverlay = $("notice-overlay");
   const statusPillText = $("status-pill-text");
   const timingEl = $("draft-timing");
@@ -1491,10 +1755,6 @@ async function generateReply(customAngle = null) {
   if (noticeOverlay) noticeOverlay.classList.add("hidden");
   if (draftTextarea) draftTextarea.classList.add("opacity-0");
   if (draftingOverlay) draftingOverlay.classList.remove("hidden");
-  if (polarityLayer) {
-    polarityLayer.classList.add("hidden");
-    polarityLayer.innerHTML = "";
-  }
   const isVideoContext = Boolean(currentPost?.hasVideo || currentPost?.isGif);
   const isLiveWebActive = Boolean(liveWebAvailable && params.features.liveWeb);
   if (statusPillText)
@@ -1511,13 +1771,12 @@ async function generateReply(customAngle = null) {
       : isLiveWebActive
         ? "Searching web..."
         : "Drafting...";
-  if (insertBtn) insertBtn.disabled = true;
 
   const startTime = performance.now();
 
   const payload = {
     ...replyContextPayload(currentPost),
-    take: customAngle || angleInput?.value.trim() || "",
+    ...context,
     tone: params.tone,
     style: params.style,
     length: params.length,
@@ -1530,7 +1789,6 @@ async function generateReply(customAngle = null) {
     humanTone: params.features.human,
     contextAware: params.features.context,
     liveWeb: isLiveWebActive,
-    previousDrafts: draftHistory.slice(-4).map(entry => entry.text),
   };
 
   let contextTabId = null;
@@ -1558,13 +1816,14 @@ async function generateReply(customAngle = null) {
       sendTabMessage(contextTabId, { type: "CLEAR_GENERATION_CONTEXT" }).catch(
         () => {},
       );
-    if (res?.cancelled || generation !== draftGeneration || revision !== postRevision) return;
+    if (generation !== draftGeneration || revision !== postRevision) return;
     isDrafting = false;
+    draftTextarea.readOnly = false;
     setShaderState("settled");
     if (draftingOverlay) draftingOverlay.classList.add("hidden");
-    if (insertBtn) insertBtn.disabled = false;
+    setDraftingControlsDisabled(false);
 
-    const error = runtimeError || res?.error;
+    const error = runtimeError || res?.error || (res?.cancelled && "Draft cancelled");
     if (error) {
       if (timingEl) timingEl.textContent = "Failed";
       showToast(error);
@@ -1593,49 +1852,7 @@ async function generateReply(customAngle = null) {
     const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
     if (timingEl) timingEl.textContent = `${elapsed}s`;
 
-    // Polarity stream animation
-    if (polarityLayer && replyText) {
-      polarityLayer.classList.remove("hidden");
-      polarityLayer.innerHTML = "";
-      if (draftTextarea) draftTextarea.value = "";
-
-      const words = replyText.split(" ");
-      let idx = 0;
-      const streamId = setInterval(() => {
-        if (idx < words.length) {
-          const word = words[idx];
-          const isEven = idx % 2 === 0;
-          const poleClass = isEven ? "polarity-north" : "polarity-south";
-
-          const span = document.createElement("span");
-          span.className = `polarity-token ${poleClass}`;
-          span.textContent = (idx === 0 ? "" : " ") + word;
-          polarityLayer.appendChild(span);
-
-          if (draftTextarea)
-            draftTextarea.value += (idx === 0 ? "" : " ") + word;
-          idx++;
-          updateCharMetrics();
-        } else {
-          clearInterval(streamId);
-          setTimeout(() => {
-            if (revision !== postRevision) return;
-            polarityLayer.classList.add("hidden");
-            if (draftTextarea) {
-              draftTextarea.value = replyText;
-              draftTextarea.classList.remove("opacity-0");
-            }
-          }, 350);
-        }
-      }, 35);
-      activeTimers.push(streamId);
-    } else if (draftTextarea) {
-      draftTextarea.value = replyText;
-      draftTextarea.classList.remove("opacity-0");
-      updateCharMetrics();
-    }
-
-    commitDraftToHistory(replyText, res.outputId);
+    presentDraft(replyText, res.outputId, payload.take);
     if (res?.usage && typeof res.usage.remaining === "number") {
       creditsLeft = res.usage.remaining;
       updateCreditsUI();
@@ -1666,25 +1883,22 @@ async function refineDraft(mode, instruction = "") {
     return;
   }
 
-  isDrafting = true;
+  beginDraftEdit();
+  const generation = ++draftGeneration;
   const revision = postRevision;
   setShaderState("generating");
   const startTime = performance.now();
   const timingEl = $("draft-timing");
   const draftingOverlay = $("drafting-overlay");
-  const polarityLayer = $("polarity-text-layer");
   const insertBtn = $("insert-btn");
   const refineChips = [...document.querySelectorAll("[data-refine]")];
   const activeChip = refineChips.find((b) => b.dataset.refine === mode);
 
-  // Hold the refine controls until the streamed preview settles, otherwise a
-  // second refinement can read a half-written draft out of the textarea.
+  // Release the editor on both success and failure.
   const finishRefine = () => {
     isDrafting = false;
-    refineChips.forEach((b) => {
-      b.disabled = false;
-      b.classList.remove("is-loading");
-    });
+    draftTextarea.readOnly = false;
+    setDraftingControlsDisabled(false);
   };
 
   const isVideoContext = Boolean(currentPost?.hasVideo || currentPost?.isGif);
@@ -1705,9 +1919,7 @@ async function refineDraft(mode, instruction = "") {
         : "Refining...";
   if (draftingOverlay) draftingOverlay.classList.remove("hidden");
   if (draftTextarea) draftTextarea.classList.add("opacity-0");
-  if (insertBtn) insertBtn.disabled = true;
   refineChips.forEach((b) => {
-    b.disabled = true;
     b.classList.toggle("is-loading", b === activeChip);
   });
 
@@ -1723,15 +1935,14 @@ async function refineDraft(mode, instruction = "") {
     humanTone: params.features.human,
     contextAware: params.features.context,
     liveWeb: isLiveWebActive,
-    previousDrafts: draftHistory.slice(-4).map(entry => entry.text),
+    previousDrafts: draftContext(draftHistory, historyIndex).previousDrafts,
   };
 
   chrome.runtime.sendMessage({ type: "REFINE_REPLY", requestId: crypto.randomUUID(), ...payload }, (res) => {
     const error = chrome.runtime.lastError?.message || res?.error;
-    if (res?.cancelled || revision !== postRevision) return;
+    if (generation !== draftGeneration || revision !== postRevision) return;
     setShaderState("settled");
     if (draftingOverlay) draftingOverlay.classList.add("hidden");
-    if (insertBtn) insertBtn.disabled = false;
 
     const newText = res?.text?.trim();
     if (error || !newText) {
@@ -1748,54 +1959,8 @@ async function refineDraft(mode, instruction = "") {
     const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
     if (timingEl) timingEl.textContent = `${elapsed}s`;
 
-    if (polarityLayer) {
-      polarityLayer.classList.remove("hidden");
-      polarityLayer.innerHTML = "";
-      if (draftTextarea) draftTextarea.value = "";
-
-      const words = newText.split(" ");
-      let idx = 0;
-      const streamId = setInterval(() => {
-        if (idx < words.length) {
-          const word = words[idx];
-          const poleClass = idx % 2 === 0 ? "polarity-north" : "polarity-south";
-          const span = document.createElement("span");
-          span.className = `polarity-token ${poleClass}`;
-          span.textContent = (idx === 0 ? "" : " ") + word;
-          polarityLayer.appendChild(span);
-
-          if (draftTextarea) {
-            draftTextarea.value += (idx === 0 ? "" : " ") + word;
-          }
-          idx++;
-          updateCharMetrics();
-        } else {
-          clearInterval(streamId);
-          activeTimers = activeTimers.filter((id) => id !== streamId);
-          setTimeout(() => {
-            if (revision !== postRevision) return;
-            polarityLayer.classList.add("hidden");
-            if (draftTextarea) {
-              draftTextarea.value = newText;
-              draftTextarea.scrollTop = 0;
-              draftTextarea.classList.remove("opacity-0");
-            }
-            finishRefine();
-          }, 350);
-        }
-      }, 35);
-      activeTimers.push(streamId);
-    } else if (draftTextarea) {
-      draftTextarea.value = newText;
-      draftTextarea.scrollTop = 0;
-      draftTextarea.classList.remove("opacity-0");
-      updateCharMetrics();
-      finishRefine();
-    } else {
-      finishRefine();
-    }
-
-    commitDraftToHistory(newText, res.outputId);
+    finishRefine();
+    presentDraft(newText, res.outputId);
     if (res?.usage && typeof res.usage.remaining === "number") {
       refineLeft = res.usage.remaining;
     } else if (typeof refineLeft === "number" && refineLeft > 0) {
@@ -1843,7 +2008,7 @@ function submitAngle() {
 // -----------------------------------------------------------------------------
 let isInsertingReply = false;
 async function insertReply() {
-  if (isInsertingReply || !$("polarity-text-layer").classList.contains("hidden")) return;
+  if (isInsertingReply || isDrafting) return;
   const text = draftTextarea?.value.trim();
   if (!text) {
     showToast("No draft to insert");
@@ -1902,7 +2067,7 @@ async function insertReply() {
     // Release the insertion lock after frame settles to prevent bounce
     setTimeout(() => {
       isInsertingReply = false;
-      if (insertBtn) insertBtn.disabled = false;
+      if (insertBtn) insertBtn.disabled = isDrafting;
     }, 200);
   }
 }
@@ -2284,11 +2449,68 @@ $("btn-guest-paste-token")?.addEventListener("click", () => {
   toggleAccountSheet(true, $("input-manual-token"));
 });
 
-$("notice-cta")?.addEventListener("click", () => {
+$("notice-cta")?.addEventListener("click", async () => {
+  const cta = $("notice-cta");
+  const action = cta?.dataset.action || "open-url";
+  const tabId = Number(cta?.dataset.tabId || 0);
+  if (action === "rescan") {
+    await refreshPost();
+    return;
+  }
+  if (action === "reload-tab" && tabId) {
+    try {
+      await chrome.tabs.reload(tabId);
+      setTimeout(() => refreshPost(), 900);
+      return;
+    } catch {
+      /* Fall back to opening X below. */
+    }
+  }
+  if (action === "focus-x" && tabId) {
+    if (await focusChromeTab(tabId)) return;
+  }
   chrome.tabs.create({
     url:
-      $("notice-cta").dataset.target ||
+      cta?.dataset.target ||
       `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`,
+  });
+});
+
+document.querySelectorAll("[data-demo-tone]").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    const toneKey = tabBtn.dataset.demoTone;
+    const reply = DEMO_TONE_REPLIES[toneKey];
+    if (!reply) return;
+    document.querySelectorAll("[data-demo-tone]").forEach((btn) => {
+      const active = btn === tabBtn;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    const replyEl = $("notice-demo-reply");
+    if (replyEl) {
+      replyEl.style.opacity = "0.35";
+      requestAnimationFrame(() => {
+        replyEl.textContent = reply;
+        replyEl.style.opacity = "1";
+      });
+    }
+  });
+});
+
+document.querySelectorAll("[data-x-url]").forEach((pill) => {
+  pill.addEventListener("click", async () => {
+    const url = pill.dataset.xUrl;
+    if (!url) return;
+    try {
+      const tab = await getActiveTab();
+      if (tab?.id && tab.url && /^https:\/\/(x|twitter)\.com\//i.test(tab.url)) {
+        await chrome.tabs.update(tab.id, { url });
+        return;
+      }
+    } catch {
+      /* Open a new tab if active tab lookup fails. */
+    }
+    chrome.tabs.create({ url });
   });
 });
 $("btn-open-web-dashboard")?.addEventListener("click", () => {
@@ -3753,7 +3975,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     return change && preferenceAccountId(change.oldValue) !== preferenceAccountId(change.newValue);
   })) {
     resetReplyMemory();
-    draftHistory = draftHistory.map(({ text }) => ({ text }));
+    renderPost(currentPost, { skipAutoStart: true, resetDraft: true });
     showDraftFeedback(undefined);
   }
   if (

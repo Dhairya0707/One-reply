@@ -11,7 +11,7 @@ import {
   buildLiveWebSearchStep,
   buildReplyMemoryStep,
   buildVideoResolveStep,
-  emitLangfuseMetadata,
+  canLogContent, emitLangfuseMetadata,
   type TelemetrySpanStep,
 } from "../services/observability";
 import { resolveXVideoAsset } from "../services/x-video";
@@ -21,6 +21,8 @@ import {
   isQuestionPost,
   NATURAL_REPLY_RULES,
   MEDIA_PREMISE_RULES,
+  PLAY_ALONG_RULE,
+  CODED_REPLY_RULE,
   USER_MEANING_RULES,
   USER_STEERING_RULES,
   resolveLengthConstraints,
@@ -205,40 +207,53 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   const isPostQ = isQuestionPost(body.post);
   const lengthInfo = resolveLengthConstraints(body.length, isPostQ && body.action !== "question", body.post);
 
-  let userProfile = "";
-  let userGuidance = "";
-  if (body.useMyVoice && db) {
-    const voiceRow: any = await db
-      .prepare(`SELECT profile_markdown, custom_guidance FROM voice_profiles WHERE user_id = ?`)
-      .bind(userId)
-      .first();
-
-    if (voiceRow) {
-      userProfile = voiceRow.profile_markdown || "";
-      userGuidance = voiceRow.custom_guidance || "";
-    }
-  }
+  const voiceTask = body.useMyVoice && db
+    ? db.prepare("SELECT profile_markdown, custom_guidance FROM voice_profiles WHERE user_id = ?")
+        .bind(userId).first<{ profile_markdown: string; custom_guidance: string }>()
+    : Promise.resolve(null);
 
   const startedMs = Date.now();
-  const logContent = c.env.LANGFUSE_LOG_CONTENT === "true";
+  const logContent = canLogContent(c.env);
+  const webTask = body.liveWeb && isLiveWebSearchEnabled(c.env)
+    ? searchLiveWeb(c.env, {
+        postId: body.postId,
+        post: body.post,
+        quoteContext: body.quoteContext,
+        cardTitle: body.cardTitle,
+        linkDomain: body.linkDomain,
+        linkUrl: body.linkUrl,
+        take: body.take,
+      })
+    : Promise.resolve(null);
+
   const memoryStartMs = Date.now();
-  const memory = await selectReplyMemory(
+  const memoryTask = selectReplyMemory(
     db,
     userId,
     c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
     [body.post, body.draft, body.take].filter(Boolean).join("\n"),
-  );
-  const memoryEndMs = Date.now();
+  ).then(memory => ({ memory, memoryEndMs: Date.now() }));
 
   const videoResolveStartMs = Date.now();
-  const resolvedVideo = (body.hasVideo || body.isGif)
-    ? await resolveXVideoAsset({
+  const videoTask = ((body.hasVideo || body.isGif)
+    ? resolveXVideoAsset({
         postId: body.postId,
         postUrl: body.postUrl,
         existingVideoUrl: body.videoUrl,
       })
-    : { videoUrl: body.videoUrl || null, durationSec: null };
-  const videoResolveEndMs = Date.now();
+    : Promise.resolve({ videoUrl: body.videoUrl || null, durationSec: null })
+  ).then(resolvedVideo => ({ resolvedVideo, videoResolveEndMs: Date.now() }));
+  const [{ memory, memoryEndMs }, { resolvedVideo, videoResolveEndMs }, webSearch, voice] =
+    await Promise.all([memoryTask, videoTask, webTask, voiceTask]).catch(async error => {
+      if (db) await releaseQuotaFailure(db, requestId, userId, "refine", dateUtc, "context_error");
+      throw error;
+    });
+  const userProfile = voice?.profile_markdown || "";
+  const userGuidance = voice?.custom_guidance || "";
+  if (c.req.raw.signal.aborted) {
+    if (db) await releaseQuotaFailure(db, requestId, userId, "refine", dateUtc, "client_cancelled");
+    return c.body(null, 204);
+  }
   const effectiveVideoUrl = resolvedVideo.videoUrl;
   const effectiveVideoDurationSec = body.videoDurationSec ?? resolvedVideo.durationSec;
   const telemetrySteps: TelemetrySpanStep[] = [];
@@ -265,18 +280,6 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     }));
   }
 
-  const webSearch = body.liveWeb && isLiveWebSearchEnabled(c.env)
-    ? await searchLiveWeb(c.env, {
-        postId: body.postId,
-        post: body.post,
-        quoteContext: body.quoteContext,
-        cardTitle: body.cardTitle,
-        linkDomain: body.linkDomain,
-        linkUrl: body.linkUrl,
-        take: body.take,
-      })
-    : null;
-
   if (webSearch && webSearch.outcome !== "skipped") {
     telemetrySteps.push(buildLiveWebSearchStep({ webSearch, logContent }));
   }
@@ -284,7 +287,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   const sessionId = body.postId ? `x_${body.postId}` : undefined;
   const mediaTag = body.isGif ? "gif" : body.hasVideo ? "video" : body.hasImage ? "image" : "text";
   const liveWebUsed = Boolean(webSearch?.used && webSearch.contextBlock);
-  const promptVersion = "refine-v5";
+  const promptVersion = "refine-v8";
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const postDatePart = body.postTimestamp ? ` | POST DATE: ${String(body.postTimestamp).slice(0, 10)}` : "";
@@ -315,6 +318,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
     isCustomEdit ? "Keep the draft's length close to the original unless the requested edit calls for a change." : `LENGTH: Under ${lengthInfo.maxLen} characters.`,
     !isCustomEdit && (body.allowEmoji ? "EMOJI: Use an emoji only if it fits the conversation and the user's voice." : "EMOJI: Strictly zero emojis."),
     !isCustomEdit && NATURAL_REPLY_RULES,
+    body.action === "witty" && !isPostQ && !body.take?.trim() && `${PLAY_ALONG_RULE}\n${CODED_REPLY_RULE}`,
     USER_MEANING_RULES,
     memory.block,
     `RULES:
@@ -324,10 +328,22 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
 
   const prompt = promptParts.join("\n\n");
 
+  const sourceContext = [
+    body.post,
+    body.quoteContext,
+    body.parentContext,
+    body.cardContext,
+    body.cardTitle,
+    webSearch?.contextBlock,
+  ].filter(Boolean).join("\n");
   let result: Awaited<ReturnType<typeof executeGeneration>>;
   try {
     result = await executeGeneration(c.env, {
+      signal: c.req.raw.signal,
       prompt,
+      post: body.post,
+      threadComments: body.contextAware ? body.threadComments : undefined,
+      sourceContext,
       imageUrl: body.imageUrl,
       imageUrls: body.imageUrls,
       videoUrl: effectiveVideoUrl,
@@ -394,6 +410,11 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
     throw err;
   }
 
+  if (c.req.raw.signal.aborted) {
+    if (db) await releaseQuotaFailure(db, requestId, userId, "refine", dateUtc, "client_cancelled");
+    return c.body(null, 204);
+  }
+
   let nextRefineCount = currentRefines + 1;
   if (db) {
     await settleQuotaSuccess(db, requestId, userId, "refine", dateUtc, traceId, "refine", memory.exposure);
@@ -434,7 +455,8 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
       action: body.action,
       length: body.length,
       useMyVoice: body.useMyVoice,
-      freshness: result.freshness,
+      freshness: body.previousDrafts?.length ? result.freshness : undefined,
+      qualityFlags: result.qualityFlags?.join(","),
       hasVideo: Boolean(body.hasVideo),
       isGif: Boolean(body.isGif),
       hasImage: Boolean(body.hasImage),

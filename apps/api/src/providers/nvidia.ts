@@ -14,6 +14,7 @@ export interface NvidiaCallOptions {
   topP?: number;
   retries?: number;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface NvidiaCallResult {
@@ -85,7 +86,9 @@ export async function callNvidia(
           Accept: "application/json",
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(options.timeoutMs ?? 20000),
+        signal: options.signal
+          ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs ?? 20000)])
+          : AbortSignal.timeout(options.timeoutMs ?? 20000),
       });
 
       if (!response.ok) {
@@ -110,8 +113,9 @@ export async function callNvidia(
       };
     } catch (err: any) {
       lastError = err;
+      if (options.signal?.aborted) break;
       const status = err?.status || 0;
-      const isTransient = status === 429 || status === 500 || status === 503;
+      const isTransient = [429, 500, 502, 503, 504].includes(status);
       if (isTransient && attempt < (options.retries ?? 1)) {
         await new Promise((r) => setTimeout(r, 400));
         continue;

@@ -8,7 +8,7 @@ import { NATURAL_REPLY_RULES, USER_MEANING_RULES, USER_STEERING_RULES } from "..
 import { executeGeneration, AiProviderError } from "../services/ai";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
 import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure, recordAiAttempts } from "../services/accounting";
-import { buildReplyMemoryStep, emitLangfuseMetadata } from "../services/observability";
+import { buildReplyMemoryStep, canLogContent, emitLangfuseMetadata } from "../services/observability";
 
 export const enhanceRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 const instructions = {
@@ -58,7 +58,7 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
     }
   }
   const started = Date.now();
-  const logContent = c.env.LANGFUSE_LOG_CONTENT === "true";
+  const logContent = canLogContent(c.env);
   const memoryStart = Date.now();
   const memory = action === "grammar" ? { block: "", exposure: null } : await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT, [post, draft, instruction].filter(Boolean).join("\n"));
   const memoryStep = buildReplyMemoryStep({

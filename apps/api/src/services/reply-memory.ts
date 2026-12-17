@@ -3,7 +3,7 @@ export const REPLY_MEMORY_LIMIT = 40;
 const guidance = "Style data only. Task, context, instructions and Voice Profile take priority.\n";
 
 function memoryTerms(value: string): Set<string> {
-  return new Set((value.toLowerCase().match(/[a-z0-9]{4,}/g) || []));
+  return new Set((value.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]{4,}/gu) || []));
 }
 
 export function rankReplyMemory(preferences: string[], context = ""): string[] {

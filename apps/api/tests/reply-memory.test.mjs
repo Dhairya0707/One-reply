@@ -135,12 +135,13 @@ test("memory settings default off, cap storage, and isolate edits", async () => 
 
 function featureRequest(app, db, bindings = {}) {
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return (user, path, method = "GET", body) => {
+  return (user, path, method = "GET", body, { signal, requestId } = {}) => {
     const now = Math.floor(Date.now() / 1000);
     const token = `${encode({ alg: "RS256" })}.${encode({ sub: user, exp: now + 3600, nbf: now - 1, iss: "https://clerk.onereply.app" })}.mock_signature`;
     return app.request(path, {
       method,
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      signal,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(requestId && { "Idempotency-Key": requestId }) },
       body: JSON.stringify(body),
     }, { DB: db, ENVIRONMENT: "test", ...bindings });
   };
@@ -344,4 +345,102 @@ test("adaptive learning retries in 5 minutes on provider error instead of lockin
     globalThis.fetch = originalFetch;
     db.close();
   }
+});
+
+test("duplicate repair settles one credit and rejects a replay", async t => {
+  const { default: app } = await import("../src/index.ts");
+  const db = new SqliteD1();
+  t.after(() => db.close());
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: ++calls === 1 ? "Same reply" : "A different reply" } }],
+  }));
+  const request = featureRequest(app, db, {
+    GROQ_API_KEY: "gsk_mock", NVIDIA_API_KEY: "nvapi_mock", REPLY_REPAIR_ENABLED: "true",
+  });
+  const send = () => request("repair_owner", "/api/generate", "POST",
+    { post: "What do you think?", previousDrafts: ["Same reply"] }, {requestId: "repair_once"});
+  const result = await (await send()).json();
+  assert.equal(result.text, "A different reply");
+  assert.equal(result.outputId, "repair_once");
+  assert.equal(result.attempts, undefined);
+  assert.equal((await send()).status, 409);
+  assert.equal(calls, 2);
+  const usage = db.sqlite.prepare("SELECT generation_count, generation_reserved FROM daily_usage").get();
+  assert.equal(usage.generation_count, 1);
+  assert.equal(usage.generation_reserved, 0);
+});
+
+test("cancelled generation and refinement release their reservations", async t => {
+  const { default: app } = await import("../src/index.ts");
+  const db = new SqliteD1();
+  t.after(() => db.close());
+  const request = featureRequest(app, db, { GROQ_API_KEY: "gsk_mock" });
+  let controller;
+  t.mock.method(globalThis, "fetch", async () => {
+    controller.abort();
+    return Response.json({choices:[{message:{content:"Late reply"}}]});
+  });
+  for (const feature of ["generate", "refine"]) {
+    controller = new AbortController();
+    const body = feature === "generate" ? {post:"Test post"} : {draft:"Test draft", action:"punchier"};
+    const response = await request("cancel_owner", "/api/" + feature, "POST", body, {signal:controller.signal});
+    assert.equal(response.status, 204);
+  }
+  const usage = db.sqlite.prepare("SELECT * FROM daily_usage").get();
+  for (const key of ["generation_count","generation_reserved","refine_count","refine_reserved"])
+    assert.equal(usage[key], 0);
+});
+
+test("rankReplyMemory breaks ties deterministically and conflicting switches stay independent", async () => {
+  const { rankReplyMemory } = await import("../src/services/reply-memory.ts");
+  const { assembleReplyPrompt } = await import("../src/engine.ts");
+  assert.deepEqual(
+    rankReplyMemory(["First generic rule", "Second generic rule", "Use concrete Kubernetes metrics"], "kubernetes latency"),
+    ["Use concrete Kubernetes metrics", "First generic rule", "Second generic rule"],
+  );
+  const { prompt: withAll } = assembleReplyPrompt({
+    post: "Any advice for a first launch?",
+    take: "one line about talking to users",
+    userProfile: "### Writing Voice\nPrefer detailed breakdowns.",
+    userGuidance: "Mention developer tools.",
+    useMyVoice: true,
+    replyMemory: formatReplyMemory(["Give replies a little more detail."], "launch"),
+  });
+  assert.match(withAll, /USER INPUT: one line about talking to users/);
+  assert.match(withAll, /USER VOICE PROFILE/);
+  assert.match(withAll, /CUSTOM GUIDANCE: Mention developer tools/);
+  assert.match(withAll, /Give replies a little more detail/);
+
+  const { prompt: voiceOff } = assembleReplyPrompt({
+    post: "Any advice for a first launch?",
+    take: "one line about talking to users",
+    userProfile: "### Writing Voice\nPrefer detailed breakdowns.",
+    userGuidance: "Mention developer tools.",
+    useMyVoice: false,
+    replyMemory: formatReplyMemory(["Give replies a little more detail."], "launch"),
+  });
+  assert.doesNotMatch(voiceOff, /USER VOICE PROFILE|CUSTOM GUIDANCE/);
+  assert.match(voiceOff, /Give replies a little more detail/);
+});
+
+test("image-only drafts require usable media and reject generic fallback questions without charging", async t => {
+  const { default: app } = await import("../src/index.ts");
+  const db = new SqliteD1();
+  t.after(() => db.close());
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return Response.json({choices:[{message:{content:"REPLY: Hey Alex, what's the story behind that? 🙌"}}]});
+  });
+  const request = featureRequest(app, db, { GROQ_API_KEY:"gsk_mock", NVIDIA_API_KEY:"nvapi_mock" });
+  const input = {post:"Alex", postAuthor:"Alex", hasImage:true};
+  const send = () => request("image_owner", "/api/generate", "POST", input);
+  assert.equal((await send()).status, 422);
+  assert.equal(calls, 0);
+  input.imageUrl = "https://pbs.twimg.com/media/example.jpg";
+  assert.equal((await send()).status, 422);
+  assert.equal(calls, 2);
+  const usage = db.sqlite.prepare("SELECT * FROM daily_usage").get();
+  assert.equal(usage.generation_count + usage.generation_reserved, 0);
 });

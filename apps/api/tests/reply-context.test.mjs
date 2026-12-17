@@ -5,6 +5,26 @@ import { executeGeneration } from "../src/services/ai.ts";
 import { extractXStatusId, pickBestMp4Variant, resolveXVideoAsset } from "../src/services/x-video.ts";
 import { buildSearchQuery, isLiveWebSearchEnabled, searchLiveWeb } from "../src/services/web-search.ts";
 
+test("Qwen rate limits try GPT-OSS once for text and preserve images on failover", async t => {
+  const env = { GROQ_API_KEY: "gsk_mock", NVIDIA_API_KEY: "nvapi_mock" };
+  const models = [];
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    const body = JSON.parse(init.body);
+    models.push(body.model);
+    if (body.model.startsWith("qwen/")) return new Response("limited", { status: 429 });
+    if (body.model.startsWith("nvidia/")) assert.equal(body.messages[0].content[1].type, "image_url");
+    return Response.json({ choices: [{ message: { content: "REPLY: Hello" } }] });
+  });
+  const options = { prompt: "Reply", maxLen: 160 };
+  const text = await executeGeneration(env, options);
+  assert.equal(text.model, "openai/gpt-oss-120b");
+  assert.equal(text.fallbackUsed, true);
+  assert.deepEqual(text.attempts.map(a => a.outcome), ["failed", "succeeded"]);
+  const image = await executeGeneration(env, { ...options, imageUrl: "https://pbs.twimg.com/media/example.jpg" });
+  assert.equal(image.provider, "nvidia");
+  assert.equal(models.length, 4);
+});
+
 test("user input guides a reply in fresh wording", () => {
   const { prompt } = assembleReplyPrompt({ post: "Which tool do you prefer?", take: "I prefer Claude for coding" });
   assert.match(prompt, /USER INPUT: I prefer Claude for coding/);
@@ -71,6 +91,57 @@ test("the selected post stays distinct from comments, even comments by its autho
   assert.match(prompt, /reflects that person's opinion, question, or unverified claim/);
   assert.match(prompt, /Do not combine their statements with the selected post/);
   assert.match(prompt, /USER INPUT: I am curious how it works/);
+});
+
+test("the default first draft can play along with a format without overriding an answer or a take", () => {
+  const defaults = { style: "Plain", tone: "Casual", length: "Short", tactic: "auto" };
+  const image = { ...defaults, post: "[Media Post: Image]", hasImage: true };
+  for (const source of [image, { ...defaults, post: "HTTP 503: motivation temporarily unavailable" }]) {
+    const { prompt } = assembleReplyPrompt(source);
+    assert.match(prompt, /tiny original comeback in the same format/);
+    assert.match(prompt, /closing claim in TAKEAWAY/);
+    assert.doesNotMatch(prompt, /I miss you|01010011|Mirroring the format is optional/i);
+  }
+  for (const overrides of [{ post: "What does HTTP 503 mean?" }, { take: "say hello in plain English" }, { tactic: "question" }]) {
+    assert.doesNotMatch(assembleReplyPrompt({ ...image, ...overrides }).prompt, /\[\[binary:/);
+  }
+});
+
+test("formatting is model-selected and preserves the complete message and emoji preference", async t => {
+  const post = "[Media Post: Image]";
+  const input = assembleReplyPrompt({ post, hasImage: true, length: "Short" });
+  let content;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ choices: [{ message: { content } }] }));
+  const draft = async (reply, options = {}) => {
+    content = "TAKEAWAY: A hidden message\nINTENT: Play along\nREPLY: " + reply;
+    return (await executeGeneration({ GROQ_API_KEY: "gsk_mock" }, { ...input, post, imageOnly: true, ...options })).text;
+  };
+  const bits = "01010100 01101111 01101111 00100000 01101100 01100001 01110100 01100101";
+  assert.equal(await draft("[[binary:Too late]] 😏"), bits + " 😏");
+  assert.equal(await draft("[[binary:Too late]] 😏", { allowEmoji: false }), bits);
+  assert.equal(await draft("[[binary:01001000 01101001]]"), "01001000 01101001");
+  assert.equal(await draft("[[hex:café]]"), "63 61 66 c3 a9");
+  assert.equal(await draft("[[binary:Too late]]", { maxLen: 60 }), "Too late");
+  assert.equal(await draft("there goes the secret"), "there goes the secret");
+});
+
+test("a formatted draft copied from a nearby comment gets one fresh attempt", async t => {
+  const post = "[Media Post: Image]";
+  const threadComments = [{ handle: "@reader", text: "01001000 01101001 😔" }];
+  const input = assembleReplyPrompt({ post, hasImage: true, contextAware: true, threadComments });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    calls.push(JSON.parse(init.body).messages);
+    const content = calls.length === 1 ? "REPLY: [[binary:Hi]] 😏" : "REPLY: [[binary:Hey]]";
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+  const result = await executeGeneration(
+    { GROQ_API_KEY: "gsk_mock", NVIDIA_API_KEY: "nvapi_mock" },
+    { ...input, post, threadComments, imageOnly: true }
+  );
+  assert.equal(calls.length, 2);
+  assert.match(JSON.stringify(calls[1]), /different comeback/);
+  assert.equal(result.text, "01001000 01100101 01111001");
 });
 
 test("an emoji-captioned video uses the scene premise rather than naming an object", () => {
@@ -279,6 +350,26 @@ test("resolves MP4 video variant from X syndication metadata", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("video fallback starts after a bounded NVIDIA timeout and retains the poster", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    if (String(url).includes("nvidia.com")) {
+      assert.ok(init.signal);
+      throw new DOMException("timed out", "TimeoutError");
+    }
+    return Response.json({ choices: [{ message: { content: "REPLY: That's a twist" } }] });
+  });
+  const result = await executeGeneration(
+    { GROQ_API_KEY: "gsk_mock", NVIDIA_API_KEY: "nvapi_mock" },
+    { prompt: "Reply to the video", videoUrl: "https://video.twimg.com/a.mp4", imageUrl: "https://pbs.twimg.com/a.jpg", hasVideo: true, maxLen: 160 },
+  );
+  assert.equal(result.provider, "groq");
+  assert.equal(result.attempts[0].outcome, "timeout");
+  assert.match(JSON.stringify(calls[1].body), /No video is available/);
+  assert.match(JSON.stringify(calls[1].body), /pbs.twimg.com/);
 });
 
 test("video post falls back to Groq only if NVIDIA fails", async () => {

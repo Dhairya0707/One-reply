@@ -72,6 +72,23 @@ test('provider failure releases the shared reservation without charging', async 
   } finally { db.close(); }
 });
 
+test('Add humor can continue the original format while ordinary edits keep their scope', async t => {
+  const env = { ENVIRONMENT: 'test', GROQ_API_KEY: 'gsk_mock_refine' };
+  let prompt;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    prompt = JSON.stringify(JSON.parse(options.body).messages);
+    const content = prompt.includes('tiny original comeback') ? '[[hex:Hi]]' : 'Hello';
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+  for (const [action, expected] of [['witty', '48 69'], ['shorter', 'Hello']]) {
+    const init = request('refine_user', 'refine-format-' + action);
+    init.body = JSON.stringify({ draft: 'Hello there', post: '48 65 6c 6c 6f', action });
+    const res = await app.request('/api/refine', init, env);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).text, expected);
+  }
+});
+
 test('side-panel custom refinement keeps requested emoji and every line of the edited draft', async () => {
   const draft = 'me in hometown:\nrent, 0\ncommute, 0\nfood, 0\nshopping, 0\ntotal, 0';
   const edited = 'me in my hometown 🏡\n\n🏠 Rent: ₹0\n🚌 Commute: ₹0\n🍽️ Food: ₹0\n🛍️ Shopping: ₹0\n\nTotal: ₹0 😭';

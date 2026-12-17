@@ -61,6 +61,7 @@ describe("Langfuse privacy boundary", () => {
       emitLangfuseMetadata({
         LANGFUSE_PUBLIC_KEY: "public-test",
         LANGFUSE_SECRET_KEY: "secret-test",
+        ENVIRONMENT: "production",
         LANGFUSE_LOG_CONTENT: "true",
       }, (task) => { backgroundTask = task; }, {
         traceId: "trace-id",

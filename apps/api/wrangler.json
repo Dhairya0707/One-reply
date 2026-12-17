@@ -19,6 +19,7 @@
   ],
   "vars": {
     "ENVIRONMENT": "production",
+    "LANGFUSE_LOG_CONTENT": "true",
     "WEB_APP_ORIGIN": "https://onereply.cc.cd",
     "DODO_BILLING_ENABLED": "false",
     "DODO_CHECKOUT_APPROVED": "false",

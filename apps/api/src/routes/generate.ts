@@ -5,7 +5,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Bindings, Variables } from "../types";
 import { clerkAuth } from "../middleware/auth";
 import { AiProviderError, executeGeneration } from "../services/ai";
-import { assembleReplyPrompt } from "../engine";
+import { assembleReplyPrompt, missingMediaCaption } from "../engine";
 import { resolveXVideoAsset } from "../services/x-video";
 import { isLiveWebSearchEnabled, searchLiveWeb } from "../services/web-search";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
@@ -14,7 +14,7 @@ import {
   buildLiveWebSearchStep,
   buildReplyMemoryStep,
   buildVideoResolveStep,
-  emitLangfuseMetadata,
+  canLogContent, emitLangfuseMetadata,
   type TelemetrySpanStep,
 } from "../services/observability";
 
@@ -73,6 +73,12 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   const userId = c.get("userId");
   const userPlan = c.get("userPlan") || "free";
   const body = c.req.valid("json");
+  const imageOnly = Boolean(body.hasImage && !body.hasVideo && !body.isGif &&
+    missingMediaCaption(body.post, body.postAuthor, body.authorHandle));
+  if (imageOnly && !body.imageUrl?.trim() && !body.imageUrls?.some(url => url.trim()) &&
+      !body.imageAlt?.trim() && !body.take?.trim()) {
+    return c.json({ error: "Image unavailable. Refresh the post and try again." }, 422);
+  }
   const db = c.env.DB;
   const requestId = c.req.header("Idempotency-Key") || c.get("requestId") || crypto.randomUUID();
   const traceId = c.get("traceId") || crypto.randomUUID().replace(/-/g, "");
@@ -146,40 +152,52 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   }
 
   // 2. Fetch user's stored voice profile and custom guidance if useMyVoice is enabled
-  let userProfile = "";
-  let userGuidance = "";
-  if (body.useMyVoice && db) {
-    const voiceRow: any = await db
-      .prepare(`SELECT profile_markdown, custom_guidance FROM voice_profiles WHERE user_id = ?`)
-      .bind(userId)
-      .first();
+  const voiceTask = body.useMyVoice && db
+    ? db.prepare("SELECT profile_markdown, custom_guidance FROM voice_profiles WHERE user_id = ?")
+        .bind(userId).first<{ profile_markdown: string; custom_guidance: string }>()
+    : Promise.resolve(null);
 
-    if (voiceRow) {
-      userProfile = voiceRow.profile_markdown || "";
-      userGuidance = voiceRow.custom_guidance || "";
-    }
-  }
-
-  // 3. Assemble composite prompt using the locked single-pass template
   const startedMs = Date.now();
-  const logContent = c.env.LANGFUSE_LOG_CONTENT === "true";
+  const logContent = canLogContent(c.env);
+  const webTask = body.liveWeb && isLiveWebSearchEnabled(c.env)
+    ? searchLiveWeb(c.env, {
+        postId: body.postId,
+        post: body.post,
+        quoteContext: body.quoteContext,
+        cardTitle: body.cardTitle,
+        linkDomain: body.linkDomain,
+        linkUrl: body.linkUrl,
+        take: body.take,
+      })
+    : Promise.resolve(null);
+
   const memoryStartMs = Date.now();
-  const memory = await selectReplyMemory(
+  const memoryTask = selectReplyMemory(
     db,
     userId,
     c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
     [body.post, body.take, body.quoteContext, body.parentContext].filter(Boolean).join("\n"),
-  );
-  const memoryEndMs = Date.now();
+  ).then(memory => ({ memory, memoryEndMs: Date.now() }));
   const videoResolveStartMs = Date.now();
-  const resolvedVideo = (body.hasVideo || body.isGif)
-    ? await resolveXVideoAsset({
+  const videoTask = ((body.hasVideo || body.isGif)
+    ? resolveXVideoAsset({
         postId: body.postId,
         postUrl: body.postUrl,
         existingVideoUrl: body.videoUrl,
       })
-    : { videoUrl: body.videoUrl || null, durationSec: null };
-  const videoResolveEndMs = Date.now();
+    : Promise.resolve({ videoUrl: body.videoUrl || null, durationSec: null })
+  ).then(resolvedVideo => ({ resolvedVideo, videoResolveEndMs: Date.now() }));
+  const [{ memory, memoryEndMs }, { resolvedVideo, videoResolveEndMs }, webSearch, voice] =
+    await Promise.all([memoryTask, videoTask, webTask, voiceTask]).catch(async error => {
+      if (db) await releaseQuotaFailure(db, requestId, userId, "generation", dateUtc, "context_error");
+      throw error;
+    });
+  const userProfile = voice?.profile_markdown || "";
+  const userGuidance = voice?.custom_guidance || "";
+  if (c.req.raw.signal.aborted) {
+    if (db) await releaseQuotaFailure(db, requestId, userId, "generation", dateUtc, "client_cancelled");
+    return c.body(null, 204);
+  }
   const effectiveVideoUrl = resolvedVideo.videoUrl;
   const effectiveVideoDurationSec = body.videoDurationSec ?? resolvedVideo.durationSec;
   const telemetrySteps: TelemetrySpanStep[] = [];
@@ -206,18 +224,6 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     }));
   }
 
-  const webSearch = body.liveWeb && isLiveWebSearchEnabled(c.env)
-    ? await searchLiveWeb(c.env, {
-        postId: body.postId,
-        post: body.post,
-        quoteContext: body.quoteContext,
-        cardTitle: body.cardTitle,
-        linkDomain: body.linkDomain,
-        linkUrl: body.linkUrl,
-        take: body.take,
-      })
-    : null;
-
   if (webSearch && webSearch.outcome !== "skipped") {
     telemetrySteps.push(buildLiveWebSearchStep({ webSearch, logContent }));
   }
@@ -225,9 +231,9 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   const sessionId = body.postId ? `x_${body.postId}` : undefined;
   const mediaTag = body.isGif ? "gif" : body.hasVideo ? "video" : body.hasImage ? "image" : "text";
   const liveWebUsed = Boolean(webSearch?.used && webSearch.contextBlock);
-  const promptVersion = "generate-v5";
+  const promptVersion = "generate-v9";
 
-  const { prompt, maxLen, isPostQuestion } = assembleReplyPrompt({
+  const { prompt, maxLen, isPostQuestion, allowQuestion } = assembleReplyPrompt({
     post: body.post,
     postAuthor: body.postAuthor,
     authorHandle: body.authorHandle,
@@ -267,10 +273,23 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   });
 
   // 4. Execute generation with failover and deterministic linting
+  const sourceContext = [
+    body.post,
+    body.quoteContext,
+    body.parentContext,
+    body.cardContext,
+    body.cardTitle,
+    webSearch?.contextBlock,
+  ].filter(Boolean).join("\n");
   let result: Awaited<ReturnType<typeof executeGeneration>>;
   try {
     result = await executeGeneration(c.env, {
+      signal: c.req.raw.signal,
+      imageOnly,
       prompt,
+      post: body.post,
+      threadComments: body.contextAware ? body.threadComments : undefined,
+      sourceContext,
       imageUrl: body.imageUrl,
       imageUrls: body.imageUrls,
       videoUrl: effectiveVideoUrl,
@@ -282,7 +301,8 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       userTake: body.take,
       allowEmoji: body.allowEmoji,
       isPostQuestion,
-      allowQuestion: body.tactic === "question",
+      allowQuestion,
+      regenerate: Boolean(body.previousDrafts?.length),
       previousDrafts: body.previousDrafts,
     });
   } catch (err) {
@@ -339,6 +359,9 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
         videoUrl: effectiveVideoUrl,
       },
     });
+    if (imageOnly && err instanceof AiProviderError && err.message === "The draft came back empty.") {
+      return c.json({ error: "Couldn’t draft from this image. Add your angle or retry." }, 422);
+    }
     throw err;
   }
 
@@ -391,7 +414,8 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       length: body.length,
       tactic: body.tactic,
       useMyVoice: body.useMyVoice,
-      freshness: result.freshness,
+      freshness: body.previousDrafts?.length ? result.freshness : undefined,
+      qualityFlags: result.qualityFlags?.join(","),
       hasVideo: Boolean(body.hasVideo),
       isGif: Boolean(body.isGif),
       hasImage: Boolean(body.hasImage),
@@ -427,7 +451,16 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   return c.json({
     success: true,
     outputId: db ? requestId : undefined,
-    ...result,
+    text: result.text,
+    takeaway: result.takeaway,
+    intent: result.intent,
+    mood: result.mood,
+    fit: result.fit,
+    vibe: result.vibe,
+    freshness: result.freshness,
+    provider: result.provider,
+    model: result.model,
+    fallbackUsed: result.fallbackUsed,
     usage: {
       plan: effectivePlan,
       limit: dailyAllowance,

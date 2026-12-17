@@ -356,12 +356,6 @@
                   class="draft-textarea w-full min-h-[104px] max-h-[156px] resize-none text-[15px] leading-[1.6] focus:outline-none"
                 ></textarea>
 
-                <!-- Polarity streaming visual layer -->
-                <div
-                  id="polarity-text-layer"
-                  class="hidden absolute inset-x-4 top-3 bottom-3 overflow-hidden text-[14.5px] leading-[1.6] font-normal pointer-events-none select-none z-10"
-                ></div>
-
                 <!-- Drafting Skeleton & Status Pill Overlay -->
                 <div
                   id="drafting-overlay"
@@ -407,28 +401,81 @@
                   id="notice-overlay"
                   class="absolute inset-0 px-4 py-3 flex flex-col items-center justify-center text-center gap-1.5 bg-[var(--inner-bg)]/90 backdrop-blur-sm z-20"
                 >
-                  <img src="icons/icon.svg" width="46" height="46" alt="" />
-                  <h2 id="notice-title" aria-live="polite">Checking the active tab…</h2>
+                  <div id="notice-stage" class="notice-stage" aria-hidden="true">
+                    <div class="notice-stage-glow"></div>
+                    <div class="notice-node notice-node-x">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                      </svg>
+                    </div>
+                    <div class="notice-bridge">
+                      <span class="notice-bridge-track"></span>
+                      <span class="notice-bridge-pulse"></span>
+                    </div>
+                    <div class="notice-brand-mark">
+                      <img src="icons/icon.svg" width="44" height="44" alt="" />
+                    </div>
+                  </div>
+                  <div id="notice-status-pill" class="notice-status-pill hidden">
+                    <span class="notice-status-dot" aria-hidden="true"></span>
+                    <span id="notice-status-text">Standing by</span>
+                  </div>
+                  <h2 id="notice-title" class="display" aria-live="polite">Checking the active tab…</h2>
                   <p id="notice-sub" class="t-muted"></p>
+
+                  <!-- Detected background X tabs -->
+                  <div id="notice-open-tabs" class="notice-open-tabs hidden">
+                    <div class="notice-section-label">Open on X</div>
+                    <div id="notice-open-tabs-list" class="notice-open-tabs-list"></div>
+                  </div>
+
+                  <!-- Interactive Tone Sandbox -->
+                  <div id="notice-demo" class="notice-demo hidden">
+                    <div class="notice-demo-post">
+                      <span class="notice-demo-avatar" aria-hidden="true">S</span>
+                      <div class="notice-demo-post-copy">
+                        <div class="notice-demo-meta">
+                          <span class="notice-demo-author">@shipfast</span>
+                          <span class="notice-demo-tag">Sample</span>
+                        </div>
+                        <p>Shipped v2 at 2am. Zero bugs so far.</p>
+                      </div>
+                    </div>
+                    <div class="notice-demo-divider" aria-hidden="true"></div>
+                    <div class="notice-demo-tabs" role="tablist" aria-label="Preview reply tone">
+                      <button type="button" class="notice-demo-tab is-active" data-demo-tone="casual" role="tab" aria-selected="true">Casual</button>
+                      <button type="button" class="notice-demo-tab" data-demo-tone="witty" role="tab" aria-selected="false">Witty</button>
+                      <button type="button" class="notice-demo-tab" data-demo-tone="bold" role="tab" aria-selected="false">Bold</button>
+                      <button type="button" class="notice-demo-tab" data-demo-tone="question" role="tab" aria-selected="false">Question</button>
+                    </div>
+                    <p id="notice-demo-reply" class="notice-demo-reply" aria-live="polite">Give it five minutes before production wakes up.</p>
+                  </div>
+
                   <div class="notice-actions">
                     <button
                       id="notice-cta"
                       type="button"
-                      class="hidden btn-primary interactive-btn shrink-0 h-7 px-3.5 rounded-full text-[12px] font-semibold leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
+                      class="hidden btn-primary interactive-btn shrink-0 h-10 px-4 rounded-xl text-[13px] font-semibold leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center gap-2"
                     >
                       Sign in to OneReply
                     </button>
                     <button
                       id="btn-retry-post" type="button"
-                      class="hidden btn-ghost interactive-btn cursor-pointer"
-                    >Check again</button>
+                      class="hidden btn-ghost interactive-btn cursor-pointer inline-flex items-center justify-center gap-1.5"
+                    >Check active tab</button>
                     <button
                       id="btn-guest-paste-token"
                       type="button"
-                      class="hidden btn-ghost interactive-btn shrink-0 h-7 px-3 rounded-full text-[12px] font-medium leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
+                      class="hidden btn-ghost interactive-btn shrink-0 h-10 px-3 rounded-xl text-[12px] font-medium leading-none whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
                     >
                       Paste token
                     </button>
+                  </div>
+
+                  <div id="notice-quick-links" class="notice-quick-links hidden" aria-label="Quick X destinations">
+                    <button type="button" class="notice-quick-pill" data-x-url="https://x.com/home">For You</button>
+                    <button type="button" class="notice-quick-pill" data-x-url="https://x.com/notifications">Mentions</button>
+                    <button type="button" class="notice-quick-pill" data-x-url="https://x.com/i/bookmarks">Bookmarks</button>
                   </div>
                 </div>
               </div>
@@ -440,6 +487,7 @@
               >
                 <div id="draft-feedback" hidden></div>
                 <div class="flex items-center justify-between text-[12px] px-0.5">
+                  <button id="forget-angle" type="button" class="hidden t-accent cursor-pointer">Clear saved angle</button>
                   <div
                     id="signal-meta"
                     class="flex items-center gap-1.5 t-faint truncate"

@@ -146,7 +146,7 @@ export function replyContextPayload(post) {
   const candidates = [
     ...(Array.isArray(post.images) ? post.images : []),
     post.videoPoster,
-    post.parentImageUrl,
+    post.hasImage ? null : post.parentImageUrl,
   ].filter(Boolean);
   const uniqueImages = [];
   for (const url of candidates) {

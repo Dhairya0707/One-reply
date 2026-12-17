@@ -1,8 +1,17 @@
 # OneReply draft generation implementation guide
 
-**Engineering handoff · 14 December 2026 · Proposed work**
+**Local implementation update · 14 December 2026**
 
-Start with **PR 1**. Reproduce the damaged sentences below, add failing tests, then fix only the cleanup logic. Submit each numbered change separately so the reviewer can trace a change in reply quality to its cause. Check boxes record completed work. All are open at handoff.
+The numbered sections below preserve the original plan. The boxes are review tasks, not a live progress tracker. Start review with the four cleanup checks, which now pass. The baseline descriptions and failure examples refer to the previous version.
+
+| Area | Implemented locally | Remaining verification |
+|---|---|---|
+| Cleanup and history | Content-preserving cleanup, immediate editable replies, per-revision angle and Clear saved angle | Test rapid account changes and cancellation on real Chrome |
+| Prompt and quality | Version 6 prompts, question tactics, Unicode novelty, quality flags | Run the paired human evaluation |
+| Repair | Optional alternate-provider retry on an exact repeated generation, capped at one additional provider attempt after a successful first attempt | Keep disabled until reviewing quality, cost and quota behavior |
+| Memory and latency | Unicode memory ranking, concurrent voice, memory, video and web lookups | Measure representative live latency and review personalization across languages |
+
+The API switch `REPLY_REPAIR_ENABLED` must equal the string `true` to enable duplicate repair. Leave it unset to disable. A failed optional repair keeps the first valid draft. The existing empty-output failover remains separate. No new storage or edit tracking was added.
 
 The goal is a reply the user can insert with minimal editing, without losing their point, inventing experience or spending a second credit. Keep the normal path to one generation call. Preserve manual review before posting.
 
@@ -37,7 +46,7 @@ The review snapshot passed 81 API tests and 79 extension tests. These counts des
 
 ## PR 1 · Preserve the writer's words
 
-- [ ] Run this from the repo root. Each row should eventually print PASS. The current code produces four failures.
+- [ ] Run this from the repo root. Each row should eventually print PASS. The pre-change baseline produced four failures.
 
 ```sh
 cd apps/api
