@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { SignedIn, SignedOut, SignUpButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut } from "@clerk/nextjs";
 import { Chrome, Sparkles } from "lucide-react";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { Button } from "@/components/wensity/button";
 
 export function CtaBanner() {
@@ -112,16 +113,22 @@ export function CtaBanner() {
 
             <div className="mt-5 flex flex-col items-center gap-2.5">
               <SignedOut>
-                <SignUpButton mode="modal">
-                  <Button
-                    variant="default"
-                    size="lg"
-                    leftIcon={<Chrome className="size-4.5" />}
-                    className="h-11 px-7 text-[14.5px] font-semibold shadow-md"
+                <Button
+                  asChild
+                  variant="default"
+                  size="lg"
+                  className="h-11 px-7 text-[14.5px] font-semibold shadow-md"
+                >
+                  <a
+                    href={CHROME_WEB_STORE_URL}
+                    data-placement="closing_cta"
+                    target="_blank"
+                    rel="noopener noreferrer"
                   >
-                    Add to Chrome
-                  </Button>
-                </SignUpButton>
+                    <Chrome className="size-4.5" aria-hidden="true" />
+                    <span>Add to Chrome</span>
+                  </a>
+                </Button>
               </SignedOut>
               <SignedIn>
                 <Button

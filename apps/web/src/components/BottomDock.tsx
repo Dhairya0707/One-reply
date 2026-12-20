@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Chrome, ArrowUp } from "lucide-react";
+import { Chrome } from "lucide-react";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { useShortcutLabels } from "@/lib/platform";
 
 export function BottomDock() {
@@ -47,7 +48,9 @@ export function BottomDock() {
               Test Twin
             </a>
             <a
-              href="#demo"
+              href={CHROME_WEB_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="btn-primary interactive-btn h-8 px-3 rounded-[8px] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shadow"
             >
               <Chrome className="w-3.5 h-3.5" />

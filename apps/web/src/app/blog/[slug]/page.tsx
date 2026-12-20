@@ -7,6 +7,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { BlogCover } from "@/components/BlogCover";
 import { getPost, getPosts, headingId } from "@/lib/blog";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { getSiteUrl } from "@/lib/site-url";
 import { BlogAnalytics } from "@/components/BlogAnalytics";
 import { LegalToc } from "@/components/LegalToc";
@@ -16,6 +17,11 @@ import { ReadingProgress } from "@/components/blog/ReadingProgress";
 import { StyleExplorer } from "@/components/blog/StyleExplorer";
 import { InlineComposerShowcase } from "@/components/blog/InlineComposerShowcase";
 import { WorkflowCompare } from "@/components/blog/WorkflowCompare";
+import { InstallAndShortcutsCard } from "@/components/blog/InstallAndShortcutsCard";
+import { WorkflowPipeline } from "@/components/blog/WorkflowPipeline";
+import { SidepanelVisualTour } from "@/components/blog/SidepanelVisualTour";
+import { VoiceAndMemoryVisual } from "@/components/blog/VoiceAndMemoryVisual";
+import { AntiAiLinterVisual } from "@/components/blog/AntiAiLinterVisual";
 import {
   Callout,
   FaqGroup,
@@ -116,6 +122,11 @@ export default async function ArticlePage({
       StyleExplorer,
       InlineComposerShowcase,
       WorkflowCompare,
+      InstallAndShortcutsCard,
+      WorkflowPipeline,
+      SidepanelVisualTour,
+      VoiceAndMemoryVisual,
+      AntiAiLinterVisual,
       UseCaseGrid,
       UseCaseCard,
       PricingOverview,
@@ -233,13 +244,22 @@ export default async function ArticlePage({
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <Button asChild variant="default" size="md">
-                    <Link href="/?source=blog#demo" data-blog-product>
+                    <a
+                      href={CHROME_WEB_STORE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       <Chrome className="size-4" aria-hidden="true" />
-                      <span>Explore OneReply</span>
+                      <span>Add to Chrome</span>
                       <ArrowRight className="size-4" aria-hidden="true" />
-                    </Link>
+                    </a>
                   </Button>
                   <Button asChild variant="secondary" size="md">
+                    <Link href="/?source=blog#demo" data-blog-product>
+                      Try interactive demo
+                    </Link>
+                  </Button>
+                  <Button asChild variant="ghost" size="md">
                     <Link href="/help">Installation guide</Link>
                   </Button>
                 </div>
@@ -260,14 +280,25 @@ export default async function ArticlePage({
                   <p className="text-[12.5px] leading-relaxed text-[var(--muted-foreground)]">
                     20 free AI actions per day. Works inside Chrome on x.com and twitter.com.
                   </p>
-                  <Link
-                    href="/?source=blog#demo"
-                    data-blog-product
-                    className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent)] hover:underline"
-                  >
-                    <span>Try the interactive demo</span>
-                    <ArrowRight size={14} />
-                  </Link>
+                  <div className="flex flex-col gap-1.5 pt-0.5">
+                    <a
+                      href={CHROME_WEB_STORE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      <span>Add to Chrome</span>
+                      <ArrowRight size={14} />
+                    </a>
+                    <Link
+                      href="/?source=blog#demo"
+                      data-blog-product
+                      className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted-strong)] hover:text-[var(--fg)]"
+                    >
+                      <span>Try the interactive demo</span>
+                      <ArrowRight size={13} />
+                    </Link>
+                  </div>
                 </div>
               </div>
             </div>

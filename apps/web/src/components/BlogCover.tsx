@@ -26,6 +26,11 @@ const THEMED_COVERS: Record<
   string,
   { dark: string; light: string; alt: string }
 > = {
+  "how-to-use-onereply": {
+    dark: "/blog/screens/dark/screenshot-2-workflow.png",
+    light: "/blog/screens/light/screenshot-2-workflow.png",
+    alt: "OneReply Chrome side panel workflow: read post context, shape your angle, and insert into the X reply box",
+  },
   "complete-guide-to-onereply": {
     dark: "/blog/screens/dark/screenshot-1-hero.png",
     light: "/blog/screens/light/screenshot-1-hero.png",
@@ -57,7 +62,7 @@ export function BlogCover({
             width="1280"
             height="800"
             loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"}
-            className="block [html.light_&]:hidden"
+            className="!block [html.light_&]:!hidden"
           />
           <img
             src={themed.light}
@@ -65,7 +70,7 @@ export function BlogCover({
             width="1280"
             height="800"
             loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"}
-            className="hidden [html.light_&]:block"
+            className="!hidden [html.light_&]:!block"
           />
         </div>
       </div>

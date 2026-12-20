@@ -1832,3 +1832,65 @@ html.light .btn-primary .sp-keycap {
 .comparison-table th { background: var(--surface-muted); color: var(--fg); font-weight: 700; }
 .comparison-table tr:last-child td { border-bottom: 0; }
 main > section .blog-table-frame { overflow-x: auto; padding: 4px; border: 1px solid var(--border-2); border-radius: 1rem; background: var(--frame-bg); }
+
+@media (max-width: 1023px) {
+  .landing-page .beta-bar {
+    padding: 0 4px 0 16px;
+    gap: 4px;
+  }
+
+  .landing-page .beta-actions {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .landing-page .beta-status {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 12px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--fg);
+  }
+
+  .landing-page .beta-details {
+    display: none;
+  }
+
+  .landing-page .beta-actions button {
+    position: relative;
+    height: 30px;
+    font-size: 12px;
+  }
+
+  .landing-page .beta-actions button::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  .landing-page .beta-bar > button {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  .landing-page > header .frame-nav button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .landing-page main > section + section {
+    padding-block: 32px;
+  }
+
+  .landing-page #pricing button,
+  .landing-page #demo .refine-chip {
+    min-height: 44px;
+  }
+}

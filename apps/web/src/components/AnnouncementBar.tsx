@@ -1,5 +1,7 @@
 "use client";
 
+import { trackEvent } from "@/lib/analytics";
+
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -91,7 +93,10 @@ export function BetaWaitlistDialog({
               leftIcon={<Sparkles className="size-3.5" />}
               asChild
             >
-              <Link href="/contact" onClick={() => onOpenChange(false)}>
+              <Link href="/contact" onClick={() => {
+                trackEvent("trial_contact_clicked", { plan: "creator" });
+                onOpenChange(false);
+              }}>
                 Request Creator trial
               </Link>
             </Button>
@@ -110,7 +115,12 @@ export function AnnouncementBar() {
   const [dismissed, setDismissed] = React.useState(false);
   const [signedInInfoOpen, setSignedInInfoOpen] = React.useState(false);
 
-  const handleOpenWaitlist = React.useCallback(() => {
+  const handleOpenWaitlist = React.useCallback((event: Event | React.MouseEvent) => {
+    const placement = event.type === OPEN_WAITLIST_EVENT ? "pricing" : "announcement";
+    trackEvent(isSignedIn ? "trial_info_clicked" : "beta_waitlist_clicked", {
+      placement,
+      plan: "creator",
+    });
     if (isSignedIn) {
       setSignedInInfoOpen(true);
       return;
@@ -159,13 +169,13 @@ export function AnnouncementBar() {
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)]/35 to-transparent"
           />
-          <div className="mx-auto max-w-[1160px] px-4 sm:px-6 py-1.5 sm:py-2 flex items-center justify-between gap-3">
-            <div className="flex flex-1 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-center text-[12px] sm:text-[12.5px] leading-snug min-w-0">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-bg)] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[var(--accent)] shrink-0">
+          <div className="beta-bar mx-auto max-w-[1160px] px-4 sm:px-6 py-1.5 sm:py-2 flex items-center justify-between gap-3">
+            <div className="beta-actions flex flex-1 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-center text-[12px] sm:text-[12.5px] leading-snug min-w-0">
+              <span className="beta-status inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-bg)] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[var(--accent)] shrink-0">
                 <span className="size-1.5 rounded-full bg-[var(--good)] animate-pulse" />
                 Open Beta
               </span>
-              <span className="text-[var(--muted-strong)]">
+              <span className="beta-details text-[var(--muted-strong)]">
                 Billing is disabled during beta{" "}
                 <span className="hidden sm:inline">
                   — join the waitlist for a{" "}

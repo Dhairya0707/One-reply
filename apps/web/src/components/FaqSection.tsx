@@ -1,5 +1,7 @@
 "use client";
 
+import { trackEvent } from "@/lib/analytics";
+
 import * as React from "react";
 import { ArrowUpRight, Mail } from "lucide-react";
 import { OneReplyMark } from "@/components/OneReplyMark";
@@ -85,6 +87,9 @@ export function FaqSection() {
             variant="faq"
             collapsible
             defaultValue="voice"
+            onValueChange={(value) => {
+              if (typeof value === "string" && value) trackEvent("faq_opened", { question: value });
+            }}
             className="flex flex-col gap-2.5"
           >
             {FAQS.map((item) => (

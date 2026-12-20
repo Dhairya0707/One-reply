@@ -1,5 +1,7 @@
 "use client";
 
+import { trackEvent } from "@/lib/analytics";
+
 import * as React from "react";
 import Image from "next/image";
 import {
@@ -511,6 +513,7 @@ export function ReplyStudioDemo() {
     }
     if (debounceAngleRef.current) window.clearTimeout(debounceAngleRef.current);
     const nextScenario = SCENARIOS.find((s) => s.id === nextId) ?? SCENARIOS[0];
+    trackEvent("demo_interacted", { action: "scenario", scenario: nextId });
     setScenarioId(nextId);
     setActiveView("drafting");
     setAdjustOpen(false);
@@ -541,6 +544,7 @@ export function ReplyStudioDemo() {
     setTimingLabel("Refining...");
     setStatusPillText(`Refining: ${label.toLowerCase()}...`);
 
+    trackEvent("demo_interacted", { action: mode, scenario: scenarioId });
     const target = scenario.refines[mode];
     const t = window.setTimeout(() => {
       setGenPhase("idle");
@@ -611,6 +615,10 @@ export function ReplyStudioDemo() {
     }
     const val = (customVal ?? angleInput).trim();
     if (!val) return;
+    trackEvent("demo_interacted", {
+      action: customVal === undefined ? "submit_angle" : "sample_angle",
+      scenario: scenarioId,
+    });
     if (customVal !== undefined) setAngleInput(customVal);
 
     const nextReply = buildReplyFromInputs({
@@ -683,6 +691,7 @@ export function ReplyStudioDemo() {
 
   // Copy & Insert
   const handleCopy = () => {
+    trackEvent("demo_interacted", { action: "copy_click", scenario: scenarioId });
     navigator.clipboard?.writeText(draftText).catch(() => {});
     setCopiedState(true);
     showPanelToast("Copied draft to clipboard");
@@ -691,6 +700,7 @@ export function ReplyStudioDemo() {
   };
 
   const handleInsert = () => {
+    trackEvent("demo_interacted", { action: "insert", scenario: scenarioId });
     if (composerTypingTimerRef.current) {
       window.clearInterval(composerTypingTimerRef.current);
       composerTypingTimerRef.current = null;
@@ -758,10 +768,10 @@ export function ReplyStudioDemo() {
     >
       {/* Top Scenario Tabs + Prominent "See the difference" Switch */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
-        <Tabs value={scenarioId} onValueChange={handleScenarioChange} variant="pills" size="sm">
-          <TabsList>
+        <Tabs className="max-sm:w-full" value={scenarioId} onValueChange={handleScenarioChange} variant="pills" size="sm">
+          <TabsList className="max-sm:grid max-sm:grid-cols-3 max-sm:w-full">
             {SCENARIOS.map((item) => (
-              <TabsTrigger key={item.id} value={item.id}>
+              <TabsTrigger className="max-sm:whitespace-normal max-sm:h-11 max-sm:px-1 max-sm:leading-tight" key={item.id} value={item.id}>
                 {item.label}
               </TabsTrigger>
             ))}
@@ -780,7 +790,10 @@ export function ReplyStudioDemo() {
             switchSize="sm"
             fullWidth={false}
             checked={seeDifference}
-            onCheckedChange={setSeeDifference}
+            onCheckedChange={(checked) => {
+              if (checked) trackEvent("demo_interacted", { action: "compare", scenario: scenarioId });
+              setSeeDifference(checked);
+            }}
             label="See the difference"
             labelPosition="left"
           />
@@ -910,7 +923,7 @@ export function ReplyStudioDemo() {
                   </div>
 
                   {/* Action Row */}
-                  <div className="mt-3 py-2 border-y border-[var(--x-divider)] flex items-center justify-between text-[13px] text-[var(--x-muted)]">
+                  <div className="max-sm:[&>button]:px-0 max-sm:[&>button]:gap-1 mt-3 py-2 border-y border-[var(--x-divider)] flex items-center justify-between text-[13px] text-[var(--x-muted)]">
                     <button
                       type="button"
                       className="group inline-flex items-center gap-1.5 rounded-full py-1 px-1.5 -ml-1.5 hover:text-[#1d9bf0] transition-colors cursor-default"
@@ -1005,7 +1018,7 @@ export function ReplyStudioDemo() {
                     </div>
 
                     {/* Composer Toolbar Icons Left + Reply Pill Button Right */}
-                    <div className="pl-[52px] mt-2.5 flex items-center justify-between gap-3">
+                    <div className="sm:pl-[52px] mt-2.5 flex items-center justify-between gap-3">
                       <div
                         className="flex items-center gap-1 -ml-1.5"
                         style={{ color: "var(--x-blue)" }}
@@ -1173,7 +1186,7 @@ export function ReplyStudioDemo() {
               {activeView === "drafting" ? (
                 <div className="relative z-10 flex flex-col flex-1 min-h-0">
                   {/* 1. TOP ACCOUNT & CREDITS BAR (exact structure from sidepanel.html L43-164) */}
-                  <header className="flex items-center justify-between px-4 pb-2.5 pt-4 shrink-0">
+                  <header className="flex items-center justify-between px-2 sm:px-4 pb-2.5 pt-4 shrink-0">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -1620,11 +1633,11 @@ export function ReplyStudioDemo() {
                         type="button"
                         disabled={genPhase !== "idle"}
                         onClick={handleInsert}
-                        className="btn-primary interactive-btn flex-1 h-11 px-4 rounded-[14px] font-semibold text-[13px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                        className="btn-primary interactive-btn flex-1 h-11 px-2 sm:px-4 rounded-[14px] font-semibold text-[13px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                       >
                         <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
                         <span>{insertLabel}</span>
-                        <kbd className="sp-keycap">{insert}</kbd>
+                        <kbd className="sp-keycap max-sm:!hidden">{insert}</kbd>
                       </button>
 
                       <button

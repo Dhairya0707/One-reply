@@ -4,6 +4,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { BlogCover } from "@/components/BlogCover";
 import { Badge } from "@/components/wensity/badge";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { getPosts } from "@/lib/blog";
 import { siteMetadata } from "@/lib/site-metadata";
 
@@ -123,11 +124,16 @@ export default async function BlogIndex() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
-                  <Link className="blog-action blog-action-primary" href="/?source=blog#demo">
-                      <Chrome className="size-4" aria-hidden="true" />
-                      <span>Explore interactive demo</span>
-                  </Link>
-                  <Link className="blog-action blog-action-secondary" href="/vs/chatgpt">Compare with ChatGPT</Link>
+                  <a
+                    className="blog-action blog-action-primary"
+                    href={CHROME_WEB_STORE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Chrome className="size-4" aria-hidden="true" />
+                    <span>Add to Chrome</span>
+                  </a>
+                  <Link className="blog-action blog-action-secondary" href="/?source=blog#demo">Explore interactive demo</Link>
                 </div>
               </div>
             </section>

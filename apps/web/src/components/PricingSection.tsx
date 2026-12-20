@@ -1,5 +1,7 @@
 "use client";
 
+import { trackEvent } from "@/lib/analytics";
+
 import * as React from "react";
 import { animate, motion, useInView, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import Link from "next/link";
@@ -247,6 +249,7 @@ export function PricingSection() {
                       <SignedOut>
                         <SignUpButton mode="modal">
                           <Button
+                            onClickCapture={() => trackEvent("signup_clicked", { placement: "pricing", plan: plan.id })}
                             variant={plan.recommended ? "default" : "secondary"}
                             size="md"
                             className={cn(

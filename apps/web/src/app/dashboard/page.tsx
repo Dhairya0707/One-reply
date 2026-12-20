@@ -31,6 +31,7 @@ import {
   ArrowRight,
   FileCode2,
 } from "lucide-react";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { ReplyMemoryTab } from "@/components/dashboard/ReplyMemoryTab";
 import { BetaWaitlistDialog } from "@/components/AnnouncementBar";
 import { OneReplyMark } from "@/components/OneReplyMark";
@@ -967,6 +968,18 @@ export default function DashboardPage() {
                     >
                       Sync extension
                     </Button>
+                    {!isExtensionDetected ? (
+                      <Button asChild variant="secondary" size="sm">
+                        <a
+                          href={CHROME_WEB_STORE_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Chrome className="size-3.5" />
+                          <span>Install extension</span>
+                        </a>
+                      </Button>
+                    ) : null}
                     {sessionToken ? (
                       <CopyButton
                         value={sessionToken}

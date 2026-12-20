@@ -3,6 +3,12 @@
 export type UmamiEventName =
   | "blog_article_half_read"
   | "blog_product_clicked"
+  | "beta_waitlist_clicked"
+  | "trial_info_clicked"
+  | "trial_contact_clicked"
+  | "demo_interacted"
+  | "comparison_clicked"
+  | "faq_opened"
   | "pricing_viewed"
   | "signup_clicked"
   | "onboarding_completed"
@@ -14,6 +20,9 @@ export type UmamiEventProps = {
   article?: string;
   placement?: string;
   plan?: string;
+  scenario?: string;
+  action?: string;
+  question?: string;
   release?: string;
 };
 

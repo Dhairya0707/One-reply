@@ -1,9 +1,12 @@
 "use client";
 
+import { trackEvent } from "@/lib/analytics";
+
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { SignedIn, SignedOut, SignUpButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut } from "@clerk/nextjs";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import {
   BadgeCheck,
   Bell,
@@ -713,9 +716,9 @@ export function HeroSection() {
         </div>
 
         {/* Display Headline */}
-        <h1 className="text-display mx-auto max-w-[920px] sm:-mx-[110px] text-[clamp(2.45rem,1.45rem+3vw,4.1rem)] font-bold leading-[0.98] tracking-[-0.03em] [text-wrap:balance] text-[var(--fg)]">
+        <h1 className="text-display mx-auto max-w-[920px] lg:-mx-[110px] text-[clamp(2.45rem,1.45rem+3vw,4.1rem)] font-bold leading-[0.98] tracking-[-0.03em] [text-wrap:balance] text-[var(--fg)]">
           <span className="block text-[var(--fg)]">Your thoughts. Your voice.</span>
-          <span className="mt-1 block text-[var(--accent)]">Better replies on X.</span>
+          <span className="mt-1 block max-sm:text-[min(9vw,2.45rem)] text-[var(--accent)]">Better replies on X.</span>
         </h1>
 
         {/* Subhead -> h1ToSub: 16px mobile, 26px desktop */}
@@ -724,18 +727,24 @@ export function HeroSection() {
         </p>
 
         {/* CTA Buttons -> subToCta: 24px mobile, 38px desktop */}
-        <div className="mt-6 sm:mt-[38px] inline-flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-6 sm:mt-[38px] max-sm:grid max-sm:max-w-xs max-sm:mx-auto inline-flex flex-wrap items-center justify-center gap-3">
           <SignedOut>
-            <SignUpButton mode="modal">
-              <Button
-                variant="default"
-                size="lg"
-                className="h-11 sm:h-12 px-6 text-[15.5px] font-semibold [&_svg]:size-[17px]"
+            <Button
+              asChild
+              variant="default"
+              size="lg"
+              className="h-11 sm:h-12 px-6 text-[15.5px] font-semibold [&_svg]:size-[17px]"
+            >
+              <a
+                href={CHROME_WEB_STORE_URL}
+                data-placement="hero"
+                target="_blank"
+                rel="noopener noreferrer"
               >
                 <Chrome aria-hidden="true" />
                 <span>Add to Chrome</span>
-              </Button>
-            </SignUpButton>
+              </a>
+            </Button>
           </SignedOut>
           <SignedIn>
             <Button
@@ -756,7 +765,9 @@ export function HeroSection() {
             size="lg"
             className="h-11 sm:h-12 px-5 text-[15.5px] font-medium"
           >
-            <a href="#why-onereply">Compare with ChatGPT</a>
+            <a href="#why-onereply" onClick={() => trackEvent("comparison_clicked", { placement: "hero" })}>
+              Compare with ChatGPT
+            </a>
           </Button>
         </div>
 
@@ -764,7 +775,7 @@ export function HeroSection() {
         <div
           ref={trustRef}
           data-hero-trust="true"
-          className="mt-[18px] sm:mt-[30px] inline-flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-5 gap-y-2.5 text-[13.5px] sm:text-[14px] text-[var(--muted-strong)]"
+          className="mt-[18px] sm:mt-[30px] inline-flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-5 gap-y-2.5 text-[13.5px] sm:text-[14px] text-[var(--muted-strong)]"
         >
           <Badge
             variant="success"

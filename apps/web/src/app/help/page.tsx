@@ -1,4 +1,5 @@
 import { InfoPage } from "@/components/InfoPage";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { siteMetadata } from "@/lib/site-metadata";
 
 export const metadata = siteMetadata(
@@ -6,15 +7,6 @@ export const metadata = siteMetadata(
   "Help | OneReply",
   "Install and troubleshoot the OneReply Chrome extension."
 );
-
-const storeListing = process.env.NEXT_PUBLIC_CHROME_WEB_STORE_URL;
-const validStoreListing = (() => {
-  if (!storeListing) return null;
-  try {
-    const url = new URL(storeListing);
-    return url.protocol === "https:" && ["chromewebstore.google.com", "chrome.google.com"].includes(url.hostname) ? url.toString() : null;
-  } catch { return null; }
-})();
 
 export default function HelpPage() {
   return (
@@ -26,11 +18,14 @@ export default function HelpPage() {
         <h2 className="text-heading text-lg text-[var(--fg)]">Install OneReply</h2>
         <ol className="mt-2 list-decimal space-y-2 pl-5">
           <li>
-            {validStoreListing ? (
-              <a className="text-[var(--accent)] underline" href={validStoreListing}>Install OneReply from the Chrome Web Store</a>
-            ) : (
-              <span role="status">The Chrome Web Store listing is pending publication.</span>
-            )}
+            <a
+              className="text-[var(--accent)] underline"
+              href={CHROME_WEB_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Install OneReply from the Chrome Web Store
+            </a>
           </li>
           <li>
             Open a post on x.com or twitter.com. Click the OneReply toolbar button

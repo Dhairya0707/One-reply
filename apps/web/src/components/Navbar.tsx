@@ -3,8 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
 import { Chrome } from "lucide-react";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { OneReplyMark } from "@/components/OneReplyMark";
 import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -25,7 +26,6 @@ import {
   SheetTitle,
 } from "@/components/wensity/sheet";
 import { cn } from "@/lib/utils";
-import { trackEvent } from "@/lib/analytics";
 
 const NAV_LINKS = [
   { id: "demo", href: "/#demo", label: "Product" },
@@ -39,11 +39,6 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const trackSignup = () => {
-    let article: string | undefined;
-    try { article = sessionStorage.getItem('onereply-blog-source') ?? undefined; } catch { /* Storage is optional. */ }
-    trackEvent('signup_clicked', { placement: pathname ?? undefined, article });
-  };
   const [scrolled, setScrolled] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [activeSection, setActiveSection] = React.useState<string | null>(null);
@@ -203,16 +198,17 @@ export function Navbar() {
                       Sign in
                     </Button>
                   </SignInButton>
-                  <SignUpButton mode="modal">
-                    <Button
-                      variant="default"
-                      size="sm"
-                      leftIcon={<Chrome className="size-3.5" />}
-                      onClick={trackSignup}
+                  <Button asChild variant="default" size="sm">
+                    <a
+                      href={CHROME_WEB_STORE_URL}
+                      data-placement="navigation"
+                      target="_blank"
+                      rel="noopener noreferrer"
                     >
-                      Add to Chrome
-                    </Button>
-                  </SignUpButton>
+                      <Chrome className="size-3.5" aria-hidden="true" />
+                      <span>Add to Chrome</span>
+                    </a>
+                  </Button>
                 </SignedOut>
                 <SignedIn>
                   <span
@@ -300,17 +296,18 @@ export function Navbar() {
                   Sign in
                 </Button>
               </SignInButton>
-              <SignUpButton mode="modal">
-                <Button
-                  variant="default"
-                  size="md"
-                  leftIcon={<Chrome className="size-4" />}
-                  className="w-full"
-                  onClick={() => { setMobileOpen(false); trackSignup(); }}
+              <Button asChild variant="default" size="md" className="w-full">
+                <a
+                  href={CHROME_WEB_STORE_URL}
+                  data-placement="navigation"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMobileOpen(false)}
                 >
-                  Add to Chrome
-                </Button>
-              </SignUpButton>
+                  <Chrome className="size-4" aria-hidden="true" />
+                  <span>Add to Chrome</span>
+                </a>
+              </Button>
             </SignedOut>
             <SignedIn>
               <Link

@@ -24,7 +24,7 @@ const jsonLd = (value: unknown) => ({ __html: JSON.stringify(value).replace(/</g
 
 export default function Home() {
   return (
-    <div className="relative z-10 min-h-screen flex flex-col">
+    <div className="landing-page relative z-10 min-h-screen flex flex-col">
       <Navbar />
       <main className="flex-1">
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(appSchema)} />

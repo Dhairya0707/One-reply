@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { CheckCircle2, Chrome, ArrowRight, Sparkles } from "lucide-react";
+import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { OneReplyMark } from "@/components/OneReplyMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/wensity/button";
@@ -93,16 +94,16 @@ export default function OnboardingPage() {
               </CardHeader>
               <CardContent className="pt-0">
                 <a
-                  href="https://chromewebstore.google.com"
+                  href={CHROME_WEB_STORE_URL}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                 >
                   <Button
                     variant="secondary"
                     size="sm"
                     leftIcon={<Chrome className="size-4" />}
                   >
-                    Open Chrome Web Store
+                    Add to Chrome
                   </Button>
                 </a>
               </CardContent>

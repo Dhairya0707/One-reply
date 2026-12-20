@@ -1,0 +1,182 @@
+---
+title: "How OneReply Works: A Visual Guide to Every Feature on X"
+description: "An interactive visual walkthrough of OneReply on Chrome: installing from the Chrome Web Store, side panel anatomy, inline Enhance My Draft, Voice Studio, Reply Memory, anti-AI guardrails, shortcuts, and privacy."
+date: "2026-12-17"
+updatedAt: "2026-12-17"
+author: "The OneReply team"
+category: "Visual guide"
+readTime: "12 min read"
+featured: true
+faq:
+  - question: "Where do I install OneReply?"
+    answer: "OneReply is live on the Chrome Web Store for desktop Google Chrome (v116+) across x.com and twitter.com. After installing, sign in on the OneReply website and open your Dashboard once so your extension session pairs automatically."
+  - question: "How do I open OneReply on an X post?"
+    answer: "Click the OneReply icon in your Chrome toolbar to open the side panel, or click the subtle inline OneReply button injected next to Share on any X post. If you already started typing inside X's reply box, use the Enhance My Draft bar directly inside the composer."
+  - question: "What is the difference between Voice Studio and Reply Memory?"
+    answer: "Voice Studio builds your baseline Markdown voice profile by scanning up to 40 of your original posts and 50 of your replies alongside up to 5,000 characters of personal notes. Reply Memory is an opt-in learning loop fed by your manual writing rules and thumbs-up/thumbs-down reply ratings."
+  - question: "Does OneReply ever post automatically?"
+    answer: "No. Even with Auto-generate on open enabled, OneReply only prepares a draft in the side panel or previews an enhancement inside X's reply box. You always review, insert, and click Reply yourself."
+  - question: "What are the daily free limits?"
+    answer: "Free accounts include 20 AI actions per UTC day (reply generations and inline composer enhancements), 100 refinement chip actions per day, and 5 Voice Studio profile syntheses per day—no card required."
+---
+
+**OneReply is live on the Chrome Web Store.** This visual walkthrough shows exactly how every piece works together on `x.com` and `twitter.com`—from installing in Chrome and pairing your Dashboard to steering drafts, polishing inside X's reply box, and teaching Voice Studio and Reply Memory how you write.
+
+Instead of switching tabs to a chatbot or handing your account to an automation bot, OneReply sits quietly beside your X feed. You bring the point; OneReply handles context, voice matching, and cleanup—and **you always hit Reply yourself**.
+
+## 1. Install in 60 seconds
+
+OneReply runs as a Manifest V3 Chrome extension paired with a web Dashboard for account sync, Voice Studio editing, Reply Memory review, JSON export, and billing.
+
+<InstallAndShortcutsCard />
+
+### Pairing your account in one click
+
+1. Install **OneReply** from the [Chrome Web Store](https://chromewebstore.google.com/detail/onereply/klanimijaaacdfjflcplimpjocldiaoo).
+2. Sign in on the OneReply website and open your **Dashboard** once. Chrome messaging automatically syncs your session token to the side panel (look for the **Paired** badge).
+3. If your browser blocks tab messaging, copy your session token from the Dashboard and paste it inside the side panel's **Account** menu (`onereply_ext_...`).
+
+<Callout type="control" title="Human-in-the-loop by design">
+OneReply stops at inserting or copying your draft. It never clicks X's Reply button, never schedules automated replies, and never posts in the background.
+</Callout>
+
+## 2. How the workflow runs end to end
+
+Click through the four stages below to see what happens from opening an X post to dropping a clean reply into X's composer.
+
+<WorkflowPipeline />
+
+<ProductShot variant="workflow" caption="Side-by-side view on X: detect the post and thread context, steer with a quick note or dials, and insert with one shortcut." />
+
+### Two entry points—plus Standby mode
+
+- **Chrome toolbar icon:** Opens the OneReply side panel beside any tab.
+- **Inline OneReply button:** Appears subtly next to the **Share** icon on X timeline and thread posts (can be toggled off anytime in the side panel Account menu).
+- **Standby mode (when no post is open):** Instead of a blank screen, the panel shows detected open X tabs you can jump to, quick links (**For You**, **Mentions**, **Bookmarks**), and an interactive 4-tone preview sandbox.
+
+## 3. Inside the Chrome Side Panel (interactive tour)
+
+Every control in the side panel is built for 280-character X replies. Click any numbered region below to inspect what it does.
+
+<SidepanelVisualTour />
+
+<ProductShot variant="hero" caption="The live workspace: expandable context at the top, editable Draft Canvas with Freshness score and refinement chips in the middle, and the Angle Bar below." />
+
+### Draft Canvas essentials
+
+- **Live 280-character ring & Freshness score:** Track character budget at a glance and see how distinct a regenerated draft is from previous attempts on the same post.
+- **Revision history (`Undo` / `Redo`):** Every generation and refinement saves a snapshot (`⌘Z` / `⇧⌘Z` on Mac, `Ctrl+Z` / `Ctrl+Y` on Windows and Linux) with a live `current / total` counter.
+- **Verified insertion:** Clicking **Insert into reply** (or pressing `⌘↵` / `Ctrl ↵`) drops the text into X's composer and verifies it landed cleanly.
+
+## 4. Steering drafts: Angle Bar, Dials & 6 Toggles
+
+OneReply separates **what you want to say** (Angle Bar), **how it sounds** (Style + Tone), and **what conversational move it makes** (Approach). Try the interactive explorer below on a real engineering post.
+
+<StyleExplorer />
+
+<ProductShot variant="adjust" caption="The slide-up Adjust sheet separates Style, Length, Tone, Approach, and the six Generation options into predictable controls." />
+
+### Every setting at a glance
+
+<div className="blog-table-frame">
+<table>
+<thead><tr><th scope="col">Control</th><th scope="col">Options</th><th scope="col">What it changes</th></tr></thead>
+<tbody>
+<tr><td><strong>Style</strong></td><td>Plain (default) · Sharp · Expert</td><td>Writing density—from relaxed peer speech to crisp punchiness or practitioner framing.</td></tr>
+<tr><td><strong>Length</strong></td><td>Short (default) · Medium · Long</td><td>Character budget (~110–155 for Short, ~150–210 for Medium, ~210–265 for Long; tighter when answering question posts).</td></tr>
+<tr><td><strong>Tone</strong></td><td>Casual (default) · Warm · Witty · Direct</td><td>Emotional temperature—camaraderie, empathy, dry humor, or high-conviction stance.</td></tr>
+<tr><td><strong>Approach</strong></td><td>Match post (default) · Agree &amp; add · Contrarian · Ask question</td><td>Conversational move—add an observation, offer respectful pushback, or ask one pointed question.</td></tr>
+<tr><td><strong>Angle bar</strong></td><td>Free text + contextual suggestion chips</td><td>Shapes the draft around your exact 4–5 word thought before or after drafting.</td></tr>
+</tbody>
+</table>
+</div>
+
+### The 6 Generation Options & Account Toggles
+
+Inside **Adjust**, four generation options start **On** by default (`Voice profile`, `Emojis`, `Human tone`, `Context aware`) and two start **Off** (`Algo boost` for stronger contrast openers, and `Soft pitch` for subtle product mentions only when directly relevant).
+
+In the **Account** menu (click your avatar or credits pill at the top left), you also control:
+
+- **Auto-generate on open** (off by default): Automatically prepares a draft inside the panel when you open a post—still never posts or inserts without you.
+- **Show inline OneReply button** (on by default): Toggles the quick-draft button next to Share on X posts.
+- **Dark / Light theme**: Matches your X and OS preference from the top-right toggle.
+
+## 5. Polishing drafts directly inside X
+
+Already typing inside X's native reply box? You don't even have to open the side panel. **Enhance My Draft** mounts an 8-action toolbar right inside X's composer (`tweetTextarea_0`), includes the post context automatically, streams a live preview, and checks that your text hasn't changed before applying.
+
+<InlineComposerShowcase />
+
+And inside the side panel itself, seven one-tap **refinement chips** sit right below your draft—each carrying a separate daily allowance (`5×` your generation limit):
+
+- `Shorter` · `More direct` · `Humanize` · `Add humor` · `Less promo` · `Assertive` · `+ Question`
+
+## 6. Voice Studio & Reply Memory
+
+Generic prompts drift back to robotic phrasing after two replies. OneReply solves this with two complementary systems: **Voice Studio** (your baseline writing profile) and **Reply Memory** (an opt-in feedback loop that adapts over time).
+
+<VoiceAndMemoryVisual />
+
+- **Voice Studio (Side Panel + Dashboard):** Open your X profile, scan up to **40 original posts** and **50 replies** (marked as the primary signal), remove any samples you don't want, add up to **5,000 characters** of notes in *How you think and write*, and synthesize an editable Markdown voice profile.
+- **Reply Feedback & Reply Memory:** Rate any side-panel draft **Helpful** or **Needs work**, pick specific tags (such as *Sounds AI-generated*, *Too long*, or *Missed context*), and optionally add a note. Enable **Personalize replies** in the Account menu or Dashboard **Reply Memory** tab to review, approve, merge, or delete learned rules anytime.
+
+## 7. How OneReply stops AI slop automatically
+
+Even well-prompted models slip into em dashes, hollow praise, and stacked buzzwords. Before a draft ever hits your screen, OneReply runs deterministic checks (`lintReply`) and structural rules. Toggle the three cases below to inspect what gets filtered.
+
+<AntiAiLinterVisual />
+
+<ProductShot variant="authentic" caption="Same X post and rough note: generic AI pads with empty praise; OneReply keeps your actual observation intact." />
+
+## 8. OneReply vs. manual AI copy-pasting
+
+Why use a dedicated Chrome side panel instead of pasting tweets into a general chatbot?
+
+<WorkflowCompare />
+
+General AI assistants shine for deep research or long-form writing outside X. OneReply is purpose-built for fast, context-aware, 280-character conversations inside X—cutting a 5-step tab-switching loop down to 2 steps. See the full breakdown on [OneReply vs ChatGPT](/vs/chatgpt).
+
+## 9. Plans, daily UTC limits & privacy controls
+
+Every plan resets daily quotas automatically at **midnight UTC**.
+
+<PricingOverview />
+
+<ProductShot variant="capabilities" caption="Voice Studio profiles, anti-AI checks, thread context, and single-keystroke insertion built around user control." />
+
+### Privacy & data guarantees
+
+- **Not stored in our database:** API routes do **not** store generated prompts, X post text, or reply drafts in Cloudflare D1.
+- **Stored in your account:** Clerk identity, saved preferences, your Markdown Voice Studio profile, Reply Memory rules, ratings, and daily usage counters.
+- **Stored locally in Chrome:** Your extension session token, local dials, and scanned Voice Studio samples stay in Chrome local storage until cleared or uninstalled.
+- **No model training & no selling data:** Groq handles reply generation and refinement (with NVIDIA as fallback and for Voice Studio synthesis); OneReply never trains models on your writing or sells personal data.
+- **Export or delete anytime:** Export all cloud account records as JSON or delete your account immediately from the [Web Dashboard](/dashboard) (which also clears connected extension storage). Full details live on our [Privacy](/privacy) and [Security](/security) pages.
+
+## 10. Frequently asked questions
+
+<FaqGroup>
+  <FaqItem question="Where do I install OneReply?">
+    <p>Install <a href="https://chromewebstore.google.com/detail/onereply/klanimijaaacdfjflcplimpjocldiaoo">OneReply from the Chrome Web Store</a> on desktop Chrome (v116+), then sign in on the OneReply website and open your Dashboard once to pair automatically.</p>
+  </FaqItem>
+  <FaqItem question="How do I open OneReply on X?">
+    <p>Click the OneReply icon in your Chrome toolbar or click the inline OneReply button next to Share on any post on x.com or twitter.com. You can also type directly in X's reply box and use the Enhance My Draft bar.</p>
+  </FaqItem>
+  <FaqItem question="What is the difference between Voice Studio and Reply Memory?">
+    <p>Voice Studio scans up to 40 posts and 50 replies from your X profile (plus up to 5,000 characters of notes) to create your baseline Markdown voice profile. Reply Memory is an opt-in system that turns your manual rules and reply feedback ratings into ongoing preferences you can review or clear in the Dashboard.</p>
+  </FaqItem>
+  <FaqItem question="Does OneReply ever auto-post?">
+    <p>No. Even with Auto-generate on open turned on, OneReply only drafts in the side panel or previews inside the composer. You review, insert, and click Reply yourself.</p>
+  </FaqItem>
+  <FaqItem question="What does the Free plan include?">
+    <p>Free accounts cost $0/month with no card required and include 20 AI actions per UTC day (generations + inline enhancements), 100 refinement chip edits per day, and 5 Voice Studio profile syntheses per day.</p>
+  </FaqItem>
+</FaqGroup>
+
+---
+
+### Continue exploring
+
+- Read the reference breakdown in [What Is OneReply? The Complete Guide](/blog/complete-guide-to-onereply).
+- Compare workflows on [OneReply vs ChatGPT](/vs/chatgpt).
+- Build a daily habit with [The 15-minute daily X engagement routine](/blog/15-minute-x-engagement-routine).
+- Learn how to keep your voice natural in [How to make AI-generated X replies sound human](/blog/make-ai-twitter-replies-sound-human).
