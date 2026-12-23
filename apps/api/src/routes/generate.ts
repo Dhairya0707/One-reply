@@ -9,7 +9,7 @@ import { assembleReplyPrompt, missingMediaCaption } from "../engine";
 import { resolveXVideoAsset } from "../services/x-video";
 import { isLiveWebSearchEnabled, searchLiveWeb } from "../services/web-search";
 import { resolveEntitlements, getUtcDateAndReset } from "../services/entitlements";
-import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure, recordAiAttempts } from "../services/accounting";
+import { reserveQuota, settleQuotaSuccess, releaseQuotaFailure, logAiAttempts } from "../services/accounting";
 import {
   buildLiveWebSearchStep,
   buildReplyMemoryStep,
@@ -43,6 +43,7 @@ const generateSchema = z.object({
   videoTranscript: z.string().max(4_000).nullable().optional(),
   videoDurationSec: z.number().min(0).max(36_000).nullable().optional(),
   take: z.string().max(2_000).optional(),
+  takeIsInstruction: z.boolean().optional(),
   tone: z.string().max(100).optional().default("Friendly"),
   style: z.string().max(100).optional().default("Plain"),
   length: z.string().optional().default("Short"),
@@ -252,6 +253,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     imageCount: body.imageUrls?.length || (body.imageUrl ? 1 : 0),
     imageAlt: body.imageAlt,
     take: body.take,
+    takeIsInstruction: body.takeIsInstruction,
     userProfile,
     userGuidance,
     tone: body.tone,
@@ -299,6 +301,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       tone: body.tone,
       maxLen,
       userTake: body.take,
+      takeIsInstruction: body.takeIsInstruction,
       allowEmoji: body.allowEmoji,
       isPostQuestion,
       allowQuestion,
@@ -309,7 +312,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     const failedAttempts = err instanceof AiProviderError ? err.attempts : [];
     if (db) {
       await releaseQuotaFailure(db, requestId, userId, "generation", dateUtc, "provider_error");
-      await recordAiAttempts(db, requestId, promptVersion, failedAttempts);
+      await logAiAttempts(c.get("executionCtx"), db, requestId, promptVersion, failedAttempts);
     }
     emitLangfuseMetadata(c.env, c.get("executionCtx")?.waitUntil.bind(c.get("executionCtx")), {
       traceId,
@@ -375,7 +378,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   let nextUsageCount = currentUsage + 1;
   if (db) {
     await settleQuotaSuccess(db, requestId, userId, "generation", dateUtc, traceId, "generate", memory.exposure);
-    await recordAiAttempts(db, requestId, promptVersion, result.attempts);
+    await logAiAttempts(c.get("executionCtx"), db, requestId, promptVersion, result.attempts);
     const updatedRow: any = await db
       .prepare(`SELECT generation_count FROM daily_usage WHERE user_id = ? AND date_utc = ?`)
       .bind(userId, dateUtc)

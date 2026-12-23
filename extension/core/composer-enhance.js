@@ -67,11 +67,86 @@ function findToolbar(composer, selector) {
   return null;
 }
 
-// Mirrors the sidepanel angle box: a typed instruction enhances the existing
-// draft when one is present, otherwise it generates from the post context.
-export function resolveSteerMode(draftText, post) {
+// Existing X text is always the edit target. With an empty composer, assume
+// the user's own words are a draft unless they explicitly ask for generation.
+function requestsReply(input) {
+  // Ignore polite framing but keep the original words in the request.
+  const words = input
+    .replace(/^(?:(?:please|can you|could you|can we|for (?:this|the) (?:post|tweet)|in (?:this|the) reply)[, :]+)+/i, "")
+    .trim();
+  return [
+    /^(?:ask\b(?!\s+(?:yourself|me)\b)|tell (?:him|her|them|the author)\b)/i,
+    /^(?:write|compose|draft|generate|suggest|give me|come up with)\s+.{0,65}\b(?:reply|question|comment|response|answer|ans|comeback|point|joke|take)\b/i,
+    /^(?:write|reply|respond|say)\s+(?:that|something|this|about|it|like|how|why|in|as|i|we)\b/i,
+    /^(?:reply|respond|answer) (?:to|with|in|that|saying|like|as|about|this)\b/i,
+    /^(?:(?:a|an) )?(?:funny|witty|short|casual|professional) (?:reply|response|answer)\b/i,
+    /^(?:what (?:should|can) i (?:say|reply)|how (?:should|can|do) i (?:respond|reply))\b/i,
+    /^(?:offer (?:a |an )?(?:respectful )?(?:counterpoint|alternative)|from (?:the|a) perspective of|keep it (?:sharp|grounded|witty)|end with (?:a|an) .+question)\b/i,
+  ].some(pattern => pattern.test(words));
+}
+
+const namedEdits = [
+  ["grammar", /^(?:fix (?:the |my )?)?(?:grammar|grammer|spelling|typos)$/i],
+  ["shorter", /^(?:shorter|shorten)$/i],
+  ["longer", /^(?:longer|expand)$/i],
+  ["rephrase", /^(?:rephrase|rewrite)$/i],
+  ["witty", /^(?:witty|funnier)$/i],
+  ["casual", /^casual$/i],
+  ["professional", /^professional$/i],
+  ["bolder", /^(?:bold|bolder)$/i],
+];
+
+export function namedEdit(input) {
+  const command = input.trim().replace(/^please\s+/i, "").replace(/^make (?:it|this|my draft) (?:more )?/i, "")
+    .replace(/[.!?]+$/, "").replace(/ (?:it|this|my draft)$/i, "");
+  return namedEdits.find(([, pattern]) => pattern.test(command))?.[0];
+}
+
+const editOnly = /^(?:please\s+)?(?:(?:make (?:it|this) )?punchier|polish(?: it| this| my draft)?|(?:add|remove|no) emojis?)[.!?]*$/i;
+
+// Split only unambiguous edit requests. A question, a colon, or a dash
+// by itself is ordinary draft punctuation.
+export function inlineDraftParts(input) {
+  const parts = input.match(/^(.+?)(?:\s*[:\n]\s*|\s+[-—]\s+)(.+)$/su);
+  if (parts) {
+    const prefix = parts[1].trim(), body = parts[2].trim();
+    if (/^(?:my )?(?:draft|reply|answer)$/i.test(prefix)) return { draft: body, action: "polish" };
+    const action = namedEdit(prefix);
+    if (action || /^(?:please )?(?:polish|enhance|clean up)(?: this| my draft)?$/i.test(prefix)) {
+      return { draft: body, action: action || "polish" };
+    }
+    const trailing = namedEdit(body);
+    if (trailing && /^(?:please )?(?:make (?:it|this)|fix |rephrase|shorten|expand)/i.test(body)) {
+      return { draft: prefix, action: trailing };
+    }
+  }
+  const grammar = input.match(/^(?:please\s+)?fix (?:my |the )?(?:grammar|grammer|spelling|typos)\s+(?:in (?:this|my draft)\s+)?(.+)$/is);
+  return grammar ? {draft: grammar[1].trim(), action: "grammar"} : {draft: input, action: "polish"};
+}
+
+export function resolveSteerMode(draftText, post, input = "", override = "") {
   if (String(draftText || "").trim()) return "enhance";
+  if (override === "polish") return "polish";
+  if (override === "generate") return post ? "generate" : "none";
+  const words = input.trim();
+  if (/^(?:my )?(?:draft|reply|answer)\s*:/i.test(words)) return "polish";
+  if (namedEdit(words) || editOnly.test(words)) return "needsDraft";
+  if (words && !requestsReply(words)) return "polish";
   return post ? "generate" : "none";
+}
+
+// Edits only need reference text. Generation uses the full sidepanel payload,
+// including media and thread comments, through replyContextPayload.
+export function editContext(context, action) {
+  const post = context?.text?.slice(0, 4000) || null;
+  if (action === "grammar" || !context) return { post };
+  return { post, references: {
+    author: context.authorHandle?.slice(0, 100),
+    quote: context.quoteContext?.slice(0, 800),
+    parent: context.parentContext?.slice(-1000),
+    card: (context.cardTitle || context.cardContext)?.slice(0, 400),
+    media: (context.imageAlt || context.videoTranscript)?.slice(0, 600),
+  } };
 }
 
 export function canApplyEnhancement(composer, snapshot, revision, currentRevision) {
@@ -219,9 +294,6 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         background-size:200% 100%; animation:shimmer 1.25s infinite linear; }
       .shimmer-line.short { inline-size:62%; }
       @keyframes shimmer { 0% { background-position:200% 0; } 100% { background-position:-200% 0; } }
-      .caret { display:inline-block; inline-size:2px; block-size:1em; vertical-align:-0.12em;
-        margin-inline-start:2px; background:var(--accent); animation:blink .75s step-end infinite; }
-      @keyframes blink { 0%, 100% { opacity:1; } 50% { opacity:0; } }
       .result-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
       .primary { background:linear-gradient(180deg, #745ef7, #5e47e5); color:#fff; font-weight:600;
         min-block-size:28px; padding:0 13px; border-radius:8px;
@@ -244,6 +316,8 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); }
       .steer-input { min-inline-size:0; flex:1; inline-size:100%; min-block-size:32px; padding:0;
         border:0; border-radius:0; background:transparent; color:inherit; font:inherit; font-size:12px; outline:none; }
+      .steer-mode { flex:none; padding:3px 5px; min-block-size:24px; font-size:11px;
+        color:inherit; background:var(--chip-bg); border:1px solid var(--border); }
       .steer-input::placeholder { color:var(--muted); }
       .steer-field:has(.steer-input:disabled) { opacity:.72; }
       .steer-submit { flex:none; inline-size:34px; block-size:34px; min-block-size:34px; padding:0; border-radius:9px;
@@ -276,8 +350,9 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
             </span>
             <input class="steer-input" type="text" maxlength="500" autocomplete="off" spellcheck="false"
               enterkeyhint="send"
-              placeholder="Reply in your words…"
-              aria-label="Describe your reply" />
+              placeholder="Your draft or a request…"
+              aria-label="Polish your words or ask for a reply" />
+            <button type="button" class="steer-mode" hidden></button>
           </div>
           <button class="steer-submit" type="button" title="Apply instruction (Enter)" aria-label="Apply instruction" disabled>
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10h13m-4-4 4 4-4 4"/></svg>
@@ -321,43 +396,14 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     const dismiss = root.querySelector(".dismiss");
     const contextIndicator = root.querySelector('.context-indicator');
     const account = root.querySelector(".account");
-    const steerForm = root.querySelector(".steer-form");
+    const modeButton = root.querySelector(".steer-mode");
+    let modeOverride = "";
     const steerInput = root.querySelector(".steer-input");
     const steerSubmit = root.querySelector(".steer-submit");
     let revision = 0, busy = false, applying = false, snapshot = "", requestRevision = 0, result = "";
     let selectedAction = null;
-    let streamTimer = null;
+    let inlineSource = "", inlineInput = "";
     let focused = composer === document.activeElement || composer.contains(document.activeElement);
-
-    function stopStream() {
-      if (streamTimer) {
-        clearInterval(streamTimer);
-        streamTimer = null;
-      }
-    }
-
-    function streamPreview(text) {
-      stopStream();
-      const tokens = text.split(/(\s+)/);
-      let idx = 0;
-      preview.textContent = "";
-      const caret = document.createElement("span");
-      caret.className = "caret";
-      preview.append(caret);
-      streamTimer = setInterval(() => {
-        if (!composer.isConnected || !host.isConnected || preview.hidden) {
-          stopStream();
-          return;
-        }
-        const chunk = tokens.slice(idx, idx + 2).join("");
-        idx += 2;
-        caret.before(document.createTextNode(chunk));
-        if (idx >= tokens.length) {
-          stopStream();
-          caret.remove();
-        }
-      }, 18);
-    }
 
     function update() {
       const empty = !getDraftText(composer).trim();
@@ -377,12 +423,21 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         button.disabled = busy || applying || empty;
         button.setAttribute("aria-pressed", String(button.dataset.action === selectedAction));
       });
-      // The instruction field stays usable with an empty composer (generate mode);
+      // The input accepts drafts as well as instructions with an empty composer;
       // it is only blocked while a request is running.
       steerInput.disabled = busy || applying;
+      // Show the inferred operation as the user types. A one-tap override
+      // covers ambiguous wording and instructions in any language.
+      if (!empty || !steerInput.value.trim()) modeOverride = "";
+      modeButton.hidden = !empty || !steerInput.value.trim();
+      modeButton.disabled = busy || applying;
+      const writing = resolveSteerMode("", true, steerInput.value, modeOverride) === "generate";
+      modeButton.textContent = writing ? "Write ↔" : "Edit ↔";
+      modeButton.title = writing ? "Writing a new reply. Switch to editing your words." : "Editing your words. Switch to writing a new reply.";
+      modeButton.setAttribute("aria-label", modeButton.title);
       steerSubmit.disabled = busy || applying || !steerInput.value.trim();
-      steerInput.placeholder = empty ? "Reply in your words…" : "punchier, no emojis…";
-      steerInput.setAttribute("aria-label", empty ? "Describe your reply" : "Change this draft");
+      steerInput.placeholder = empty ? "Your draft or a request…" : "punchier, no emojis…";
+      steerInput.setAttribute("aria-label", empty ? "Polish your words or ask for a reply" : "Change this draft");
       if (!applying && result && !canApplyEnhancement(composer, snapshot, requestRevision, revision)) {
         apply.disabled = true;
         message.textContent = "Your draft changed. Choose an action to try again.";
@@ -395,6 +450,19 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       const errText = typeof error === "string" && error.trim()
         ? error
         : error?.message || (typeof response?.error === "string" ? response.error : response?.error?.message) || "";
+      if (response?.noChange && !error && !response.error) {
+        message.textContent = response.message;
+        selectedAction = null;
+        // A draft typed here still needs a way into the empty X composer.
+        if (inlineSource) {
+          result = inlineSource;
+          preview.textContent = result;
+          resultFoot.hidden = preview.hidden = row.hidden = false;
+          apply.disabled = false;
+        }
+        update();
+        return;
+      }
       if (error || response?.error || !response?.text) {
         message.textContent = errText || 'Could not enhance this draft. Try again.';
         account.hidden = !([401, 403, 429].includes(response?.status) || /sign in/i.test(errText));
@@ -406,7 +474,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       result = response.text; resultFoot.hidden = preview.hidden = row.hidden = false; apply.disabled = false; message.textContent = successMessage || 'Review your enhanced reply.';
       onSuccess?.();
       update();
-      streamPreview(result);
+      preview.textContent = result;
     }
     const events = new AbortController();
     composer.addEventListener('focusin', () => { focused = true; update(); }, { signal: events.signal });
@@ -420,11 +488,10 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       }, 120);
     }, { signal: events.signal });
     composer.addEventListener('input', () => { revision++; update(); }, { signal: events.signal });
-    dismiss.addEventListener('click', () => { stopStream(); showFeedback(undefined); contextIndicator.hidden = true; result = ''; selectedAction = null; shimmer.hidden = resultFoot.hidden = preview.hidden = row.hidden = true; message.textContent = ''; update(); });
+    dismiss.addEventListener('click', () => { showFeedback(undefined); contextIndicator.hidden = true; result = ''; selectedAction = null; shimmer.hidden = resultFoot.hidden = preview.hidden = row.hidden = true; message.textContent = ''; update(); });
     account.addEventListener('click', () => openPanel());
     apply.addEventListener('click', async () => {
-      if (applying || !canApplyEnhancement(composer, snapshot, requestRevision, revision)) { update(); return; }
-      stopStream();
+      if (busy || applying || !result || !canApplyEnhancement(composer, snapshot, requestRevision, revision)) { update(); return; }
       applying = true;
       apply.disabled = dismiss.disabled = true;
       update();
@@ -439,6 +506,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
         dismiss.disabled = false;
         apply.disabled = false;
       }
+      if (inserted && inlineSource && steerInput.value.trim() === inlineInput) steerInput.value = "";
       if (inserted) { showFeedback(undefined); contextIndicator.hidden = true; result = ''; selectedAction = null; shimmer.hidden = resultFoot.hidden = preview.hidden = row.hidden = true; message.textContent = 'Applied to your reply.'; }
       else { message.textContent = 'Could not apply the result. Your preview is still available to copy.'; }
       update();
@@ -458,17 +526,31 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       group.append(button);
       button.addEventListener('click', () => {
         if (busy || !getDraftText(composer).trim()) return;
-        stopStream();
         showFeedback(undefined);
-        const post = getPostContext?.(composer)?.text?.slice(0, 4000) || null;
+        inlineSource = "";
+        const context = editContext(getPostContext?.(composer), action);
         contextIndicator.hidden = true;
         selectedAction = action; snapshot = getDraftText(composer); requestRevision = revision; result = ''; resultFoot.hidden = preview.hidden = row.hidden = true; shimmer.hidden = false; account.hidden = true; busy = true; message.textContent = 'Enhancing…'; update();
-        send({ type: 'ENHANCE_DRAFT', draft: snapshot, action, post, requestId: crypto.randomUUID() }, (response, error) =>
-          handleResult(response, error, { post, successMessage: 'Review your enhanced reply.' }));
+        send({ type: 'ENHANCE_DRAFT', draft: snapshot, action, ...context, requestId: crypto.randomUUID() }, (response, error) =>
+          handleResult(response, error, { post: context.post }));
       });
     }
     }
-    steerInput.addEventListener('input', () => update());
+    modeButton.addEventListener("click", () => {
+      modeOverride = resolveSteerMode("", true, steerInput.value, modeOverride) === "generate" ? "polish" : "generate";
+      resetInlinePreview();
+      steerInput.focus();
+    });
+    steerInput.addEventListener("input", resetInlinePreview);
+    function resetInlinePreview() {
+      if (inlineSource && result) {
+        result = inlineSource = "";
+        preview.hidden = row.hidden = resultFoot.hidden = contextIndicator.hidden = true;
+        showFeedback(undefined);
+        message.textContent = "";
+      }
+      update();
+    }
     steerInput.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.shiftKey) return;
       event.preventDefault();
@@ -479,32 +561,36 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       if (busy || applying) return;
       const instruction = steerInput.value.trim();
       if (!instruction) { steerInput.focus(); return; }
-      stopStream();
-      showFeedback(undefined);
       const context = getPostContext?.(composer);
       const post = context?.text?.slice(0, 4000) || null;
       const draftText = getDraftText(composer);
-      const mode = resolveSteerMode(draftText, post);
-      if (mode === "none") {
-        message.textContent = "Write a draft first — or open the post you're replying to.";
-        account.hidden = false;
+      const mode = resolveSteerMode(draftText, post, instruction, modeOverride);
+      if (mode === "none" || mode === "needsDraft") {
+        message.textContent = mode === "needsDraft" ? "Write a draft in the reply box first." : "Open a post to draft a reply.";
+        account.hidden = mode === "needsDraft";
         update();
         return;
       }
+      showFeedback(undefined);
       contextIndicator.hidden = true;
-      selectedAction = mode === "enhance" ? "custom" : null;
-      snapshot = mode === "enhance" ? draftText : "";
+      const parts = mode === "polish" ? inlineDraftParts(instruction) : null;
+      inlineInput = instruction;
+      inlineSource = parts?.draft || "";
+      selectedAction = null;
+      snapshot = draftText;
       requestRevision = revision; result = ''; resultFoot.hidden = preview.hidden = row.hidden = true; shimmer.hidden = false; account.hidden = true; busy = true;
-      message.textContent = mode === "enhance" ? 'Steering…' : 'Drafting your reply…';
+      message.textContent = mode === "generate" ? "Drafting your reply…" : "Editing your words…";
       update();
-      const onSuccess = () => { if (steerInput.value.trim() === instruction) steerInput.value = ""; };
-      if (mode === "enhance") {
-        send({ type: 'ENHANCE_DRAFT', draft: snapshot, action: 'custom', instruction, post, requestId: crypto.randomUUID() }, (response, error) =>
-          handleResult(response, error, { post, successMessage: 'Review your enhanced reply.', onSuccess }));
-      } else {
-        send({ type: 'GENERATE_REPLY', ...replyContextPayload(context), post, take: instruction, requestId: crypto.randomUUID() }, (response, error) =>
-          handleResult(response, error, { post, successMessage: 'Review your reply.', onSuccess }));
-      }
+      const requestId = crypto.randomUUID();
+      const action = parts?.action || namedEdit(instruction) || "custom";
+      const request = mode === "generate"
+        ? { type: "GENERATE_REPLY", inline: true, ...replyContextPayload(context), take: instruction, requestId }
+        : { type: "ENHANCE_DRAFT", ...editContext(context, action), requestId, action,
+            draft: inlineSource || snapshot, ...(action === "custom" ? { instruction } : {}) };
+      send(request, (response, error) => handleResult(response, error, {
+        post, successMessage: "Review your reply.",
+        onSuccess: () => { if (!inlineSource && steerInput.value.trim() === instruction) steerInput.value = ""; },
+      }));
     }
     instances.set(composer, { host, events });
     registerReplyEditor(composer, host);

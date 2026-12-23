@@ -1,3 +1,4 @@
+import { cleanDraft, cleanProse, editProblem, repairEdit, type DraftEdit } from "./draft-edit";
 import { Bindings } from "../types";
 import { groqPool, GroqCallOptions } from "../providers/groq";
 import { callNvidia, NvidiaCallOptions } from "../providers/nvidia";
@@ -67,11 +68,13 @@ export async function executeGeneration(
     tone?: string;
     maxLen: number;
     userTake?: string;
+    takeIsInstruction?: boolean;
     allowEmoji?: boolean;
     isPostQuestion?: boolean;
     allowQuestion?: boolean;
     previousDrafts?: string[];
     preserveDraft?: boolean;
+    edit?: DraftEdit;
     groqModel?: string;
     maxTokens?: number;
     temperature?: number;
@@ -128,9 +131,13 @@ export async function executeGeneration(
   }
 
   const callGroqPrimary = async () => {
+    const repair = Boolean(options.edit && repairHint);
+    const signal = repair ? AbortSignal.timeout(1800) : AbortSignal.timeout(options.edit ? 5000 : 15000);
     const { resolvedEffort, resolvedMaxTokens } = buildGroqParams();
     return groqPool.call(
       {
+        signal: options.signal ? AbortSignal.any([options.signal, signal]) : signal,
+        maxAttempts: repair ? 1 : undefined,
         prompt: providerPrompt(false),
         imageUrl: options.imageUrl,
         imageUrls: options.imageUrls,
@@ -148,7 +155,7 @@ export async function executeGeneration(
     reasoningBudget: options.preserveDraft ? 0 : 512,
   });
 
-  const callNvidiaCandidate = async (retries = 1, timeoutMs = 20000) => {
+  const callNvidiaCandidate = async (retries = options.edit ? 0 : 1, timeoutMs = options.edit ? 6000 : 20000) => {
     const { maxTokens, reasoningBudget } = buildNvidiaParams();
     return callNvidia(
       env.NVIDIA_API_KEY!,
@@ -299,6 +306,7 @@ export async function executeGeneration(
             (status && status !== 408 && status !== 429 && status < 500)) throw error;
         fallbackUsed = true;
         return runRecordedAttempt("groq", textFallbackModel, () => groqPool.call({
+          signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
           prompt: providerPrompt(false),
           maxTokens: buildGroqParams().resolvedMaxTokens,
           temperature: options.temperature,
@@ -356,13 +364,28 @@ export async function executeGeneration(
   // Editing a user's draft must not run the generation linter, which can remove
   // punctuation, questions, or paragraphs the author intentionally included.
   if (options.preserveDraft) {
-    const text = stripThinkTags(rawOutput).trim();
+    let text = cleanDraft(stripThinkTags(rawOutput), options.edit);
     if (!text) {
       if (attempts.length > 0) {
         attempts[attempts.length - 1].outcome = "failed";
         attempts[attempts.length - 1].errorMessage = "Empty provider result";
       }
       throw new AiProviderError("The provider returned an empty result.", providerUsed, modelUsed, { attempts });
+    }
+    if (options.edit) {
+      const problem = editProblem(options.edit, text);
+      const hint = problem && repairEdit(options.edit, problem);
+      if (hint && attempts.length === 1 && providerUsed === "groq" && !options.signal?.aborted && attempts[0].latencyMs < 2500) {
+        repairHint = "\n" + hint;
+        try {
+          const retry = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
+          text = cleanDraft(stripThinkTags(retry.text), options.edit);
+          usage = retry.usage;
+          modelUsed = retry.model;
+        } catch {
+          // The route validates the remaining candidate before charging.
+        }
+      }
     }
     return { text, takeaway: "", intent: "", mood: "", fit: "", vibe: "", freshness: calculateNovelty(text, options.previousDrafts || []), reasoning: "", provider: providerUsed, model: modelUsed, fallbackUsed, usage, attempts };
   }
@@ -529,6 +552,7 @@ export function replyQualityFlags(text: string, options: {
   maxLen: number;
   post?: string;
   userTake?: string;
+  takeIsInstruction?: boolean;
   threadComments?: Array<{ handle: string; text: string }>;
   sourceContext?: string;
   previousDrafts?: string[];
@@ -560,7 +584,7 @@ export function replyQualityFlags(text: string, options: {
       }
     }
 
-    const isMetaInstruction = /^(?:(?:one|two|three|a|\d+)\s+line|keep|make|fix|write|add|remove|don'?t|change|use)\b/i.test(take);
+    const isMetaInstruction = options.takeIsInstruction || /^(?:(?:one|two|three|a|\d+)\s+line|keep|make|fix|write|add|remove|don'?t|change|use)\b/i.test(take);
     const takeHasNonAscii = /[^\x00-\x7F]/.test(take);
     const postHasNonAscii = /[^\x00-\x7F]/.test(options.post || "");
     const crossScriptTranslation = Boolean(options.post && takeHasNonAscii !== postHasNonAscii);
@@ -635,6 +659,7 @@ function shapeReply(
     threadComments?: Array<{ handle: string; text: string }>;
     sourceContext?: string;
     userTake?: string;
+    takeIsInstruction?: boolean;
     allowEmoji?: boolean;
     isPostQuestion?: boolean;
     allowQuestion?: boolean;
@@ -728,7 +753,7 @@ export function lintReply(
   allowEmoji = true
 ): string {
   if (!rawText) return "";
-  let text = rawText.trim();
+  let text = cleanProse(rawText.trim());
 
   // 1. Strip markdown fences
   text = text.replace(/^```[a-z]*\r?\n?/i, "").replace(/\r?\n?```$/i, "").trim();
@@ -763,6 +788,14 @@ export function lintReply(
     }
   }
 
+  // Generated replies may contain a model preamble or canned hook.
+  // Never apply this to draft edits or strip wording the writer supplied.
+  const opener = /^(?:here['’]s (?:the thing|(?:a|your) (?:suggested )?reply)|great (?:post|question)|love this)[!.,:]+\s+/iu;
+  const hook = text.match(opener)?.[0];
+  if (hook && text.length > hook.length && !safeTake.toLowerCase().includes(hook.replace(/[!.,:\s]+$/u, "").toLowerCase())) {
+    text = text.slice(hook.length);
+  }
+
   // Strip forced skeptical punchlines and stock internet clichés
   const forcedClosers = [
     /\s*(?:and|but|so)?\s*(?:what'?s|where'?s|what is|where is) the catch\b[^.?!]*(?:[.?!]+)?\s*$/i,
@@ -770,6 +803,7 @@ export function lintReply(
     /\s*(?:but|and|so)?\s*(?:it|this) sounds? too good to be true\b[^.?!]*(?:[.?!]+)?\s*$/i,
   ];
   for (const closer of forcedClosers) {
+    if (closer.test(safeTake)) continue;
     const trimmed = text.replace(closer, "").trim();
     if (trimmed !== text && trimmed.length >= 20) text = trimmed;
   }

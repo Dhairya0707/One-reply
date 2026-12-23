@@ -145,3 +145,105 @@ test('side-panel steering replaces stronger claims from the existing draft', asy
     assert.match(prompt, /Expected usefulness does not imply past or current use/);
   } finally { globalThis.fetch = oldFetch; }
 });
+
+test('Fix grammar preserves lowercase, code switching, line breaks and emoji', async t => {
+  const draft = "i dont like social media na\nbut i wanna grow here ❤️‍🔥";
+  const corrected = draft.replace("dont", "don't");
+  const prompts = [];
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    prompts.push(JSON.stringify(JSON.parse(init.body).messages));
+    return Response.json({choices:[{message:{content:corrected}}]});
+  });
+  const res = await app.request('/api/enhance', request('lowercase','grammar-case',draft),
+    {ENVIRONMENT:'test',GROQ_API_KEY:'gsk_mock',ENHANCEMENT_GROQ_MODEL:'openai/gpt-oss-20b'});
+  assert.equal((await res.json()).text, corrected);
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /minimal changes/);
+});
+
+test('inline edits protect perspective, repair once, and charge only for a usable result', async t => {
+  const db = new SqliteD1();
+  t.after(() => db.close());
+  const env = { DB:db, ENVIRONMENT:'test', GROQ_API_KEY:'gsk_mock', ENHANCEMENT_GROQ_MODEL:'openai/gpt-oss-20b' };
+  const replies = [], prompts = [];
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    prompts.push(JSON.stringify(JSON.parse(init.body).messages));
+    assert.ok(init.signal);
+    return Response.json({ choices:[{message:{content:replies.shift()}}] });
+  });
+  async function edit(action, draft, outputs, fields = {}) {
+    const req = request('edit_test',crypto.randomUUID());
+    const params = action === 'polish' ? {action:'grammar',inlineDraft:true} : {action};
+    req.body = JSON.stringify({...params,draft,...fields});
+    replies.push(...outputs);
+    const res = await app.request('/api/enhance',req,env);
+    assert.equal(res.status,200);
+    assert.equal(replies.length,0);
+    return res.json();
+  }
+  function checkUsage(n) {
+    const row = db.sqlite.prepare("SELECT generation_count, generation_reserved FROM daily_usage WHERE user_id='edit_test'").get();
+    assert.deepEqual([row.generation_count,row.generation_reserved],[n,0]);
+  }
+  const original = 'I am a person who dont like using social media , but I cant be that person here na in order to grow';
+  const advice = "you don't have to perform, just show up when it feels right.";
+  const refined = "I don't like using social media, but I need to grow here.";
+  const polished = await edit('polish', original, [advice,refined], {post:'Just be who you are',references:{quote:'Earlier comment'}});
+  assert.equal(polished.text,refined);
+  assert.match(prompts[0],/Earlier comment/);
+  assert.match(prompts[1],/first-person perspective/);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM ai_attempts WHERE request_id=?').get(polished.outputId).n,2);
+  checkUsage(1);
+  const clean = "i don't like social media";
+  const same = await edit('grammar',clean,["I don't like social media"]);
+  assert.equal(same.noChange,true);
+  assert.match(same.message,/No grammar/);
+  assert.equal(prompts.length,3);
+  assert.equal((await edit('polish',original,[advice,advice])).noChange,true);
+  assert.equal((await edit('shorter',clean,[clean,clean+'!'])).noChange,true);
+  assert.equal((await edit('longer',clean,[clean,'i dislike it'])).noChange,true);
+  assert.equal((await edit('rephrase',clean,[clean+'!',clean+'.'])).noChange,true);
+  checkUsage(1);
+  const shorter = await edit('shorter',original,[original,refined]);
+  assert.equal(shorter.text,refined);
+  assert.match(prompts.at(-1),/25% shorter/);
+  const longer = await edit('longer',refined,[original.replace('dont',"don't").replace('cant',"can't")]);
+  assert.ok(longer.text.length > refined.length);
+  assert.equal((await edit('grammar','i dont mind it na',["I don't mind it — na"])).text,"i don't mind it, na");
+  checkUsage(4);
+});
+
+test('guided inline writing can ask the author a question while ordinary sidepanel answers stay answer-first', async t => {
+  const env = { ENVIRONMENT:'test', GROQ_API_KEY:'gsk_mock', NVIDIA_API_KEY:'nvapi_mock', REPLY_REPAIR_ENABLED:'true' };
+  const prompts = [];
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    prompts.push(JSON.stringify(JSON.parse(init.body).messages));
+    const content = prompts.length === 1
+      ? 'REPLY: Great question! Is there a team plan — and what does it cost?'
+      : 'REPLY: I use the free plan.';
+    return Response.json({choices:[{message:{content}}]});
+  });
+  const post = 'Which plan do you use?';
+  const req = request('guided','inline-ask');
+  req.body = JSON.stringify({
+    post, take:'For this post, ask something about pricing', takeIsInstruction:true,
+    tactic:'contrarian',quoteContext:'Plans for small teams',parentContext:'Launch notes',
+    threadComments:[{handle:'@a',text:'The free plan is live.'}],
+  });
+  const response = await app.request('/api/generate',req,env);
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).text,'Is there a team plan, and what does it cost?');
+  assert.equal(prompts.length,1);
+  assert.match(prompts[0],/WRITING REQUEST/);
+  assert.match(prompts[0],/ask it directly/);
+  assert.match(prompts[0],/Plans for small teams/);
+  assert.match(prompts[0],/Launch notes/);
+  assert.match(prompts[0],/The free plan is live/);
+  assert.match(prompts[0],/Never add em dashes/);
+  assert.doesNotMatch(prompts[0],/ZERO counter-questions|Never deflect|TACTIC: Contrarian/);
+  req.body = JSON.stringify({post,take:'I use the free plan.'});
+  const panel = await app.request('/api/generate',req,env);
+  assert.equal((await panel.json()).text,'I use the free plan.');
+  assert.match(prompts[1],/Never deflect with a counter-question/);
+  assert.doesNotMatch(prompts[1],/WRITING REQUEST/);
+});

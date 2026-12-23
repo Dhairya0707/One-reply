@@ -196,3 +196,35 @@ test("an author label is not an image caption and genuine captions stay visible"
   const caption = "What did I miss here?";
   assert.ok(assembleReplyPrompt({ ...image, post: caption }).prompt.includes(caption));
 });
+
+import { cleanDraft, editProblem } from '../src/services/draft-edit.ts';
+
+test('shared prose cleanup keeps literal commands, code, links and ranges', () => {
+  const input = "works — try git log --oneline\n2–3 runs -- see https://x.com/a--b and \`a—b\`";
+  const expected = "works, try git log --oneline\n2–3 runs, see https://x.com/a--b and \`a—b\`";
+  assert.equal(lintReply(input),expected);
+  assert.equal(cleanDraft(input),expected);
+});
+
+test('small edits can pass, lost details and cosmetic changes cannot satisfy quick tiles', () => {
+  assert.equal(editProblem({action:"polish",draft:"we dont agree"},"we agree"),"wording");
+  assert.equal(editProblem({action:"grammar",draft:"i dont"},"i don't"),null);
+  assert.equal(editProblem({action:"witty",draft:"i dont"},"i don't!"),"unchanged");
+  assert.equal(editProblem({action:"shorter",draft:"use git log --oneline today"},"use git log"),"details");
+  assert.equal(editProblem({action:"longer",draft:"मैं ठीक हूँ"},"मैं ठीक हूँ और सब अच्छा है"),null);
+});
+
+test('light edits reject unrelated sentences across scripts, while preserving small corrections', () => {
+  for (const [draft,corrected,unrelated] of [
+    ['mañana tenemos reunion','mañana tenemos reunión','¿qué tal el viaje?'],
+    ['오늘은 집에서 조용히 일하고 싶어요','오늘은 집에서 조용히 일하고 싶어요.','좋은 날씨네요!'],
+    ['明天我打算坐火车去看望朋友','明天我打算坐火车去看望朋友。','欢迎光临我们的餐厅！'],
+    ['we dont ship until friday',"we don't ship until friday",'you should get started now'],
+  ]) {
+    for (const action of ['grammar','polish']) {
+      assert.equal(editProblem({draft,action},corrected),null);
+      assert.ok(editProblem({draft,action},unrelated));
+    }
+  }
+  assert.equal(editProblem({action:'longer',draft:'ships in 3 days'},'the whole package ships in 30 days'),'details');
+});

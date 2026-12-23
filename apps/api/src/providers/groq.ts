@@ -9,6 +9,7 @@
 
 export interface GroqCallOptions {
   maxAttempts?: number;
+  signal?: AbortSignal;
   prompt: string;
   imageUrl?: string | null;
   imageUrls?: string[];
@@ -234,6 +235,7 @@ class GroqKeyPool {
             Accept: "application/json",
           },
           body: JSON.stringify(payload),
+          signal: options.signal,
         });
         this.captureHeaders(response, model, Date.now() - startedAt);
 
@@ -260,6 +262,7 @@ class GroqKeyPool {
           model: data.model || model,
         };
       } catch (err: any) {
+        if (options.signal?.aborted) throw err;
         lastError = err;
         const status = err?.status || 0;
         // A rate-limited key is already cooling. The next attempt uses another key.

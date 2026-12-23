@@ -80,3 +80,33 @@ test("video post metadata, transcript, and multi-image context flow through payl
   assert.equal(request.body.videoUrl, "https://video.twimg.com/tweet_video/demo.mp4");
   assert.equal(request.body.imageUrls.length, 2);
 });
+
+test('inline generation honors sidepanel preferences and disabled thread context, edits forward no-change', async () => {
+  let listener, payload;
+  const oneReplyDials = { style:'Sharp',tone:'Witty',length:'Medium',allowEmoji:false,contextAware:false,useMyVoice:false,humanTone:true };
+  const chrome = {
+    runtime:{ onInstalled:{addListener(){}},onMessage:{addListener(fn){listener=fn;}},sendMessage:async()=>{} },
+    storage:{local:{get:async()=>({oneReplyDials})}},
+  };
+  const fetch = async (url,options) => {
+    payload = JSON.parse(options.body);
+    return {ok:true,json:async()=>url.endsWith('/enhance') ? {noChange:true,message:'No changes.'} : {text:'Generated'}};
+  };
+  vm.runInNewContext(await readFile(new URL('../service-worker.js',import.meta.url),'utf8'),{chrome,fetch,URL,AbortSignal});
+  const send = msg=>new Promise(resolve=>listener(msg,{},resolve));
+  await send({type:'GENERATE_REPLY',inline:true,take:'ask a follow-up',post:'A post',quoteContext:'A quote',threadComments:[{text:'comment'}]});
+  for(const [key,value] of Object.entries(oneReplyDials)) assert.equal(payload[key],value);
+  assert.deepEqual(payload.threadComments,[]);
+  assert.equal(payload.quoteContext,'A quote');
+  assert.equal(payload.takeIsInstruction,true);
+  assert.equal(payload.take,'ask a follow-up');
+  await send({type:'GENERATE_REPLY',post:'A post',tone:'Bold'});
+  assert.equal(payload.tone,'Bold');
+  assert.equal(payload.takeIsInstruction,false);
+  const response = await send({type:'ENHANCE_DRAFT',action:'polish',draft:'looks good',references:{parent:'parent'}});
+  assert.equal(payload.references.parent,'parent');
+  assert.equal(payload.action,'grammar');
+  assert.equal(payload.inlineDraft,true);
+  assert.equal(response.noChange,true);
+  assert.equal(response.message,'No changes.');
+});

@@ -1,4 +1,4 @@
-import type { OperationType } from "../types.js";
+import type { OperationType, Variables } from "../types.js";
 
 function columnPair(operation: OperationType): { countCol: string; reservedCol: string } {
   if (operation === "refine") {
@@ -204,4 +204,15 @@ export async function recordAiAttempts(
       observationId: attempt.observationId,
     });
   }
+}
+
+// Quota settlement stays on the request path. Provider telemetry can finish
+// after the response in Workers, while local callers can still await writes.
+export async function logAiAttempts(
+  ctx: Variables["executionCtx"],
+  ...args: Parameters<typeof recordAiAttempts>
+) {
+  const work = recordAiAttempts(...args);
+  if (ctx) ctx.waitUntil(work);
+  else await work;
 }

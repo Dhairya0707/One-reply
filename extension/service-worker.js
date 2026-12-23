@@ -309,13 +309,13 @@ async function getApiConfig() {
 
 let activeDraftController = null;
 
-function beginDraftRequest() {
+function beginDraftRequest(inline = false) {
   const Abort = globalThis.AbortController;
   if (!Abort) return { signal: undefined, finish() {} };
-  activeDraftController?.abort("replaced");
+  if (!inline) activeDraftController?.abort("replaced");
   const controller = new Abort();
   const timer = setTimeout(() => controller.abort("timeout"), 90_000);
-  activeDraftController = controller;
+  if (!inline) activeDraftController = controller;
   return {
     signal: controller.signal,
     finish() {
@@ -619,10 +619,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       const res = await fetch(`${apiBase}/api/enhance`, {
         method: "POST", headers: { ...headers, "Idempotency-Key": message.requestId },
-        body: JSON.stringify({ draft: message.draft, action: message.action, post: message.post || null, ...(message.instruction ? { instruction: String(message.instruction).slice(0, 500) } : {}) }),
-        signal: AbortSignal.timeout(120_000),
+        body: JSON.stringify({
+          draft: message.draft, post: message.post || null, references: message.references,
+          // Older API versions understand grammar and ignore the source hint.
+          ...(message.action === "polish" ? { action: "grammar", inlineDraft: true } : { action: message.action }),
+          ...(message.instruction ? { instruction: String(message.instruction).slice(0, 500) } : {}),
+        }),
+        signal: AbortSignal.timeout(20_000),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.ok && data.noChange) {
+        sendResponse({ noChange: true, message: data.message });
+        return;
+      }
       if (!res.ok) {
         if (res.status === 429) {
           const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
@@ -695,6 +704,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         imageAlt: message.imageAlt || null,
         ...buildMediaFields(message),
         take: message.take || "",
+        takeIsInstruction: Boolean(message.inline && message.take),
         tone: message.tone || "Friendly",
         style: message.style || "Plain",
         length: message.length || "Short",
@@ -710,7 +720,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         previousDrafts: Array.isArray(message.previousDrafts) ? message.previousDrafts : [],
       };
 
-      const draft = beginDraftRequest();
+      // Preferences stay in the trusted worker, outside the X page.
+      if (message.inline) {
+        const data = await chrome.storage.local.get(["oneReplyDials", "dials"]);
+        const saved = data.oneReplyDials || data.dials || {};
+        for (const key of ["tone", "style", "length", "tactic", "pitch", "allowEmoji", "useMyVoice", "algoMode", "humanTone", "contextAware", "liveWeb"]) {
+          if (typeof saved[key] === typeof payload[key]) payload[key] = saved[key];
+        }
+        payload.humanTone = saved.humanTone ?? saved.features?.human ?? true;
+        payload.contextAware = (saved.contextAware ?? saved.features?.context) !== false;
+        if (!payload.contextAware) payload.threadComments = [];
+      }
+
+      const draft = beginDraftRequest(message.inline);
       let res;
       try {
         res = await fetch(`${apiBase}/api/generate`, {

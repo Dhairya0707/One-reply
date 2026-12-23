@@ -3,7 +3,7 @@
  */
 
 export const NATURAL_REPLY_RULES =
-  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid stacking buzzwords or three-part lists. Use everyday punctuation and avoid em dashes(--). Keep natural fragments and the writer's rhythm where they fit. Do not repeat stock internet lines like 'nothing is ever free', 'what's the catch', 'too good to be true', 'is a whole mood', 'hits different', or 'living rent-free'.";
+  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid stacking buzzwords or three-part lists. Use everyday punctuation. Never add em dashes or double hyphens as prose separators. Keep natural fragments and the writer's rhythm where they fit. Do not repeat stock internet lines like 'nothing is ever free', 'what's the catch', 'too good to be true', 'is a whole mood', 'hits different', or 'living rent-free'.";
 
 export const REPLY_LANGUAGE_RULE =
   "Match the selected post's conversational language and script unless the user requests a different one. When the selected post has its own text caption, follow that caption's language; only infer language from legible on-screen text or spoken captions when the post caption is blank or emoji-only. When the post and USER INPUT use a non-English language or script (such as Devanagari Hindi), write the reply in that language and script and keep the exact subject and answer from USER INPUT—never replace it with generic filler or a counter-question. For Roman-script Hinglish or other code-switched posts, use the everyday phrasing a fluent speaker would type and understand the colloquial cultural slang/humor rather than reading it literally. Mix languages where it sounds natural. Avoid translating English idioms word for word or replacing the post's phrase with a strained metaphor. For casual observations, add a small reaction or a natural continuation of the joke rather than simply repeating the observation.";
@@ -249,6 +249,7 @@ export function assembleReplyPrompt({
   imageCount = 0,
   imageAlt,
   take,
+  takeIsInstruction = false,
   userProfile,
   userGuidance,
   tone,
@@ -287,6 +288,7 @@ export function assembleReplyPrompt({
   imageCount?: number;
   imageAlt?: string | null;
   take?: string;
+  takeIsInstruction?: boolean;
   userProfile?: string;
   userGuidance?: string;
   tone?: string;
@@ -311,7 +313,10 @@ export function assembleReplyPrompt({
   const pitchBlock = resolvePitchInstruction(pitch);
   const tacticBlock = resolveTacticInstruction(tactic);
   const spinBlock = resolveSpinInstruction(spin);
-  const allowQuestion = /^(question|curiosity)$/i.test(tactic || "");
+  // A writing request can ask for a question even on a question post.
+  // Keep ordinary sidepanel takes and their answer-first behavior unchanged.
+  const directed = Boolean(takeIsInstruction && take?.trim());
+  const allowQuestion = directed || /^(question|curiosity)$/i.test(tactic || "");
   const toneInstruction = resolveToneInstruction(tone, isPostQ && !allowQuestion);
   const styleInstruction = resolveStyleInstruction(style);
   const lengthInfo = resolveLengthConstraints(length, isPostQ, post);
@@ -340,8 +345,9 @@ export function assembleReplyPrompt({
       ? `MEDIA CONTEXT: Author attached ${mediaDescription}${imageAlt ? ` ("${imageAlt}")` : ""}.${transcriptNote} ${MEDIA_PREMISE_RULES} Leave out notification timestamps, interface labels and incidental counts. Use an amount only when clearly legible; preserve its units. Avoid simply repeating the caption, describing the screen or explaining the joke. Always prioritize the author's actual question or point.`
       : "";
 
-  const userTakeBlock =
-    take && take.trim()
+  const userTakeBlock = directed
+    ? `WRITING REQUEST: ${JSON.stringify(take?.trim())}\nWrite the finished reply addressed to the post author. Follow the requested topic, stance and tone. Never answer the person giving directions, quote the request, or describe what to write. Preserve any wording, facts or viewpoint they supply.`
+    : take && take.trim()
       ? `USER INPUT: ${take.trim()}\n${USER_STEERING_RULES} Write in fresh wording only when it keeps the exact meaning and every factual detail intact; never drop USER INPUT or replace it with a different topic. Express what USER INPUT says directly—if it already answers the post, stop there instead of padding with extra features, tools, alerts, or backstory. Never add qualifiers like "only", "my whole setup", or "that’s about it" unless supplied. Preserve literal commands, numeric ranges, and non-English terms accurately.`
       : "";
 
@@ -377,7 +383,9 @@ export function assembleReplyPrompt({
   const ordinaryReply = /^(plain)?$/i.test(style || "") &&
     /^(friendly|casual|warm)?$/i.test(tone || "") &&
     /^(auto)?$/i.test(tactic || "") && !algoMode && !spinBlock;
-  const postRule = isPostQ
+  const postRule = directed
+    ? "The writing request takes priority over the default tactic, style and post format. If asked to pose a question, ask it directly, even when the post is itself a question. If asked for an answer, answer the post directly without tacking on a question."
+    : isPostQ
     ? "QUESTION POST RULE: Cover each substantive question in the selected post. Skip permission-seeking or rhetorical openers. If the author asks for a meaning or origin and also asks about a famous example, explain the term and distinguish the example from its origin. Avoid unsupported attribution to a specific person. Keep the necessary distinctions even in Short mode. If the question asks for the user's own preference or experience, use an explicit user input or supported voice profile; do not invent personal facts. If neither provides an answer, give a relevant, non-personal response without pretending to have used a product. Do not replace the answer with a joke or a comment about the image." + (allowQuestion ? " Answer first, then ask one relevant follow-up question." : " Never deflect with a counter-question.")
     : ordinaryReply
     ? "Use an ordinary, natural conversational reaction that matches the post's genuine mood. Answer a real question when the context supports an answer. Keep excitement casual and human. Do NOT be cynical, snarky, sarcastic, or force a witty punchline or a stock 'what's the catch' joke. Do not repeat stock internet lines like 'nothing is ever free' or 'too good to be true'. An understated reaction can continue a joke already present in the post. When the post or attached clip is clearly a meme, skit, or joke, match its playful comic energy and play along with the bit instead of making a dry literal observation. Use Witty for a more deliberately playful rewrite. The selected tone takes precedence over habitual voice."
@@ -429,7 +437,7 @@ export function assembleReplyPrompt({
     humanToneBlock,
     algoBlock,
     pitchBlock,
-    tacticBlock,
+    !directed && tacticBlock,
     spinBlock,
     !simpleImage && postRule,
     toneInstruction,
@@ -445,6 +453,7 @@ export function assembleReplyPrompt({
 - Sound like a real person typing quickly on their phone on X: conversational, zero corporate filler or generic advice.
 - No hashtags.
 - Do not start with an @mention or a greeting ("Hey", "Great post").`,
+    directed && "Use the requested reply format even when the post suggests another. Keep all drafting directions out of REPLY.",
     `OUTPUT FORMAT:
 Return EXACTLY these six lines:
 VIBE: [brief description of the tone]
