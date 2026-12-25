@@ -13,6 +13,7 @@ healthRoute.get("/health", (c) => {
     service: "onereply-api",
     timestamp: new Date().toISOString(),
     environment: c.env.ENVIRONMENT || "development",
+    videoAnalysisEnabled: c.env.VIDEO_ANALYSIS_ENABLED === "true",
     providers: {
       groq: {
         configured: groqPool.hasKeys(),

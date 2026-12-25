@@ -328,11 +328,29 @@ export function ReplyStudioDemo() {
   const [seeDifference, setSeeDifference] = React.useState<boolean>(false);
 
   // Sidepanel dials (collapsed under "Adjust" by default, matching real extension)
+  const [autoMode, setAutoMode] = React.useState(true);
   const [adjustOpen, setAdjustOpen] = React.useState<boolean>(false);
-  const [style, setStyle] = React.useState<StyleKey>("Plain");
-  const [length, setLength] = React.useState<LengthKey>("Short");
-  const [tone, setTone] = React.useState<ToneKey>("Casual");
-  const [approach, setApproach] = React.useState<ApproachKey>("auto");
+  const [customStyle, setStyle] = React.useState<StyleKey>("Plain");
+  const [customLength, setLength] = React.useState<LengthKey>("Short");
+  const [customTone, setTone] = React.useState<ToneKey>("Casual");
+  const [customApproach, setApproach] = React.useState<ApproachKey>("auto");
+
+  const style = autoMode ? (scenario.id === "engineering" ? "Expert" : "Plain") : customStyle;
+  const tone = autoMode ? "Casual" : customTone;
+  const length = autoMode ? "Short" : customLength;
+  const approach = autoMode ? "auto" : customApproach;
+
+  function selectMode(auto: boolean) {
+    setAutoMode(auto);
+    const reply = buildReplyFromInputs({
+      scenario, angle: angleInput,
+      style: auto ? (scenario.id === "engineering" ? "Expert" : "Plain") : customStyle,
+      tone: auto ? "Casual" : customTone,
+      length: auto ? "Short" : customLength,
+      approach: auto ? "auto" : customApproach,
+    });
+    runGeneration(reply, Boolean(angleInput.trim()), false);
+  }
 
   // Draft, History & Angle State
   const initialDraft = React.useMemo(
@@ -526,7 +544,7 @@ export function ReplyStudioDemo() {
     const nextReply = buildReplyFromInputs({
       scenario: nextScenario,
       angle: "",
-      style,
+      style: autoMode ? (nextScenario.id === "engineering" ? "Expert" : "Plain") : style,
       tone,
       length,
       approach,
@@ -758,8 +776,7 @@ export function ReplyStudioDemo() {
   const charCount = draftText.length;
   const ringOffset = 47.12 - Math.min(charCount / 280, 1) * 47.12;
   const displayLengthLabel = length === "Full" ? "Long" : length;
-  const isCustomParams =
-    style !== "Plain" || tone !== "Casual" || length !== "Short" || approach !== "auto";
+  const isCustomParams = !autoMode;
 
   return (
     <section
@@ -1589,7 +1606,7 @@ export function ReplyStudioDemo() {
                           style={{ background: "var(--accent-strong)" }}
                         />
                         <span className="truncate">
-                          {style} · {tone} · {displayLengthLabel}
+                          {autoMode ? "Auto · Match the post" : `${style} · ${tone} · ${displayLengthLabel}`}
                         </span>
                       </button>
 
@@ -1609,7 +1626,7 @@ export function ReplyStudioDemo() {
                         >
                           <path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
                         </svg>
-                        <span>Adjust</span>
+                        <span>Reply settings</span>
                         <svg
                           className={cn(
                             "w-3 h-3 t-faint transition-transform duration-300",
@@ -1735,7 +1752,7 @@ export function ReplyStudioDemo() {
                             handleSubmitAngle();
                           }
                         }}
-                        placeholder="Add your angle or point (optional)..."
+                        placeholder="Add your take (optional)"
                         className="angle-input w-full text-[12px] leading-[1.45] resize-none overflow-hidden focus:outline-none placeholder:whitespace-nowrap placeholder:truncate max-h-[72px] self-center"
                       />
                       <button
@@ -1908,7 +1925,7 @@ export function ReplyStudioDemo() {
                     </button>
                     <div className="flex items-center justify-between mt-0.5">
                       <div className="flex items-center gap-2">
-                        <h3 className="display text-[15px] font-bold t-fg">Adjust</h3>
+                        <h3 className="display text-[15px] font-bold t-fg">Reply settings</h3>
                         {isCustomParams && (
                           <span
                             className="w-1.5 h-1.5 rounded-full"
@@ -1921,6 +1938,7 @@ export function ReplyStudioDemo() {
                         <button
                           type="button"
                           onClick={() => {
+                            setAutoMode(true);
                             updateDialAndRegen({
                               style: "Plain",
                               length: "Short",
@@ -1956,6 +1974,16 @@ export function ReplyStudioDemo() {
                   </div>
 
                   <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-3.5 space-y-4">
+                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-strong)] p-1" role="group" aria-label="Reply mode">
+                      {[true, false].map(auto => (
+                        <button type="button" key={String(auto)} aria-pressed={autoMode === auto}
+                          onClick={() => selectMode(auto)}
+                          className="min-h-9 rounded-lg text-[13px] font-semibold cursor-pointer aria-pressed:bg-indigo-700 aria-pressed:text-white">
+                          {auto ? "Auto" : "Customize"}
+                        </button>
+                      ))}
+                    </div>
+                    {autoMode ? <p className="text-[12px] t-muted-strong">Match tone, length and approach to each post. Your take comes first.</p> : <>
                     {/* Style Segment */}
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
@@ -2063,6 +2091,7 @@ export function ReplyStudioDemo() {
                         ))}
                       </div>
                     </div>
+                    </>}
                   </div>
                 </div>
               </section>

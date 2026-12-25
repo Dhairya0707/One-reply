@@ -60,3 +60,20 @@ test("Open X notice stage includes Signal Bridge, open-tab detection, tone sandb
   assert.match(js, /action === "reload-tab"/);
   assert.match(js, /action === "rescan"/);
 });
+
+test("Auto keeps shared options accessible and saving does not redraft", async () => {
+  const { document } = parseHTML(await readFile(new URL("../sidepanel.html", import.meta.url), "utf8"));
+  const sheet = document.querySelector("#params-sheet");
+  assert.equal(sheet.querySelector('[data-reply-mode="auto"]').getAttribute("aria-pressed"), "true");
+  assert.ok(sheet.querySelector('[data-reply-mode="manual"]'));
+  for (const id of ["seg-tone", "seg-length", "seg-style", "pill-approach"]) {
+    assert.ok(sheet.querySelector("#manual-dials #" + id));
+  }
+  for (const feature of ["voice","emojis","context"]) {
+    assert.equal(sheet.querySelector('[data-feat="' + feature + '"]').closest("#manual-dials"), null);
+  }
+  const source = await readFile(new URL("../sidepanel.js", import.meta.url), "utf8");
+  const save = source.split('$("apply-params-btn")?.addEventListener')[1].split("// 13.")[0];
+  assert.match(save, /await saveParams/);
+  assert.doesNotMatch(save, /generateReply\(/);
+});

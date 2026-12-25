@@ -109,7 +109,7 @@ feedbackRoute.put(path, clerkAuth, zValidator("json", feedback), async (c) => {
       },
     });
   }
-  await learnFromVote(c.env.DB, c.get("userId"), outputId);
+  if (c.env.REPLY_MEMORY_ENABLED === "true") await learnFromVote(c.env.DB, c.get("userId"), outputId);
   return c.json({ feedback: vote });
 });
 
@@ -121,6 +121,6 @@ feedbackRoute.delete(path, clerkAuth, async (c) => {
     c.env.DB.prepare(`DELETE FROM reply_feedback WHERE output_id IN (${eligibleOutput})`).bind(output, user),
   ]);
   if (!eligible.results.length) return c.json({ error: "Output not found" }, 404);
-  await learnFromVote(c.env.DB, user, output);
+  if (c.env.REPLY_MEMORY_ENABLED === "true") await learnFromVote(c.env.DB, user, output);
   return c.json({ feedback: null });
 });

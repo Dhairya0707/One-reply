@@ -84,7 +84,8 @@ export async function executeGeneration(
   let usage: UnifiedGenerationResult["usage"];
 
   const groqModel = options.groqModel || env.GROQ_MODEL || "qwen/qwen3.8-27b";
-  const textFallbackModel = "openai/gpt-oss-120b";
+  const enhanceFallback = options.preserveDraft && groqModel === "openai/gpt-oss-20b";
+  const textFallbackModel = enhanceFallback ? "qwen/qwen3.8-27b" : "openai/gpt-oss-120b";
   const defaultNvidiaModel = env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
   const nvidiaModel = options.liveWebUsed && env.NVIDIA_WEB_MODEL
     ? env.NVIDIA_WEB_MODEL
@@ -254,7 +255,7 @@ export async function executeGeneration(
     return runRecordedAttempt("groq", groqModel, callGroqPrimary).catch(async error => {
       // Keep media on vision-capable models. A Qwen rate limit can be model-specific.
       const status = error?.status;
-      if (!groqModel.startsWith("qwen/") || (!textOnly && (hasAnyImage || isVideoPost)) ||
+      if ((!enhanceFallback && !groqModel.startsWith("qwen/")) || (!textOnly && (hasAnyImage || isVideoPost)) ||
           options.signal?.aborted || error?.name === "AbortError" ||
           (status && status !== 413 && status !== 408 && status !== 429 && status < 500)) throw error;
       fallbackUsed = true;
@@ -264,7 +265,6 @@ export async function executeGeneration(
         maxTokens: buildGroqParams().resolvedMaxTokens,
         temperature: options.temperature,
         reasoningEffort: "low",
-        maxAttempts: 1,
       }, textFallbackModel));
     });
   };
@@ -294,23 +294,21 @@ export async function executeGeneration(
   const preferGemini = mediaPost || options.prompt.length > (Number(env.GROQ_PROMPT_CHAR_LIMIT) || 8500);
   const preferNvidia = !options.preserveDraft && (isVideoPost ||
     (options.liveWebUsed && options.prompt.length > (hasAnyImage ? 5500 : 8500)));
+  const missingMedia = geminiEnabled && mediaPost && !safeVideoUrl && !hasAnyImage;
   const routes: UnifiedGenerationResult["provider"][] = [];
   if (groqPool.hasKeys()) routes.push("groq");
-  if (geminiEnabled) {
-    if (mediaPost && !safeVideoUrl && !hasAnyImage) {
-      fallbackUsed = true;
-      if (!routes.length && !options.lacksTextContext) routes.push("gemini");
-      if (options.lacksTextContext) throw new AiProviderError("The draft came back empty.", "gemini", geminiModel, { attempts });
-    } else if (preferGemini) routes.unshift("gemini");
-    else routes.push("gemini");
-  } else if (env.NVIDIA_API_KEY) {
-    if (preferNvidia) routes.unshift("nvidia");
-    else routes.push("nvidia");
+  if (missingMedia) {
+    fallbackUsed = true;
+    if (!routes.length) routes.push("gemini");
+  } else if (geminiEnabled || env.NVIDIA_API_KEY) {
+    const provider = geminiEnabled ? "gemini" : "nvidia";
+    if (geminiEnabled ? preferGemini : preferNvidia) routes.unshift(provider);
+    else routes.push(provider);
   }
   if (!routes.length) throw new AiProviderError("No AI providers configured on backend.", "groq", groqModel, { attempts });
 
   for (const provider of routes) {
-    textOnly = geminiEnabled && mediaPost && (provider === "groq" || (!safeVideoUrl && !hasAnyImage));
+    textOnly = missingMedia || (geminiEnabled && mediaPost && provider === "groq");
     if (textOnly && options.lacksTextContext) {
       throw new AiProviderError("The draft came back empty.", "gemini", geminiModel, { attempts });
     }

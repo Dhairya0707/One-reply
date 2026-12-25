@@ -629,7 +629,7 @@
                 style="background: var(--accent-strong)"
               ></span>
               <span id="preset-inline-label" class="truncate"
-                >Plain · Casual · Short</span
+                >Auto · Match the post</span
               >
             </button>
 
@@ -653,7 +653,7 @@
                   d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"
                 />
               </svg>
-              <span>Adjust</span>
+              <span>Reply settings</span>
               <svg
                 id="adjust-chevron"
                 class="w-3 h-3 t-faint transition-transform duration-300"
@@ -781,7 +781,7 @@
                 id="angle-input"
                 rows="1"
                 aria-label="Draft instructions"
-                placeholder="Add your angle (optional)"
+                placeholder="Add your take (optional)"
                 class="angle-input w-full text-[13.5px] leading-[1.5] resize-none overflow-hidden focus:outline-none placeholder:whitespace-nowrap placeholder:truncate max-h-[72px] self-center"
               ></textarea>
               <button
@@ -1087,7 +1087,7 @@
                   </div>
                 </div>
 
-                <div class="voice-memory-option">
+                <div class="voice-memory-option" hidden inert>
                   <label class="voice-memory-label">
                     <input id="voice-include-reply-memory" type="checkbox" aria-describedby="voice-memory-help">
                     Include Reply Memory
@@ -1232,7 +1232,7 @@
             </button>
             <div class="flex items-center justify-between mt-0.5">
               <div class="flex items-center gap-2">
-                <h2 class="display text-[15px] font-bold">Adjust</h2>
+                <h2 class="display text-[15px] font-bold">Reply settings</h2>
                 <span
                   id="sheet-modified-dot"
                   class="hidden w-1.5 h-1.5 rounded-full"
@@ -1251,7 +1251,7 @@
                 <button
                   type="button"
                   id="btn-close-sheet"
-                  aria-label="Close Adjust"
+                  aria-label="Close reply settings"
                   class="tile interactive-btn w-7 h-7 rounded-[8px] t-muted cursor-pointer"
                 >
                   <svg
@@ -1271,6 +1271,14 @@
           </div>
 
           <div class="flex-1 overflow-y-auto no-scrollbar px-4 py-3.5 space-y-4">
+            <div>
+              <div class="reply-mode" role="group" aria-label="Reply mode">
+                <button type="button" data-reply-mode="auto" aria-pressed="true">Auto</button>
+                <button type="button" data-reply-mode="manual" aria-pressed="false">Customize</button>
+              </div>
+              <p id="reply-mode-hint" class="mt-2 text-[12px] t-muted-strong">Match tone, length and approach to each post. Your take comes first.</p>
+            </div>
+            <div id="manual-dials" class="hidden space-y-4">
             <!-- Style Segment -->
             <div>
               <div class="flex items-center justify-between mb-1.5">
@@ -1454,6 +1462,7 @@
               </div>
             </div>
 
+            </div>
             <!-- Generation Options -->
             <div>
               <div class="flex items-center justify-between mb-1.5">
@@ -1558,7 +1567,7 @@
               <span
                 class="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"
               ></span>
-              <span>Apply &amp; Redraft</span>
+              <span>Save settings</span>
               <svg
                 class="w-3.5 h-3.5"
                 fill="none"
@@ -1641,10 +1650,10 @@
                     </svg>
                   </span>
                   <span class="memory-heading-text">
-                    <span class="memory-heading-title">Reply Memory</span>
-                    <span class="memory-heading-sub">Your writing rules</span>
+                    <span class="memory-heading-title">Saved preferences</span>
+                    <span class="memory-heading-sub">Reply Memory is paused. Review or clear old preferences.</span>
                   </span>
-                  <span id="memory-summary-state" class="memory-badge" data-state="off">Off</span>
+                  <span hidden id="memory-summary-state" class="memory-badge" data-state="off">Off</span>
                   <svg class="memory-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </summary>
                 <div class="memory-body">

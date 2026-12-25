@@ -705,6 +705,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ...buildMediaFields(message),
         take: message.take || "",
         takeIsInstruction: Boolean(message.inline && message.take),
+        mode: message.mode === "manual" ? "manual" : "auto",
         tone: message.tone || "Friendly",
         style: message.style || "Plain",
         length: message.length || "Short",
@@ -724,6 +725,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.inline) {
         const data = await chrome.storage.local.get(["oneReplyDials", "dials"]);
         const saved = data.oneReplyDials || data.dials || {};
+        payload.mode = saved.mode ?? (saved.tone ? "manual" : "auto");
         for (const key of ["tone", "style", "length", "tactic", "pitch", "allowEmoji", "useMyVoice", "algoMode", "humanTone", "contextAware", "liveWeb"]) {
           if (typeof saved[key] === typeof payload[key]) payload[key] = saved[key];
         }

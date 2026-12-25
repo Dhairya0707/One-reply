@@ -112,6 +112,20 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
     assert.equal(data.useMyVoice, false);
     assert.equal(data.algoMode, true);
     assert.equal(data.autoStart, true);
+    assert.equal(data.mode, "manual");
+  });
+
+  it("keeps Auto and manual settings independent across old and new clients", async () => {
+    const headers = { Authorization: "Bearer " + createTestClerkToken("mode_sync"), "Content-Type": "application/json" };
+    const prefs = async body => (await app.request("/api/preferences", {
+      method: body ? "PUT" : "GET", headers, body: JSON.stringify(body),
+    }, mockEnv)).json();
+    assert.equal((await prefs()).mode, "auto");
+    assert.equal((await prefs({ mode: "auto", tone: "Witty" })).preferences.mode, "auto");
+    assert.equal((await prefs({ tone: "Bold" })).preferences.mode, "auto");
+    assert.equal((await prefs()).tone, "Bold");
+    await prefs({ mode: "manual", tone: "Bold" });
+    assert.equal((await prefs()).mode, "manual");
   });
 
   it("GET /api/usage should return atomic daily quota and remaining count", async () => {
@@ -182,7 +196,7 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
     const request = (user, path, method, body) => app.request(path, {
       method, headers: { Authorization: `Bearer ${createTestClerkToken(user)}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    }, mockEnv);
+    }, { ...mockEnv, REPLY_MEMORY_ENABLED: user === "voice_memory_paused" ? undefined : "true" });
     let prompt = "";
     globalThis.fetch = async (_url, options) => {
       prompt = JSON.parse(options.body).messages[0].content[0].text;
@@ -191,6 +205,7 @@ describe("OneReply Cloudflare Workers API — Comprehensive Test Suite", () => {
     try {
       for (const [user, enabled, includeReplyMemory, preference, expected] of [
         ["voice_memory_selected", true, true, "Favor restrained humor.", 1],
+        ["voice_memory_paused", true, true, "Use a quiet tone.", 0],
         ["voice_memory_disabled", false, true, "Prefer vivid examples.", 0],
         ["voice_memory_unselected", true, false, "Prefer rhetorical questions.", 0],
       ]) {
@@ -250,11 +265,11 @@ describe("Voice Studio recovery", () => {
     replies: Array.from({ length: 50 }, (_, i) => "reply-" + i + " text".repeat(900)),
     notes: "Preserve this preference.",
   };
-  async function run(user, provider) {
+  async function run(user, provider, gemini = false) {
     const original = globalThis.fetch;
     const db = new SqliteD1();
     globalThis.fetch = async (url, options) => {
-      assert.match(String(url), /^https:\/\/integrate\.api\.nvidia\.com\//);
+      if (!gemini) assert.match(String(url), /^https:\/\/integrate\.api\.nvidia\.com\//);
       return provider(JSON.parse(options.body));
     };
     try {
@@ -262,11 +277,34 @@ describe("Voice Studio recovery", () => {
         method: "POST",
         headers: { Authorization: "Bearer " + createTestClerkToken(user), "Content-Type": "application/json" },
         body: JSON.stringify(batch),
-      }, { ...mockEnv, DB: db });
+      }, { ...mockEnv, DB: db, GEMINI_API_KEY: gemini ? "mock" : undefined });
       const row = await db.prepare("SELECT voice_analysis_count, voice_analysis_reserved FROM daily_usage WHERE user_id=?").bind(user).first();
       return { status: response.status, data: await response.json(), usage: [row.voice_analysis_count, row.voice_analysis_reserved] };
     } finally { globalThis.fetch = original; }
   }
+  it("uses Gemini for voice and falls back to a compact Groq prompt on truncation", async () => {
+    const calls = [];
+    const result = await run("voice_gemini", body => {
+      calls.push(body);
+      if (body.contents) return Response.json({ candidates: [{finishReason:"MAX_TOKENS", content:{parts:[{text:"partial"}]}}] });
+      return Response.json({ choices:[{ finish_reason:"stop", message:{content:"### Voice\n- Direct and concise."} }] });
+    }, true);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].generationConfig.maxOutputTokens, 3200);
+    assert.equal(calls[1].model, "openai/gpt-oss-120b");
+    assert.match(calls[1].messages[0].content[0].text, /50\. reply-49/);
+    assert.match(result.data.profile, /Direct and concise/);
+    assert.deepEqual(result.usage, [1,0]);
+  });
+
+  it("releases voice quota when both profiles are incomplete", async () => {
+    const result = await run("voice_truncated", body => Response.json(body.contents
+      ? {candidates:[{finishReason:"MAX_TOKENS"}]}
+      : {choices:[{finish_reason:"length",message:{content:"partial"}}]}), true);
+    assert.equal(result.status,503);
+    assert.deepEqual(result.usage,[0,0]);
+  });
+
   it("retains all 90 samples, retries incomplete outputs and charges exactly once", async () => {
     const attempts = [];
     const result = await run("voice_recovery", body => {
@@ -294,5 +332,98 @@ describe("Voice Studio recovery", () => {
     assert.equal(result.data.code, "VOICE_SYNTHESIS_UNAVAILABLE");
     assert.doesNotMatch(result.data.error, /private diagnostic/);
     assert.deepEqual(result.usage, [0, 0]);
+  });
+});
+
+describe("Draft routing and service errors", () => {
+  function request(path, body, env = {}) {
+    return app.request("/api/" + path, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + createTestClerkToken("routing_" + crypto.randomUUID()), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }, { ENVIRONMENT: "test", GROQ_API_KEY: "mock", GEMINI_API_KEY: "mock", GROQ_PROMPT_CHAR_LIMIT: "50000", ...env });
+  }
+
+  it("Auto uses one call and ignores manual dial settings while retaining the take", async t => {
+    const calls = [];
+    t.mock.method(globalThis,"fetch",async (_,init)=>{
+      calls.push(JSON.parse(init.body).messages[0].content[0].text);
+      return Response.json({choices:[{message:{content:"REPLY: Offline mode helps on flights."}}]});
+    });
+    const base = {post:"We shipped offline mode.",take:"helps on flights",mode:"auto",allowEmoji:false};
+    for (const input of [base,{...base,tone:"Witty",style:"Bold",pitch:"soft",algoMode:true,tactic:"question",length:"Long"}]) {
+      assert.equal((await request("generate",input)).status,200);
+    }
+    assert.equal(calls.length,2);
+    assert.match(calls[0],/AUTO: Choose tone/);
+    assert.match(calls[0],/helps on flights/);
+    assert.equal(calls[0],calls[1]);
+  });
+
+  const video = { post: "A new release", hasVideo: true, videoUrl: "https://video.twimg.com/clip.mp4",
+    hasImage: true, imageUrl: "https://pbs.twimg.com/poster.jpg", videoTranscript: "Shipping on Friday" };
+
+  it("uses captions without resolving or attaching videos, GIFs or their posters", async t => {
+    const calls = [];
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+      calls.push([url,init.body]);
+      return Response.json({choices:[{message:{content:"REPLY: Friday works for me."}}]});
+    });
+    for (const path of ["generate","refine"]) {
+      const response = await request(path, {...video, hasVideo: path==="generate", isGif: path==="refine",
+        postId:"123456789", draft:"Friday is the best day for a release.", action:"shorter"});
+      assert.equal(response.status,200);
+    }
+    assert.equal(calls.length,2);
+    for (const [url,body] of calls) {
+      assert.match(url,/api\.groq\.com/);
+      assert.doesNotMatch(body,/twimg|video_url|image_url|watch the entire clip/);
+      assert.match(body,/Shipping on Friday/);
+    }
+  });
+
+  it("requests context for a captionless video without calling a provider", async t => {
+    const mock = t.mock.method(globalThis,"fetch",async()=>new Response(null,{status:400}));
+    const res = await request("generate",{...video,post:"[Media Post: Video]", videoTranscript:null});
+    assert.equal(res.status,422);
+    assert.equal((await res.json()).code,"VIDEO_NEEDS_CONTEXT");
+    assert.equal(mock.mock.callCount(),0);
+  });
+
+  it("can re-enable video without changing the code", async t => {
+    const calls = [];
+    t.mock.method(globalThis,"fetch",async (_,init)=>{
+      calls.push(init.body);
+      return Response.json({ candidates:[{finishReason:"STOP",content:{parts:[{text:"REPLY: Friday works for me."}]}}] });
+    });
+    const response = await request("generate",video,{VIDEO_ANALYSIS_ENABLED:"true"});
+    assert.equal(response.status,200);
+    assert.match(calls.at(-1),/video\.twimg/);
+  });
+
+  it("distinguishes upstream throttling from the user's own daily quota",async t=>{
+    const calls = [];
+    t.mock.method(globalThis,"fetch",async (_,init)=>{
+      calls.push(JSON.parse(init.body).model);
+      return new Response("private diagnostic",{status:429,headers:{"retry-after":"60"}});
+    });
+    const response = await request("generate",{post:"What changed?"},{GROQ_API_KEYS:"a,b,c,d",GROQ_API_KEY:undefined,GEMINI_API_KEY:undefined});
+    assert.equal(response.status,503);
+    assert.deepEqual(calls,[...Array(4).fill("qwen/qwen3.8-27b"),...Array(4).fill("openai/gpt-oss-120b")]);
+    const data = await response.json();
+    assert.equal(data.code,"DRAFT_BUSY");
+    assert.doesNotMatch(data.error,/private diagnostic|Internal server|Groq/);
+  });
+
+  it("returns actionable timeouts and unavailable responses",async t=>{
+    let status = 504;
+    t.mock.method(globalThis,"fetch",async ()=>new Response("private diagnostic",{status}));
+    for (const [http,code] of [[504,"DRAFT_TIMEOUT"],[503,"DRAFT_UNAVAILABLE"],[413,"DRAFT_TOO_LONG"]]) {
+      status = http;
+      const response = await request("generate",{post:"What changed?"},{GEMINI_API_KEY:undefined});
+      const data = await response.json();
+      assert.equal(data.code,code);
+      assert.doesNotMatch(data.error,/private diagnostic|Internal server|Groq/);
+    }
   });
 });

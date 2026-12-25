@@ -231,6 +231,7 @@ export function missingMediaCaption(post: string, author?: string | null, handle
 }
 
 export function assembleReplyPrompt({
+  auto = false,
   post,
   postAuthor,
   authorHandle,
@@ -270,6 +271,7 @@ export function assembleReplyPrompt({
   postTimestamp = null,
   webContext = "",
 }: {
+  auto?: boolean;
   post: string;
   postAuthor?: string;
   authorHandle?: string;
@@ -439,9 +441,10 @@ export function assembleReplyPrompt({
     pitchBlock,
     !directed && tacticBlock,
     spinBlock,
-    !simpleImage && postRule,
-    toneInstruction,
-    styleInstruction,
+    !simpleImage && (!auto || isPostQ || directed) && postRule,
+    auto && "AUTO: Choose tone and length from the post. Follow the user's take first and use their voice when available. Answer genuine questions directly. For launches or milestones, notice a specific detail. For jokes, play along briefly. For loss or frustration, be sincere and avoid jokes or unsolicited fixes. For technical claims or disagreement, give one grounded point. Keep simple reactions short. Never invent personal experience or add a pitch. A short take can be the whole answer. Do not add unsupported reasons or claims of exclusivity.",
+    !auto && toneInstruction,
+    !auto && styleInstruction,
     `LENGTH: Under ${lengthInfo.maxLen} characters.`,
     emojiInstruction,
     diversityBlock,

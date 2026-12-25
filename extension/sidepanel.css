@@ -4241,3 +4241,26 @@ html.light .notice-node-x {
 #view-drafting[data-empty="true"] #draft-footer:has(#undo-btn:disabled):has(#redo-btn:disabled) {
   display: none;
 }
+
+.voice-memory-option[hidden], #reply-memory[hidden], #manual-dials.hidden,
+.feat-toggle.hidden { display: none !important; }
+.reply-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+.reply-mode button {
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+.reply-mode button[aria-pressed="true"] { background: #4338ca; color: white; }
+.reply-mode button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+
+#reply-memory :is(.memory-switch-row, .memory-disclosure, #memory-add, #memory-summary-state) { display: none !important; }

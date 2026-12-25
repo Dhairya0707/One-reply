@@ -86,3 +86,17 @@ test("exhausted text models fall through to Gemini without hitting NVIDIA",async
   assert.equal(result.provider,"gemini");
   assert.deepEqual(calls,["qwen/qwen3.8-27b","openai/gpt-oss-120b","gemini"]);
 });
+
+test("Gemini screening and output limits remain distinguishable from capacity errors", async t => {
+  const responses = [
+    { promptFeedback: { blockReason: "SAFETY" } },
+    { candidates: [{ finishReason: "MAX_TOKENS" }] },
+  ];
+  t.mock.method(globalThis, "fetch", async url =>
+    url.includes("googleapis") ? Response.json(responses.shift()) : groq());
+  for (const reason of ["SAFETY", "MAX_TOKENS"]) {
+    const result = await executeGeneration(env, { ...base, imageUrl });
+    assert.deepEqual(result.attempts.map(a => a.provider), ["gemini", "groq"]);
+    assert.equal(result.attempts[0].errorMessage, "Gemini returned no complete draft: " + reason);
+  }
+});

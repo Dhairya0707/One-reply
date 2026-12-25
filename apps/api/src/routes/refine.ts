@@ -1,3 +1,4 @@
+import { applyVideoPolicy } from "../services/video-policy";
 import { selectReplyMemory } from "../services/reply-memory";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -90,7 +91,7 @@ const refineSchema = z.object({
 refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), async (c) => {
   const userId = c.get("userId");
   const userPlan = c.get("userPlan") || "free";
-  const body = c.req.valid("json");
+  const { body, videoNote } = applyVideoPolicy(c.req.valid("json"), c.env.VIDEO_ANALYSIS_ENABLED);
   const db = c.env.DB;
   const requestId = c.req.header("Idempotency-Key") || c.get("requestId") || crypto.randomUUID();
   const traceId = c.get("traceId") || crypto.randomUUID().replace(/-/g, "");
@@ -228,7 +229,7 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
 
   const memoryStartMs = Date.now();
   const memoryTask = selectReplyMemory(
-    db,
+    c.env.REPLY_MEMORY_ENABLED === "true" ? db : undefined,
     userId,
     c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
     [body.post, body.draft, body.take].filter(Boolean).join("\n"),
@@ -340,7 +341,7 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
   try {
     result = await executeGeneration(c.env, {
       signal: c.req.raw.signal,
-      prompt,
+      prompt: videoNote ? prompt + "\n" + videoNote : prompt,
       post: body.post,
       threadComments: body.contextAware ? body.threadComments : undefined,
       sourceContext,

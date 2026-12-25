@@ -83,7 +83,7 @@ test("video post metadata, transcript, and multi-image context flow through payl
 
 test('inline generation honors sidepanel preferences and disabled thread context, edits forward no-change', async () => {
   let listener, payload;
-  const oneReplyDials = { style:'Sharp',tone:'Witty',length:'Medium',allowEmoji:false,contextAware:false,useMyVoice:false,humanTone:true };
+  const oneReplyDials = { mode:'manual',style:'Sharp',tone:'Witty',length:'Medium',allowEmoji:false,contextAware:false,useMyVoice:false,humanTone:true };
   const chrome = {
     runtime:{ onInstalled:{addListener(){}},onMessage:{addListener(fn){listener=fn;}},sendMessage:async()=>{} },
     storage:{local:{get:async()=>({oneReplyDials})}},
@@ -101,6 +101,7 @@ test('inline generation honors sidepanel preferences and disabled thread context
   assert.equal(payload.takeIsInstruction,true);
   assert.equal(payload.take,'ask a follow-up');
   await send({type:'GENERATE_REPLY',post:'A post',tone:'Bold'});
+  assert.equal(payload.mode,'auto');
   assert.equal(payload.tone,'Bold');
   assert.equal(payload.takeIsInstruction,false);
   const response = await send({type:'ENHANCE_DRAFT',action:'polish',draft:'looks good',references:{parent:'parent'}});

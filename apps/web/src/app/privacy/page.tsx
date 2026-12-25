@@ -12,21 +12,21 @@ export default function PrivacyPage() {
         <>
           <p>When you use the extension on an open X or Twitter page, it reads the active post’s text, author and handle, URL, link or card details, image alt text and image URL, quoted or parent context, and up to five thread replies. If you start a Voice Studio scan on your profile, it reads your own posts and replies for samples (the interface caps these at 40 posts and 50 replies). You may also enter a rough thought, draft, previous drafts, writing samples, and custom instructions.</p>
           <p>Account data includes your Clerk user identifier and email, preferences such as tone, length, and whether automatic drafting is enabled, a saved voice profile and custom guidance, and daily generation and refinement counts. The extension stores its session token, settings, and Voice Studio samples in Chrome local storage.</p>
-          <p>If you rate a reply, we store the rating with its output identifier and any reasons or comment you choose to add. Reply Memory stores writing preferences you add and preferences learned from repeated style ratings after you enable it.</p>
+          <p>If you rate a reply, we store the rating with its output identifier and any reasons or comment you choose to add. Reply Memory is paused. Previously saved writing preferences remain stored until removed.</p>
         </>
       ),
     },
     {
       id: "use",
       title: "How we use data",
-      body: <p>Post context and your input are used to generate or refine a reply. Writing samples are analyzed to create a voice profile. Preferences and profile information support syncing between the dashboard and extension. Usage counts enforce configured daily limits. We use aggregated reply ratings to assess drafting quality. Reply Memory applies relevant writing preferences when you enable it. You review and post replies to X yourself.</p>,
+      body: <p>Post context and your input are used to generate or refine a reply. Writing samples are analyzed to create a voice profile. Preferences and profile information support syncing between the dashboard and extension. Usage counts enforce configured daily limits. We use aggregated reply ratings to assess drafting quality. While Reply Memory is paused, saved rules are not added to new prompts and ratings do not train new preferences. You review and post replies to X yourself.</p>,
     },
     {
       id: "processors",
       title: "Third-party processors",
       body: (
         <>
-          <p>Clerk handles authentication. Cloudflare Workers runs the API and Cloudflare D1 stores account records, preferences, voice profiles, and usage counters. Generation and refinement text, post context, and an optional image URL are sent from the API to Groq; NVIDIA may receive those inputs as a fallback. When Reply Memory is enabled, those providers may receive relevant saved writing preferences as part of a drafting request. Voice Studio sends samples and notes to NVIDIA to synthesize a profile. If you choose to include Reply Memory in that run, NVIDIA also receives your enabled preferences. The saved profile may reflect those preferences until you edit or rebuild it. Fontshare delivers the website fonts and receives ordinary browser request metadata. X/Twitter and its media host provide the page and public media displayed in your browser.</p>
+          <p>Clerk handles authentication. Cloudflare Workers runs the API and Cloudflare D1 stores account records, preferences, voice profiles, and usage counters. Groq and Google Gemini may process drafting requests, including post context, text and optional images. Voice Studio uses Gemini or Groq to analyze writing samples and notes. NVIDIA may process requests on deployments using the previous configuration. A saved voice profile may reflect earlier preferences until you edit or rebuild it. Fontshare delivers the website fonts and receives ordinary browser request metadata. X/Twitter and its media host provide the page and public media displayed in your browser.</p>
           <p>OneReply does not sell your personal data and does not use your prompts, writing samples, or generated replies to train our own models. Dodo Payments handles checkout, subscriptions, invoices, and billing management. OneReply stores customer identifiers, subscription status and dates, checkout attempts, and verified webhook payloads to operate billing; card details are entered directly with the payment provider. Optional Umami analytics records configured page visits and allowlisted product events while excluding authentication and admin pages and omitting query strings from page URLs. Langfuse provides operational monitoring and debugging. Traces may include prompts, post and media context, generated replies, account and session identifiers, feedback comments, provider and model details, timing, and token counts. Langfuse processes and retains these traces under its service terms.</p>
         </>
       ),
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>You can export your OneReply database records, preferences, saved voice profile, reply feedback, Reply Memory, and usage history as JSON from the Dashboard at any time. Account deletion immediately revokes OneReply access and initiates a cleanup workflow that cancels associated subscriptions, removes saved preferences, voice profiles, Reply Memory, feedback, and usage records, and deletes your Clerk identity. If a connected extension receives the dashboard’s clear request, it clears local storage; otherwise you can clear OneReply data from Chrome separately.</p>
-          <p>In extension account settings, you can edit or remove saved writing preferences, clear Reply Memory, or turn it off to pause both learning and personalization. You can remove ratings on individual outputs.</p>
+          <p>In extension account settings, you can edit or remove saved writing preferences, or clear Reply Memory. You can remove ratings on individual outputs.</p>
           <p>If provider cleanup fails or a checkout is unresolved, the deletion request remains queued for automatic retry. A minimal deleted-account record is retained solely to prevent late webhook events from restoring access, and billing/webhook records may be retained as required for tax, accounting, and fraud-prevention compliance.</p>
         </>
       ),

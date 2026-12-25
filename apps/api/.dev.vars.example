@@ -7,8 +7,8 @@
 
 # 1. Primary AI Provider: Groq LPU Key Pool
 # Provide either a single key or comma-separated list of up to 5 keys for rotation:
-GROQ_API_KEY=gsk_your_groq_api_key_here
-# GROQ_API_KEYS=gsk_key1,gsk_key2,gsk_key3
+GROQ_API_KEYS=
+GEMINI_API_KEY=
 ENHANCEMENT_GROQ_MODEL=openai/gpt-oss-20b
 
 # 2. Fallback AI Provider: NVIDIA NIM Key
@@ -54,6 +54,7 @@ ADMIN_PASSWORD=change_me_local_admin_password
 ADMIN_TOKEN_SECRET=change_me_local_admin_token_secret_32chars
 ADMIN_APP_ORIGIN=http://localhost:3001
 
-# Enables Gemini-first media and long prompts. Omit to retain legacy routing.
-# GEMINI_API_KEY=
 # GROQ_PROMPT_CHAR_LIMIT=8500
+
+# Video and GIF posts use written context only unless explicitly enabled.
+VIDEO_ANALYSIS_ENABLED=false

@@ -10,13 +10,13 @@ function mediaPart(url: string, video: boolean) {
   return { fileData: { mimeType, fileUri: url } };
 }
 
-export async function callGemini(key: string, prompt: string, images: string[], video: string | null, signal: AbortSignal) {
+export async function callGemini(key: string, prompt: string, images: string[], video: string | null, signal: AbortSignal, maxOutputTokens = 2048) {
   const media = video ? [mediaPart(video, true)] : images.map(url => mediaPart(url, false));
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent", {
     method: "POST", signal,
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ contents: [{ role: "user", parts: [...media, { text: prompt }] }],
-      generationConfig: { maxOutputTokens: 2048 } }),
+      generationConfig: { maxOutputTokens } }),
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -27,7 +27,10 @@ export async function callGemini(key: string, prompt: string, images: string[], 
   const data = await response.json() as any;
   const candidate = data.candidates?.[0];
   const text = candidate?.content?.parts?.filter((p: any) => !p.thought).map((p: any) => p.text).join("").trim();
-  if (!text || candidate.finishReason !== "STOP") throw new Error("Gemini returned no complete draft");
+  if (!text || candidate.finishReason !== "STOP") {
+    const finishReason = data.promptFeedback?.blockReason ?? candidate?.finishReason ?? "NO_CANDIDATE";
+    throw Object.assign(new Error("Gemini returned no complete draft: " + finishReason), { finishReason });
+  }
   const u = data.usageMetadata;
   return { provider: "gemini" as const, model: geminiModel, text: text as string, reasoning: "",
     usage: u && { prompt_tokens: u.promptTokenCount, completion_tokens: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),

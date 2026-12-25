@@ -1,6 +1,7 @@
 export interface Bindings {
   DB: D1Database;
   ENVIRONMENT: string;
+  REPLY_MEMORY_ENABLED?: string;
   REPLY_MEMORY_HOLDOUT_PERCENT?: string;
   WEB_APP_ORIGIN?: string;
   EXTENSION_ORIGIN?: string;
@@ -13,6 +14,7 @@ export interface Bindings {
   REPLY_REPAIR_ENABLED?: string;
   GROQ_MODEL?: string;
   ENHANCEMENT_GROQ_MODEL?: string;
+  VIDEO_ANALYSIS_ENABLED?: string;
   GEMINI_API_KEY?: string;
   GROQ_PROMPT_CHAR_LIMIT?: string;
   NVIDIA_API_KEY?: string;
@@ -82,6 +84,7 @@ export interface UserPreferences {
   algoMode: boolean;
   humanTone: boolean;
   contextAware: boolean;
+  mode: "auto" | "manual";
   autoStart: boolean;
 }
 

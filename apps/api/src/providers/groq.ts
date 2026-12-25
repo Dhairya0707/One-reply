@@ -25,6 +25,7 @@ export interface GroqCallResult {
   reasoning: string;
   usage?: any;
   provider: "groq";
+  finishReason?: string;
   keyIndexUsed: number;
   model: string;
 }
@@ -239,6 +240,7 @@ class GroqKeyPool {
           reasoning,
           usage: data.usage,
           provider: "groq",
+          finishReason: data.choices?.[0]?.finish_reason,
           keyIndexUsed: index,
           model: data.model || model,
         };

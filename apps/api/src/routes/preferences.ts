@@ -7,6 +7,7 @@ import { clerkAuth } from "../middleware/auth";
 export const preferencesRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 const preferencesSchema = z.object({
+  mode: z.enum(["auto", "manual"]).optional(),
   tone: z.string().max(100).optional().default("Friendly"),
   style: z.string().max(100).optional().default("Plain"),
   length: z.string().max(100).optional().default("Short"),
@@ -27,6 +28,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
 
   if (!db) {
     return c.json({
+      mode: "auto",
       tone: "Friendly",
       style: "Plain",
       length: "Short",
@@ -49,6 +51,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
 
   if (!row) {
     return c.json({
+      mode: "auto",
       tone: "Friendly",
       style: "Plain",
       length: "Short",
@@ -65,6 +68,7 @@ preferencesRoute.get("/api/preferences", clerkAuth, async (c) => {
   }
 
   const prefs: UserPreferences = {
+    mode: row.reply_mode ?? "manual",
     tone: row.tone,
     style: row.style,
     length: row.length,
@@ -89,13 +93,13 @@ preferencesRoute.put("/api/preferences", clerkAuth, zValidator("json", preferenc
 
   if (!db) return c.json({ error: "Preferences storage is unavailable." }, 503);
 
-  if (db) {
-    await db
+  const saved = await db
       .prepare(
         `INSERT INTO user_preferences (
-          user_id, tone, style, length, allow_emoji, use_my_voice, tactic, pitch, spin, algo_mode, human_tone, context_aware, auto_start, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
+          user_id, tone, style, length, allow_emoji, use_my_voice, tactic, pitch, spin, algo_mode, human_tone, context_aware, auto_start, reply_mode, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, 'manual'), unixepoch())
         ON CONFLICT(user_id) DO UPDATE SET
+          reply_mode = coalesce(?, user_preferences.reply_mode),
           tone = excluded.tone,
           style = excluded.style,
           length = excluded.length,
@@ -108,7 +112,7 @@ preferencesRoute.put("/api/preferences", clerkAuth, zValidator("json", preferenc
           human_tone = excluded.human_tone,
           context_aware = excluded.context_aware,
           auto_start = excluded.auto_start,
-          updated_at = unixepoch()`
+          updated_at = unixepoch() RETURNING reply_mode`
       )
       .bind(
         userId,
@@ -123,13 +127,14 @@ preferencesRoute.put("/api/preferences", clerkAuth, zValidator("json", preferenc
         body.algoMode ? 1 : 0,
         body.humanTone ? 1 : 0,
         body.contextAware ? 1 : 0,
-        body.autoStart ? 1 : 0
+        body.autoStart ? 1 : 0,
+        body.mode ?? null,
+        body.mode ?? null
       )
-      .run();
-  }
+      .first<{ reply_mode: string }>();
 
   return c.json({
     success: true,
-    preferences: body,
+    preferences: { ...body, mode: saved?.reply_mode },
   });
 });

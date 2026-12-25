@@ -21,7 +21,6 @@ import {
   CreditCard,
   ArrowLeft,
   CheckCircle2,
-  Brain,
   Mic,
   MessageSquare,
   Smile,
@@ -32,7 +31,6 @@ import {
   FileCode2,
 } from "lucide-react";
 import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
-import { ReplyMemoryTab } from "@/components/dashboard/ReplyMemoryTab";
 import { BetaWaitlistDialog } from "@/components/AnnouncementBar";
 import { OneReplyMark } from "@/components/OneReplyMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -58,7 +56,7 @@ import { useToastManager } from "@/components/wensity/toast";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8787";
 
-type DashboardTab = "overview" | "voice" | "memory" | "dials" | "billing";
+type DashboardTab = "overview" | "voice" | "dials" | "billing";
 
 export default function DashboardPage() {
   const { user } = useUser();
@@ -67,16 +65,8 @@ export default function DashboardPage() {
   const toast = useToastManager();
 
   const [activeTab, setActiveTab] = React.useState<DashboardTab>("overview");
-  const [pendingSuggestionsCount, setPendingSuggestionsCount] = React.useState<number>(0);
-  const [memorySummary, setMemorySummary] = React.useState<{
-    enabled: boolean;
-    learnFromNotes: boolean;
-    rulesCount: number;
-    limit: number;
-    pendingNotes: number;
-  } | null>(null);
-
   // Dials & Preferences state
+  const [mode, setMode] = React.useState("auto");
   const [tone, setTone] = React.useState("Friendly");
   const [style, setStyle] = React.useState("Plain");
   const [length, setLength] = React.useState("Short");
@@ -168,6 +158,7 @@ export default function DashboardPage() {
       }
       if (event.data?.type === "ONEREPLY_PREFERENCES_SAVED" && event.data.preferences) {
         const prefs = event.data.preferences;
+        setMode(prefs.mode ?? "manual");
         setTone(prefs.tone);
         setStyle(prefs.style);
         setLength(prefs.length);
@@ -181,6 +172,7 @@ export default function DashboardPage() {
         setAutoStart(prefs.autoStart === true);
         setSavedDialsKey(
           JSON.stringify({
+            mode: prefs.mode ?? "manual",
             tone: prefs.tone,
             style: prefs.style,
             length: prefs.length,
@@ -315,6 +307,7 @@ export default function DashboardPage() {
           const nextUseMyVoice = typeof prefs.useMyVoice === "boolean" ? prefs.useMyVoice : true;
           const nextAutoStart = prefs.autoStart === true;
 
+          setMode(prefs.mode ?? "manual");
           setTone(nextTone);
           setStyle(nextStyle);
           setLength(nextLength);
@@ -328,6 +321,7 @@ export default function DashboardPage() {
           setAutoStart(nextAutoStart);
           setSavedDialsKey(
             JSON.stringify({
+              mode: prefs.mode ?? "manual",
               tone: nextTone,
               style: nextStyle,
               length: nextLength,
@@ -395,7 +389,6 @@ export default function DashboardPage() {
     if (
       tabParam === "overview" ||
       tabParam === "voice" ||
-      tabParam === "memory" ||
       tabParam === "dials" ||
       tabParam === "billing"
     ) {
@@ -483,6 +476,7 @@ export default function DashboardPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
+          mode,
           tone,
           style,
           length,
@@ -497,7 +491,7 @@ export default function DashboardPage() {
           autoStart,
         }),
       });
-      if (!res.ok) throw new Error("Failed to save dial preferences");
+      if (!res.ok) throw new Error("Failed to save reply settings");
       const extensionSynced = await new Promise<boolean>((resolve) => {
         const finish = (success: boolean) => {
           window.clearTimeout(timer);
@@ -513,7 +507,7 @@ export default function DashboardPage() {
         window.postMessage({ type: "ONEREPLY_PREFERENCES_UPDATED" }, window.location.origin);
       });
       toast.add({
-        title: "Dials saved",
+        title: "Reply settings saved",
         description: extensionSynced
           ? "Synced with your Chrome Side Panel."
           : "Saved to your account. Reconnect or reload the extension to sync the side panel.",
@@ -521,6 +515,7 @@ export default function DashboardPage() {
       });
       setSavedDialsKey(
         JSON.stringify({
+          mode,
           tone,
           style,
           length,
@@ -584,11 +579,6 @@ export default function DashboardPage() {
     }
   };
 
-  const getMemoryAuthToken = React.useCallback(
-    async () => (await getToken().catch(() => null)) || sessionTokenRef.current || null,
-    [getToken],
-  );
-
   const handleManualSync = () => {
     if (!sessionToken) {
       toast.add({
@@ -646,6 +636,7 @@ export default function DashboardPage() {
   const currentDialsKey = React.useMemo(
     () =>
       JSON.stringify({
+        mode,
         tone,
         style,
         length,
@@ -658,7 +649,7 @@ export default function DashboardPage() {
         softPitch,
         autoStart,
       }),
-    [tone, style, length, approach, allowEmoji, useMyVoice, algoMode, humanTone, contextAware, softPitch, autoStart],
+    [mode, tone, style, length, approach, allowEmoji, useMyVoice, algoMode, humanTone, contextAware, softPitch, autoStart],
   );
   const isDialsDirty = savedDialsKey !== null && savedDialsKey !== currentDialsKey;
   const voiceRuleLines = React.useMemo(
@@ -755,7 +746,7 @@ export default function DashboardPage() {
               <CardTitle>Sign in to open your Control Plane</CardTitle>
               <CardDescription>
                 Sign in with your OneReply account to manage your daily quota,
-                Voice Studio, Reply Dials, and Chrome Side Panel sync.
+                Voice Studio, Reply settings, and Chrome Side Panel sync.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3">
@@ -793,7 +784,7 @@ export default function DashboardPage() {
                   {user?.firstName ? `${user.firstName}’s Control Plane` : "Control Plane"}
                 </h1>
                 <p className="text-[13.5px] text-[var(--muted-foreground)]">
-                  Tune your Chrome Side Panel defaults, Voice Studio rules, Reply Memory, and quota in one place.
+                  Set how OneReply drafts, manage your voice profile and check usage.
                 </p>
               </div>
               <Badge
@@ -823,18 +814,9 @@ export default function DashboardPage() {
                     <span className="ml-1 size-1.5 rounded-full bg-[var(--warn)]" aria-label="Unsaved changes" />
                   )}
                 </TabsTrigger>
-                <TabsTrigger value="memory" className="shrink-0 whitespace-nowrap">
-                  <Brain className="size-3.5" />
-                  Reply Memory
-                  {pendingSuggestionsCount > 0 && (
-                    <Badge variant="brand" size="sm" className="ml-1 tabular-nums">
-                      {pendingSuggestionsCount}
-                    </Badge>
-                  )}
-                </TabsTrigger>
                 <TabsTrigger value="dials" className="shrink-0 whitespace-nowrap">
                   <Sliders className="size-3.5" />
-                  Reply Dials
+                  Reply settings
                   {isDialsDirty && (
                     <span className="ml-1 size-1.5 rounded-full bg-[var(--warn)]" aria-label="Unsaved changes" />
                   )}
@@ -955,7 +937,7 @@ export default function DashboardPage() {
                       </Badge>
                     </div>
                     <CardDescription className="pt-1 text-[13.5px] text-[var(--muted-foreground)]">
-                      Keep this dashboard open once to pair your account token and keep your dials, voice rules, and Reply Memory synchronized.
+                      Connect the extension to sync your reply settings and voice profile.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-wrap items-center gap-2.5">
@@ -994,7 +976,7 @@ export default function DashboardPage() {
             </div>
 
             {/* Live Setup Snapshot Bento Row */}
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {/* Voice Studio Snapshot */}
               <div className="craft-frame frame-card flex flex-col">
                 <Card
@@ -1031,51 +1013,7 @@ export default function DashboardPage() {
                 </Card>
               </div>
 
-              {/* Reply Memory Snapshot */}
-              <div className="craft-frame frame-card flex flex-col">
-                <Card
-                  interactive
-                  className="craft-inner flex-1 flex flex-col justify-between border-0 bg-transparent shadow-none"
-                >
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="relative grid size-9 place-items-center overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--tile-bg)] text-[var(--accent)] shadow-[inset_0_1px_0_var(--hairline-soft)]">
-                        <Brain className="size-[18px]" strokeWidth={1.75} />
-                      </span>
-                      {pendingSuggestionsCount > 0 ? (
-                        <Badge variant="brand" size="sm" className="tabular-nums">
-                          {pendingSuggestionsCount} to review
-                        </Badge>
-                      ) : memorySummary ? (
-                        <Badge variant={memorySummary.enabled ? "success" : "neutral"} size="sm" dot>
-                          {memorySummary.enabled ? `${memorySummary.rulesCount} rules` : "Paused"}
-                        </Badge>
-                      ) : (
-                        <Badge variant="neutral" size="sm">Adaptive</Badge>
-                      )}
-                    </div>
-                    <CardTitle className="pt-3 text-[16px]">Reply Memory</CardTitle>
-                    <CardDescription className="text-[13px] text-[var(--muted-foreground)]">
-                      {memorySummary
-                        ? `${memorySummary.rulesCount} / ${memorySummary.limit} rules saved${memorySummary.pendingNotes > 0 ? ` • ${memorySummary.pendingNotes} notes queued` : ""}.`
-                        : "Manage learned writing rules, pending suggestions, and feedback signals."}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="pt-0">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleTabChange("memory")}
-                      rightIcon={<ArrowRight className="size-3.5" />}
-                    >
-                      Open Reply Memory
-                    </Button>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Default Reply Dials Snapshot */}
+              {/* Reply settings Snapshot */}
               <div className="craft-frame frame-card flex flex-col">
                 <Card
                   interactive
@@ -1090,12 +1028,13 @@ export default function DashboardPage() {
                         {useMyVoice ? "Voice On" : "Voice Off"}
                       </Badge>
                     </div>
-                    <CardTitle className="pt-3 text-[16px]">Default Reply Dials</CardTitle>
+                    <CardTitle className="pt-3 text-[16px]">Reply settings</CardTitle>
                     <div className="flex flex-wrap gap-1.5 pt-1.5">
+                      {mode === "auto" ? <Badge variant="brand" size="sm">Auto · Match the post</Badge> : <>
                       <Badge variant="neutral" size="sm">{tone === "Friendly" ? "Casual" : tone === "Empathetic" ? "Warm" : tone === "Bold" ? "Direct" : tone}</Badge>
                       <Badge variant="neutral" size="sm">{length === "Full" ? "Long" : length}</Badge>
                       <Badge variant="neutral" size="sm">{style}</Badge>
-                      <Badge variant="neutral" size="sm">{approachLabel}</Badge>
+                      <Badge variant="neutral" size="sm">{approachLabel}</Badge></>}
                     </div>
                   </CardHeader>
                   <CardContent className="pt-0">
@@ -1106,7 +1045,7 @@ export default function DashboardPage() {
                       onClick={() => handleTabChange("dials")}
                       rightIcon={<ArrowRight className="size-3.5" />}
                     >
-                      Tune dials
+                      Change settings
                     </Button>
                   </CardContent>
                 </Card>
@@ -1250,17 +1189,7 @@ export default function DashboardPage() {
             </div>
           </TabsContent>
 
-          {/* Reply Memory Tab */}
-          <TabsContent value="memory">
-            <ReplyMemoryTab
-              apiBase={API_BASE}
-              getAuthToken={getMemoryAuthToken}
-              onSuggestionCountChange={setPendingSuggestionsCount}
-              onSummaryChange={setMemorySummary}
-            />
-          </TabsContent>
-
-          {/* Reply Dials Tab */}
+          {/* Reply settings Tab */}
           <TabsContent value="dials" className="pt-2">
             <div className="craft-frame frame-master">
               <Card className="craft-inner border-0 bg-transparent shadow-none">
@@ -1269,7 +1198,7 @@ export default function DashboardPage() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2.5">
                         <CardTitle className="text-[19px]">
-                          Default Reply Dials
+                          Reply settings
                         </CardTitle>
                         {isDialsDirty && (
                           <Badge variant="warning" size="sm">Unsaved changes</Badge>
@@ -1287,11 +1216,24 @@ export default function DashboardPage() {
                       onClick={handleSavePreferences}
                       leftIcon={<Save className="size-4" />}
                     >
-                      Save dials
+                      Save settings
                     </Button>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                    <div className="max-w-md">
+                      <h3 className="font-semibold">Reply mode</h3>
+                      <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+                        {mode === "auto" ? "Match tone, length and approach to each post. Your take comes first." : "Choose how your replies sound. Auto keeps these settings for later."}
+                      </p>
+                    </div>
+                    <RadioGroup aria-label="Reply mode" orientation="horizontal" variant="segment" radioSize="sm" value={mode} onValueChange={setMode}>
+                      <RadioOption value="auto" label="Auto" />
+                      <RadioOption value="manual" label="Customize" />
+                    </RadioGroup>
+                  </div>
+                  {mode === "manual" && (
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
                       <div className="mb-2.5 text-[13px] font-medium text-[var(--muted-strong)]">
@@ -1366,10 +1308,11 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
+                  )}
                   <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                     <SwitchSettingsGroup
-                      title="Voice & Style Modifiers"
-                      description="Shape how replies sound and whether emojis or subtle plugs are allowed."
+                      title="Voice and style"
+                      description="Keep your writing preferences across both modes."
                     >
                       <SwitchCard
                         checked={useMyVoice}
@@ -1380,6 +1323,7 @@ export default function DashboardPage() {
                         trailingOn="On"
                         trailingOff="Off"
                       />
+                      {mode === "manual" && (
                       <SwitchCard
                         checked={humanTone}
                         onCheckedChange={setHumanTone}
@@ -1389,6 +1333,7 @@ export default function DashboardPage() {
                         trailingOn="On"
                         trailingOff="Off"
                       />
+                      )}
                       <SwitchCard
                         checked={allowEmoji}
                         onCheckedChange={setAllowEmoji}
@@ -1398,6 +1343,7 @@ export default function DashboardPage() {
                         trailingOn="On"
                         trailingOff="Off"
                       />
+                      {mode === "manual" && (
                       <SwitchCard
                         checked={softPitch}
                         onCheckedChange={setSoftPitch}
@@ -1407,11 +1353,12 @@ export default function DashboardPage() {
                         trailingOn="On"
                         trailingOff="Off"
                       />
+                      )}
                     </SwitchSettingsGroup>
 
                     <SwitchSettingsGroup
                       title="Context & Automation"
-                      description="Control thread awareness, conversation hooks, and side panel startup."
+                      description="Choose what the extension reads and when drafting starts."
                     >
                       <SwitchCard
                         checked={contextAware}
@@ -1422,6 +1369,7 @@ export default function DashboardPage() {
                         trailingOn="On"
                         trailingOff="Off"
                       />
+                      {mode === "manual" && (
                       <SwitchCard
                         checked={algoMode}
                         onCheckedChange={setAlgoMode}
@@ -1431,6 +1379,7 @@ export default function DashboardPage() {
                         trailingOn="On"
                         trailingOff="Off"
                       />
+                      )}
                       <SwitchCard
                         checked={autoStart}
                         onCheckedChange={setAutoStart}

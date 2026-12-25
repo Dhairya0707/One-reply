@@ -477,6 +477,7 @@ let liveWebAvailable = false;
 
 const STORAGE_KEY = "onereply_adjust_params_v1";
 const defaultParams = {
+  mode: "auto",
   style: "Plain",
   length: "Short",
   tone: "Friendly",
@@ -509,6 +510,7 @@ function preferenceAccountId(token) {
 
 function applySavedParamsObject(saved = {}) {
   params = {
+    mode: saved.mode ?? (saved.tone ? "manual" : "auto"),
     style: ["Plain", "Sharp", "Expert"].includes(saved.style)
       ? saved.style
       : defaultParams.style,
@@ -611,6 +613,7 @@ async function syncSavedParamsFromCloud(data) {
 
     const beforeSnapshot = JSON.stringify({ params, autoStartEnabled });
     applySavedParamsObject(saved);
+    if (savedSheetParams) savedSheetParams = structuredClone(params);
     const afterSnapshot = JSON.stringify({ params, autoStartEnabled });
     await chrome.storage.local.set({
       oneReplyDials: saved,
@@ -651,6 +654,7 @@ async function saveParams() {
     await chrome.storage?.local?.set({
       [STORAGE_KEY]: params,
       oneReplyDials: {
+        mode: params.mode,
         style: params.style,
         length: params.length,
         tone: params.tone,
@@ -668,6 +672,7 @@ async function saveParams() {
 
     // Also sync to backend preferences table asynchronously
     const preferences = {
+      mode: params.mode,
       style: params.style,
       length: params.length,
       tone: params.tone,
@@ -796,12 +801,12 @@ function syncAnglePlaceholder() {
   const hasExistingDraft = Boolean(draftTextarea?.value.trim());
   angleInput.placeholder = hasExistingDraft
     ? "How should it change?"
-    : "Add your angle (optional)";
+    : "Add your take (optional)";
   const trayTitle = $("angle-tray-title");
   if (trayTitle) {
     trayTitle.textContent = hasExistingDraft
       ? "Steer or constrain existing draft"
-      : "Set angle before drafting (optional)";
+      : "Add your take before drafting (optional)";
   }
   const submitBtn = $("angle-submit");
   if (submitBtn) {
@@ -1777,6 +1782,7 @@ async function generateReply(customAngle = null) {
   const payload = {
     ...replyContextPayload(currentPost),
     ...context,
+    mode: params.mode,
     tone: params.tone,
     style: params.style,
     length: params.length,
@@ -2111,6 +2117,7 @@ $("regen-btn")?.addEventListener("click", () => {
 // 12. ADJUST PARAMS SHEET (Dials & Sliders)
 // -----------------------------------------------------------------------------
 let lastSheetTrigger = null;
+let savedSheetParams = null;
 
 function toggleParamsSheet(forceState) {
   const sheet = $("params-sheet");
@@ -2127,6 +2134,7 @@ function toggleParamsSheet(forceState) {
   $("preset-summary-pill")?.setAttribute("aria-expanded", String(shouldOpen));
 
   if (shouldOpen) {
+    savedSheetParams ??= structuredClone(params);
     if (!sheet.contains(document.activeElement))
       lastSheetTrigger = document.activeElement;
     backdrop.classList.remove("hidden");
@@ -2138,6 +2146,11 @@ function toggleParamsSheet(forceState) {
       $("btn-close-sheet")?.focus({ preventScroll: true });
     });
   } else {
+    if (savedSheetParams) {
+      params = savedSheetParams;
+      savedSheetParams = null;
+      renderParamsUI();
+    }
     resetReplyMemory();
     backdrop.classList.add("hidden");
     sheet.classList.remove("sheet-open");
@@ -2165,6 +2178,7 @@ $("sheet-drag-handle")?.addEventListener("click", () =>
 
 function isParamsModified() {
   return (
+    params.mode !== defaultParams.mode ||
     params.style !== defaultParams.style ||
     params.length !== defaultParams.length ||
     params.tone !== defaultParams.tone ||
@@ -2176,6 +2190,15 @@ function isParamsModified() {
 }
 
 function renderParamsUI() {
+  const auto = params.mode === "auto";
+  $("manual-dials")?.classList.toggle("hidden", auto);
+  document.querySelectorAll("[data-reply-mode]").forEach(btn =>
+    btn.setAttribute("aria-pressed", String(btn.dataset.replyMode === params.mode)));
+  if ($("reply-mode-hint")) $("reply-mode-hint").textContent = auto
+    ? "Match tone, length and approach to each post. Your take comes first."
+    : "Choose how your replies sound. Auto keeps these settings for later.";
+  document.querySelectorAll('[data-feat="human"],[data-feat="algo"],[data-feat="softPitch"]').forEach(btn =>
+    btn.classList.toggle("hidden", auto));
   const modified = isParamsModified();
   const toneDisplayMap = {
     Friendly: "Casual",
@@ -2187,8 +2210,8 @@ function renderParamsUI() {
     Direct: "Direct",
   };
   const toneLabel = toneDisplayMap[params.tone] || params.tone;
-  const summaryParts = [params.style, toneLabel, params.length];
-  if (params.approach !== "auto") {
+  const summaryParts = auto ? ["Auto", "Match the post"] : [params.style, toneLabel, params.length];
+  if (!auto && params.approach !== "auto") {
     const approachLabels = {
       value_first: "Agree & add",
       contrarian: "Contrarian",
@@ -2249,7 +2272,7 @@ function renderParamsUI() {
   if (liveWebBtn) {
     liveWebBtn.classList.toggle("hidden", !liveWebAvailable);
   }
-  const visibleToggles = [...document.querySelectorAll(".feat-toggle")].filter(
+  const visibleToggles = [...document.querySelectorAll(".feat-toggle[data-feat]")].filter(
     (btn) => !btn.classList.contains("hidden"),
   );
   const activeCount = visibleToggles.filter((btn) =>
@@ -2258,7 +2281,7 @@ function renderParamsUI() {
   if ($("options-count"))
     $("options-count").textContent = `${activeCount} of ${visibleToggles.length} active`;
 
-  document.querySelectorAll(".feat-toggle").forEach((btn) => {
+  document.querySelectorAll(".feat-toggle[data-feat]").forEach((btn) => {
     btn.setAttribute(
       "aria-pressed",
       String(Boolean(params.features[btn.dataset.feat])),
@@ -2323,6 +2346,14 @@ function setupSegmentedHover() {
   });
 }
 
+document.querySelectorAll("[data-reply-mode]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    params.mode = btn.dataset.replyMode;
+    renderParamsUI();
+    requestAnimationFrame(updateActiveIndicators);
+  });
+});
+
 // Attach dial click handlers
 document.querySelectorAll("#seg-style .seg-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -2352,7 +2383,7 @@ document.querySelectorAll("#pill-approach .choice-pill").forEach((btn) => {
   });
 });
 
-document.querySelectorAll(".feat-toggle").forEach((btn) => {
+document.querySelectorAll(".feat-toggle[data-feat]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const feat = btn.dataset.feat;
     params.features[feat] = !params.features[feat];
@@ -2361,13 +2392,14 @@ document.querySelectorAll(".feat-toggle").forEach((btn) => {
 });
 
 $("btn-reset-params")?.addEventListener("click", () => {
-  params = JSON.parse(JSON.stringify(defaultParams));
-  saveParams();
+  params = structuredClone(defaultParams);
   renderParamsUI();
-  showToast("Reset to default settings");
+  showToast("Defaults restored. Save to keep them.");
 });
 
 $("apply-params-btn")?.addEventListener("click", async () => {
+  savedSheetParams = null;
+  toggleParamsSheet(false);
   await saveParams();
   try {
     const tab = await getActiveTab();
@@ -2383,8 +2415,6 @@ $("apply-params-btn")?.addEventListener("click", async () => {
   } catch {
     /* The existing post context remains available. */
   }
-  toggleParamsSheet(false);
-  generateReply();
 });
 
 // -----------------------------------------------------------------------------
@@ -3933,30 +3963,8 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   }
   if (message?.type === "PREFERENCES_UPDATED" && message.preferences) {
     const saved = message.preferences;
-    params = {
-      style: ["Plain", "Sharp", "Expert"].includes(saved.style)
-        ? saved.style
-        : defaultParams.style,
-      length: ["Short", "Medium", "Full"].includes(saved.length)
-        ? saved.length
-        : defaultParams.length,
-      tone: ["Friendly", "Empathetic", "Witty", "Bold"].includes(saved.tone)
-        ? saved.tone
-        : defaultParams.tone,
-      approach: ["auto", "value_first", "contrarian", "question"].includes(
-        saved.tactic,
-      )
-        ? saved.tactic
-        : defaultParams.approach,
-      features: {
-        voice: saved.useMyVoice !== false,
-        emojis: saved.allowEmoji !== false,
-        human: Boolean(saved.humanTone),
-        context: saved.contextAware !== false,
-        algo: Boolean(saved.algoMode),
-        softPitch: saved.pitch === "soft",
-      },
-    };
+    applySavedParamsObject(saved);
+    if (savedSheetParams) savedSheetParams = structuredClone(params);
     if (typeof saved.autoStart === "boolean") {
       autoStartEnabled = saved.autoStart;
       renderAutoStartButton();

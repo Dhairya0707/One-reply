@@ -1,3 +1,5 @@
+import { AiProviderError } from "./services/ai";
+import { draftError } from "./services/draft-errors";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
@@ -98,7 +100,8 @@ app.use(
 
 // 2. Centralized Error Handler (sanitized)
 app.onError((err, c) => {
-  const status = Number.isInteger((err as any).status) ? (err as any).status : 500;
+  const failure = err instanceof AiProviderError ? draftError(err) : undefined;
+  const status = failure?.status ?? (Number.isInteger((err as any).status) ? (err as any).status : 500);
   const isDev = c.env.ENVIRONMENT !== "production";
   const requestId = c.get("requestId") || generateRequestId();
   logStructured("error", "api_request_failed", {
@@ -115,7 +118,8 @@ app.onError((err, c) => {
   });
   return c.json(
     {
-      error: status >= 500 ? (isDev && err.message ? err.message : "Internal server error") : (err.message || "Request failed"),
+      code: failure?.code,
+      error: failure?.error ?? (status >= 500 ? (isDev && err.message ? err.message : "OneReply couldn’t complete this request. Please try again shortly.") : (err.message || "Request failed")),
       requestId,
       timestamp: new Date().toISOString(),
     },

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { randomInt } from "node:crypto";
 
 const [baseline,provider="groq"] = process.argv.slice(2);
-const credential = {groq:"GROQ_API_KEY", nvidia:"NVIDIA_API_KEY"}[provider];
+const credential = {groq:process.env.GROQ_API_KEYS ? "GROQ_API_KEYS" : "GROQ_API_KEY", nvidia:"NVIDIA_API_KEY"}[provider];
 if (!baseline || !credential || !process.env[credential]) throw Error("Provide baseline src path and configured provider");
 const fixtures = [
   [1,"Which features do you actually use?", "I use saved searches"],

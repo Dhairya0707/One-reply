@@ -73,7 +73,7 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
   const started = Date.now();
   const logContent = canLogContent(c.env);
   const memoryStart = Date.now();
-  const memory = minimal ? { block: "", exposure: null } : await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT, [post, draft, instruction].filter(Boolean).join("\n"));
+  const memory = minimal || c.env.REPLY_MEMORY_ENABLED !== "true" ? { block: "", exposure: null } : await selectReplyMemory(db, userId, c.env.REPLY_MEMORY_HOLDOUT_PERCENT, [post, draft, instruction].filter(Boolean).join("\n"));
   const memoryStep = buildReplyMemoryStep({
     startedAtMs: memoryStart,
     endedAtMs: Date.now(),
@@ -137,6 +137,7 @@ enhanceRoute.post("/api/enhance", clerkAuth, zValidator("json", schema), async (
       metadata: { feature: "enhance", action },
       input: { action, draft, post, instruction },
     });
+    if (err instanceof AiProviderError) throw err;
     return c.json({ error: "Could not enhance this draft. Please try again." }, 502);
   }
   const problem = editProblem(edit, result.text);

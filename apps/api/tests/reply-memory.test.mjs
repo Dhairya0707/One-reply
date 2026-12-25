@@ -143,7 +143,7 @@ function featureRequest(app, db, bindings = {}) {
       signal,
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(requestId && { "Idempotency-Key": requestId }) },
       body: JSON.stringify(body),
-    }, { DB: db, ENVIRONMENT: "test", ...bindings });
+    }, { DB: db, ENVIRONMENT: "test", REPLY_MEMORY_ENABLED: "true", ...bindings });
   };
 }
 
@@ -263,7 +263,7 @@ test("adaptive note learning discovers, merges, stages manual conflicts, and ret
       merges: [],
       conflicts: [],
     };
-    await runAdaptiveMemory({ DB: db, ...bindings });
+    await runAdaptiveMemory({ DB: db, REPLY_MEMORY_ENABLED: "true", ...bindings });
 
     assert.equal(classifierPrompts.length, 1);
     assert.match(classifierPrompts[0], /"rating":"down"/);
@@ -338,7 +338,7 @@ test("adaptive learning retries in 5 minutes on provider error instead of lockin
       INSERT INTO reply_feedback (output_id, rating, reasons, comment)
       VALUES ('r1','down','[]','Always keep replies crisp.');`);
 
-    await runAdaptiveMemory({ DB: db, NVIDIA_API_KEY: "mock_nvidia" });
+    await runAdaptiveMemory({ DB: db, REPLY_MEMORY_ENABLED: "true", NVIDIA_API_KEY: "mock_nvidia" });
     const job = db.sqlite.prepare("SELECT available_at, unixepoch() AS now FROM reply_memory_note_jobs WHERE user_id = 'retry_user'").get();
     assert.ok(job.available_at <= job.now + 360);
   } finally {

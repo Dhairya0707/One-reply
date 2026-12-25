@@ -1,3 +1,5 @@
+import { callGemini, geminiModel } from "../providers/gemini";
+import { groqPool } from "../providers/groq";
 import { readEnabledReplyPreferences } from "../services/reply-memory";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -155,7 +157,7 @@ voiceRoute.post("/api/voice/analyze", clerkAuth, zValidator("json", analyzeVoice
     if (localDiagnostics) console.info("[voice-synthesis]", event, details);
   };
 
-  const memoryPreferences = body.includeReplyMemory
+  const memoryPreferences = c.env.REPLY_MEMORY_ENABLED === "true" && body.includeReplyMemory
     ? await readEnabledReplyPreferences(db, userId).catch(() => [])
     : [];
   const memoryEvidence = memoryPreferences.length
@@ -214,53 +216,71 @@ ${body.notes.trim() || "(None provided)"}${memoryEvidence}`;
   let profile = "";
   let reasoning = "";
   let voiceUsage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined;
-  let usedModel = c.env.NVIDIA_VOICE_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b";
+  groqPool.initialize(c.env.GROQ_API_KEYS, c.env.GROQ_API_KEY);
+  const groqModel = "openai/gpt-oss-120b";
+  const models = c.env.GEMINI_API_KEY
+    ? [geminiModel, ...(groqPool.hasKeys() ? [groqModel] : [])]
+    : c.env.NVIDIA_API_KEY ? [...new Set([
+        c.env.NVIDIA_VOICE_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        c.env.NVIDIA_VOICE_FALLBACK_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b",
+        c.env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      ])] : groqPool.hasKeys() ? [groqModel] : [];
+  const providerFor = (model: string) => model === geminiModel ? "gemini" : model === groqModel ? "groq" : "nvidia";
+  let usedModel = models[0] ?? "unconfigured";
   let fallbackUsed = false;
   const startedMs = Date.now();
   const attempts: TelemetryAttempt[] = [];
   const voiceParams = { temperature: 0.4, top_p: 0.95, max_tokens: 3200, reasoning_budget: 0 };
   const runVoiceAttempt = async (model: string, timeoutMs: number) => {
-    const prompt = buildPrompt(fallbackUsed);
+    const provider = providerFor(model);
+    const prompt = buildPrompt(fallbackUsed || provider === "groq");
+    const params = provider === "gemini" ? { maxOutputTokens: 3200 }
+      : provider === "groq" ? { max_tokens: 3200, reasoning_effort: "low", temperature: 0.4 } : voiceParams;
     const voiceMessagesInput = memoryPreferences.length ? undefined : buildOpenAiChatMessagesInput({ prompt });
     const attemptStart = Date.now();
     const attemptOrder = attempts.length + 1;
     const observationId = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
     try {
-      const nv = await callNvidia(
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(timeoutMs)]);
+      const result = provider === "gemini"
+        ? await callGemini(c.env.GEMINI_API_KEY!, prompt, [], null, signal, 3200)
+        : provider === "groq"
+        ? await groqPool.call({ prompt, signal, maxTokens: 3200, temperature: 0.4, reasoningEffort: "low" }, model)
+        : await callNvidia(
         c.env.NVIDIA_API_KEY!,
-        { prompt, maxTokens: voiceParams.max_tokens, reasoningBudget: voiceParams.reasoning_budget, temperature: voiceParams.temperature, timeoutMs, retries: 0 },
+        { prompt, maxTokens: voiceParams.max_tokens, reasoningBudget: voiceParams.reasoning_budget, temperature: voiceParams.temperature, signal, timeoutMs, retries: 0 },
         model
       );
-      nv.text = nv.text.replace(/^```[a-z]*\r?\n?/i, "").replace(/\r?\n?```$/i, "").trim();
-      if (!nv.text || nv.finishReason === "length" || nv.finishReason === "content_filter") {
+      result.text = result.text.replace(/^```[a-z]*\r?\n?/i, "").replace(/\r?\n?```$/i, "").trim();
+      if (!result.text || ("finishReason" in result && result.finishReason && result.finishReason !== "stop")) {
         throw new Error("Incomplete voice profile");
       }
       const attemptEnd = Date.now();
       attempts.push({
         observationId,
         attemptOrder,
-        provider: "nvidia",
-        model: nv.model || model,
+        provider,
+        model: result.model || model,
         outcome: "succeeded",
         latencyMs: Math.max(0, attemptEnd - attemptStart),
         startedAtMs: attemptStart,
         endedAtMs: attemptEnd,
-        inputTokens: nv.usage?.prompt_tokens ?? null,
-        outputTokens: nv.usage?.completion_tokens ?? null,
-        totalTokens: nv.usage?.total_tokens ?? null,
+        inputTokens: result.usage?.prompt_tokens ?? null,
+        outputTokens: result.usage?.completion_tokens ?? null,
+        totalTokens: result.usage?.total_tokens ?? null,
         observationName: "synthesize-voice",
-        modelParameters: voiceParams,
+        modelParameters: params,
         ...(voiceMessagesInput ? { input: voiceMessagesInput } : {}),
-        ...(!memoryPreferences.length ? { output: buildAssistantMessageOutput(nv.text, nv.reasoning) } : {}),
+        ...(!memoryPreferences.length ? { output: buildAssistantMessageOutput(result.text, result.reasoning) } : {}),
       });
-      return nv;
+      return result;
     } catch (err: any) {
       const attemptEnd = Date.now();
       const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError";
       attempts.push({
         observationId,
         attemptOrder,
-        provider: "nvidia",
+        provider,
         model,
         outcome: isTimeout ? "timeout" : "failed",
         latencyMs: Math.max(0, attemptEnd - attemptStart),
@@ -269,34 +289,32 @@ ${body.notes.trim() || "(None provided)"}${memoryEvidence}`;
         statusCode: typeof err?.status === "number" ? err.status : undefined,
         errorMessage: err instanceof Error ? err.message : String(err),
         observationName: "synthesize-voice",
-        modelParameters: voiceParams,
+        modelParameters: params,
         ...(voiceMessagesInput ? { input: voiceMessagesInput } : {}),
       });
       throw err;
     }
   };
   try {
-    if (!c.env.NVIDIA_API_KEY) throw new Error("Voice provider unavailable");
-    const models = [...new Set([
-      usedModel,
-      c.env.NVIDIA_VOICE_FALLBACK_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b",
-      c.env.NVIDIA_MODEL || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-    ])];
+    if (!models.length) throw new Error("Voice provider unavailable");
     // Keep the whole chain below the extension's 120s deadline.
     const deadlines = [35000, 28000, 22000];
     for (const [index, model] of models.entries()) {
       usedModel = model;
       fallbackUsed = index > 0;
       try {
-        const nv = await runVoiceAttempt(model, deadlines[index]);
-        profile = nv.text;
-        reasoning = nv.reasoning;
-        voiceUsage = nv.usage;
+        const result = await runVoiceAttempt(model, deadlines[index]);
+        profile = result.text;
+        reasoning = result.reasoning;
+        voiceUsage = result.usage;
         log("succeeded", { model, durationMs: Date.now() - startedMs });
         break;
       } catch (error) {
         const status = (error as { status?: number })?.status;
-        if (index === models.length - 1 || status === 401) throw error;
+        const reason = (error as { finishReason?: string }).finishReason;
+        if (index === models.length - 1 || c.req.raw.signal.aborted ||
+            (reason && reason !== "MAX_TOKENS" && reason !== "NO_CANDIDATE") ||
+            (status === 401 && providerFor(model) === "nvidia")) throw error;
         log("using_fallback", { model, status, durationMs: Date.now() - startedMs });
       }
     }
@@ -308,7 +326,7 @@ ${body.notes.trim() || "(None provided)"}${memoryEvidence}`;
       traceId,
       requestId,
       operation: "voice_analysis",
-      provider: "nvidia",
+      provider: providerFor(usedModel),
       model: usedModel,
       outcome: "failed",
       latencyMs: Date.now() - startedMs,
@@ -350,7 +368,7 @@ ${body.notes.trim() || "(None provided)"}${memoryEvidence}`;
     traceId,
     requestId,
     operation: "voice_analysis",
-    provider: "nvidia",
+    provider: providerFor(usedModel),
     model: usedModel,
     outcome: "succeeded",
     latencyMs: Date.now() - startedMs,

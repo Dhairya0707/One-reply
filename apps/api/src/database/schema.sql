@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     algo_mode INTEGER NOT NULL DEFAULT 0,
     human_tone INTEGER NOT NULL DEFAULT 0,
     context_aware INTEGER NOT NULL DEFAULT 1,
+    reply_mode TEXT NOT NULL DEFAULT 'manual' CHECK (reply_mode IN ('auto', 'manual')),
     auto_start INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 );

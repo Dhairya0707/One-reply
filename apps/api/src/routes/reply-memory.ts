@@ -92,6 +92,7 @@ replyMemoryRoute.post(`${path}/analyze`, async (c) => {
     "SELECT enabled, learn_from_notes FROM reply_memory_settings WHERE user_id = ?",
   ).bind(user).first<{ enabled: number; learn_from_notes: number }>();
 
+  if (c.env.REPLY_MEMORY_ENABLED !== "true") return c.json({ error: "Reply Memory is paused." }, 409);
   if (settings?.enabled !== 1 || settings?.learn_from_notes !== 1) {
     return c.json({ error: "Enable Reply Memory and Learn from feedback notes first." }, 409);
   }

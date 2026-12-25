@@ -65,7 +65,8 @@ test('provider failure releases the shared reservation without charging', async 
   try {
     const env = { DB:db, ENVIRONMENT:'test', ENHANCEMENT_GROQ_MODEL:'openai/gpt-oss-20b' };
     const res = await app.request('/api/enhance',request('failure_user','failure-1'),env);
-    assert.equal(res.status,502);
+    assert.equal(res.status,503);
+    assert.equal((await res.json()).code, "DRAFT_UNAVAILABLE");
     const row = await db.prepare('SELECT generation_count, generation_reserved FROM daily_usage WHERE user_id=?').bind('failure_user').first();
     assert.equal(row.generation_count,0);
     assert.equal(row.generation_reserved,0);
@@ -246,4 +247,19 @@ test('guided inline writing can ask the author a question while ordinary sidepan
   assert.equal((await panel.json()).text,'I use the free plan.');
   assert.match(prompts[1],/Never deflect with a counter-question/);
   assert.doesNotMatch(prompts[1],/WRITING REQUEST/);
+});
+
+test("Enhance uses Qwen when GPT-OSS 20B is rate limited", async t => {
+  const models = [];
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    models.push(JSON.parse(init.body).model);
+    return models.length === 1 ? new Response("", { status: 429 })
+      : Response.json({ choices: [{ message: { content: "This is my draft." } }] });
+  });
+  const response = await app.request("/api/enhance", request("fallback_user", "fallback-1", "This is my draft"), {
+    ENVIRONMENT: "test", GROQ_API_KEY: "mock_fallback", ENHANCEMENT_GROQ_MODEL: "openai/gpt-oss-20b",
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(models, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]);
+  assert.equal((await response.json()).text, "This is my draft.");
 });

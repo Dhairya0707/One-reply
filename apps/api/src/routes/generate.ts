@@ -1,3 +1,4 @@
+import { applyVideoPolicy } from "../services/video-policy";
 import { selectReplyMemory } from "../services/reply-memory";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -21,6 +22,7 @@ import {
 export const generateRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 const generateSchema = z.object({
+  mode: z.enum(["auto", "manual"]).default("manual"),
   postId: z.string().max(100).nullable().optional(),
   postUrl: z.string().max(1_000).nullable().optional(),
   post: z.string().min(1, "Post text is required").max(20_000),
@@ -68,12 +70,20 @@ const generateSchema = z.object({
     .optional()
     .default([]),
   previousDrafts: z.array(z.string().max(4_000)).max(10).optional().default([]),
-});
+}).transform(body => body.mode === "auto" ? {
+  ...body, tone: "Auto", style: "Auto", length: "Auto", tactic: "auto",
+  pitch: "off", spin: "steady", algoMode: false, humanTone: false,
+} : body);
 
 generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema), async (c) => {
   const userId = c.get("userId");
   const userPlan = c.get("userPlan") || "free";
-  const body = c.req.valid("json");
+  const { body, videoNote } = applyVideoPolicy(c.req.valid("json"), c.env.VIDEO_ANALYSIS_ENABLED);
+  if (videoNote && missingMediaCaption(body.post, body.postAuthor, body.authorHandle) &&
+      ![body.take, body.videoTranscript, body.imageAlt, body.quoteContext, body.parentContext, body.cardContext, body.cardTitle].some(v => v?.trim()) &&
+      !(body.contextAware && body.threadComments?.some(comment => comment.text.trim()))) {
+    return c.json({ code: "VIDEO_NEEDS_CONTEXT", error: "Video analysis is off. Add your take so OneReply has something to reply to." }, 422);
+  }
   const imageOnly = Boolean(body.hasImage && !body.hasVideo && !body.isGif &&
     missingMediaCaption(body.post, body.postAuthor, body.authorHandle));
   if (imageOnly && !body.imageUrl?.trim() && !body.imageUrls?.some(url => url.trim()) &&
@@ -174,7 +184,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
 
   const memoryStartMs = Date.now();
   const memoryTask = selectReplyMemory(
-    db,
+    c.env.REPLY_MEMORY_ENABLED === "true" ? db : undefined,
     userId,
     c.env.REPLY_MEMORY_HOLDOUT_PERCENT,
     [body.post, body.take, body.quoteContext, body.parentContext].filter(Boolean).join("\n"),
@@ -232,9 +242,10 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   const sessionId = body.postId ? `x_${body.postId}` : undefined;
   const mediaTag = body.isGif ? "gif" : body.hasVideo ? "video" : body.hasImage ? "image" : "text";
   const liveWebUsed = Boolean(webSearch?.used && webSearch.contextBlock);
-  const promptVersion = "generate-v9";
+  const promptVersion = body.mode === "auto" ? "generate-auto-v1" : "generate-v9";
 
   const { prompt, maxLen, isPostQuestion, allowQuestion } = assembleReplyPrompt({
+    auto: body.mode === "auto",
     post: body.post,
     postAuthor: body.postAuthor,
     authorHandle: body.authorHandle,
@@ -293,7 +304,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
         ![body.imageAlt, body.videoTranscript, body.take, body.quoteContext, body.parentContext, body.cardContext,
           body.cardTitle, webSearch?.contextBlock].some(value => value?.trim()) &&
         !(body.contextAware && body.threadComments?.length),
-      prompt,
+      prompt: videoNote ? prompt + "\n" + videoNote : prompt,
       post: body.post,
       threadComments: body.contextAware ? body.threadComments : undefined,
       sourceContext,

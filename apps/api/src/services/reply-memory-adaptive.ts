@@ -72,7 +72,7 @@ async function classifyNotesWithAi(env: Bindings, prompt: string) {
 }
 
 export async function runAdaptiveMemory(env: Bindings) {
-  if (!hasAdaptiveProvider(env)) return;
+  if (env.REPLY_MEMORY_ENABLED !== "true" || !hasAdaptiveProvider(env)) return;
   const db = env.DB;
   const users = await db.prepare(`SELECT e.user_id FROM reply_memory_note_evidence e
     JOIN reply_feedback f ON f.output_id = e.output_id
@@ -96,7 +96,7 @@ export async function runAdaptiveMemoryForUser(
   user: string,
   options: { force?: boolean } = {},
 ): Promise<AdaptiveRunSummary> {
-  if (!hasAdaptiveProvider(env)) {
+  if (env.REPLY_MEMORY_ENABLED !== "true" || !hasAdaptiveProvider(env)) {
     return { processedNotes: 0, learnedCount: 0, mergedCount: 0, suggestionCount: 0, skippedReason: "provider_unavailable" };
   }
   return processAccount(env, user, Boolean(options.force));
