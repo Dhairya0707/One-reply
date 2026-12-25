@@ -1,3 +1,4 @@
+import { geminiModel } from "../providers/gemini";
 import { Hono } from "hono";
 import { Bindings, Variables } from "../types";
 import { groqPool } from "../providers/groq";
@@ -17,6 +18,10 @@ healthRoute.get("/health", (c) => {
         configured: groqPool.hasKeys(),
         keyCount: groqPool.getKeyCount(),
         model: c.env.GROQ_MODEL || "qwen/qwen3.8-27b",
+      },
+      gemini: {
+        configured: Boolean(c.env.GEMINI_API_KEY),
+        model: geminiModel,
       },
       nvidia: {
         configured: Boolean(c.env.NVIDIA_API_KEY),

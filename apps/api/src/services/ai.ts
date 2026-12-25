@@ -1,3 +1,4 @@
+import { callGemini, geminiModel } from "../providers/gemini";
 import { cleanDraft, cleanProse, editProblem, repairEdit, type DraftEdit } from "./draft-edit";
 import { Bindings } from "../types";
 import { groqPool, GroqCallOptions } from "../providers/groq";
@@ -18,7 +19,7 @@ export interface UnifiedGenerationResult {
   freshness: number;
   qualityFlags?: string[];
   reasoning: string;
-  provider: "groq" | "nvidia";
+  provider: "groq" | "nvidia" | "gemini";
   model: string;
   fallbackUsed?: boolean;
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
@@ -28,7 +29,7 @@ export interface UnifiedGenerationResult {
 export class AiProviderError extends Error {
   constructor(
     message: string,
-    public readonly provider: "groq" | "nvidia",
+    public readonly provider: "groq" | "nvidia" | "gemini",
     public readonly model: string,
     options?: ErrorOptions & { attempts?: TelemetryAttempt[] }
   ) {
@@ -39,21 +40,13 @@ export class AiProviderError extends Error {
   public readonly attempts: TelemetryAttempt[];
 }
 
-/**
- * Unified AI Generation Service with modality-aware orchestration & failover:
- * 1. Video/GIF posts and live-web-enriched requests route directly to NVIDIA Nemotron
- *    (native video+audio and 262K context window without Groq's 8K TPM cap) first,
- *    with Groq as failover if NVIDIA fails.
- * 2. Images and text route to Groq Qwen 3.8 (with calibrated reasoning_effort
- *    and token budget so thinking never truncates replies) first, falling back to NVIDIA.
- * 3. Sanitizes output with deterministic anti-AI regex linter.
- * 4. Scores freshness / novelty against previous drafts.
- */
 export async function executeGeneration(
   env: Bindings,
   options: {
     prompt: string;
     imageOnly?: boolean;
+    hasImage?: boolean;
+    lacksTextContext?: boolean;
     post?: string;
     threadComments?: Array<{ handle: string; text: string }>;
     sourceContext?: string;
@@ -86,7 +79,7 @@ export async function executeGeneration(
 
   let rawOutput = "";
   let reasoning = "";
-  let providerUsed: "groq" | "nvidia" = "groq";
+  let providerUsed: "groq" | "nvidia" | "gemini" = "groq";
   let fallbackUsed = false;
   let usage: UnifiedGenerationResult["usage"];
 
@@ -123,8 +116,13 @@ export async function executeGeneration(
     return { resolvedEffort, resolvedMaxTokens };
   };
 
+  const geminiEnabled = Boolean(env.GEMINI_API_KEY && !options.preserveDraft);
+  const mediaPost = Boolean(isVideoPost || hasAnyImage || options.hasImage);
+  let textOnly = false;
   let repairHint = "";
   function providerPrompt(videoAvailable: boolean) {
+    if (textOnly) return options.prompt +
+      "\nMedia unavailable. Ignore viewing instructions. Use only written context, captions, alt text and transcripts. Never claim to see or hear the media." + repairHint;
     return options.prompt + (isVideoPost && !videoAvailable
       ? "\nNo video is available to you. Ignore viewing instructions. Use only supplied text and still images. Never claim to have seen or heard the clip."
       : "") + repairHint;
@@ -139,8 +137,8 @@ export async function executeGeneration(
         signal: options.signal ? AbortSignal.any([options.signal, signal]) : signal,
         maxAttempts: repair ? 1 : undefined,
         prompt: providerPrompt(false),
-        imageUrl: options.imageUrl,
-        imageUrls: options.imageUrls,
+        imageUrl: textOnly ? null : options.imageUrl,
+        imageUrls: textOnly ? [] : options.imageUrls,
         maxTokens: resolvedMaxTokens,
         temperature: options.temperature,
         reasoningEffort: resolvedEffort,
@@ -161,8 +159,8 @@ export async function executeGeneration(
       env.NVIDIA_API_KEY!,
       {
         prompt: providerPrompt(Boolean(safeVideoUrl)),
-        imageUrl: options.imageUrl,
-        imageUrls: options.imageUrls,
+        imageUrl: textOnly ? null : options.imageUrl,
+        imageUrls: textOnly ? [] : options.imageUrls,
         videoUrl: safeVideoUrl,
         maxTokens,
         reasoningBudget,
@@ -179,7 +177,7 @@ export async function executeGeneration(
   const createObsId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 
   const runRecordedAttempt = async <T extends { text: string; reasoning: string; usage?: any; model: string }>(
-    provider: "groq" | "nvidia",
+    provider: "groq" | "nvidia" | "gemini",
     defaultModel: string,
     fn: () => Promise<T>
   ): Promise<T> => {
@@ -188,7 +186,7 @@ export async function executeGeneration(
     const observationId = createObsId();
     const groqParams = buildGroqParams();
     const nvidiaParams = buildNvidiaParams();
-    const modelParameters = provider === "groq"
+    const modelParameters = provider === "gemini" ? { maxOutputTokens: 2048 } : provider === "groq"
       ? {
           temperature: options.temperature ?? 0.7,
           top_p: 0.95,
@@ -204,10 +202,10 @@ export async function executeGeneration(
           reasoning_budget: nvidiaParams.reasoningBudget,
         };
     const attemptInput = buildOpenAiChatMessagesInput({
-      prompt: providerPrompt(provider === "nvidia" && Boolean(safeVideoUrl)),
-      imageUrl: options.imageUrl,
-      imageUrls: options.imageUrls,
-      videoUrl: provider === "nvidia" ? safeVideoUrl : null,
+      prompt: providerPrompt(provider !== "groq" && Boolean(safeVideoUrl)),
+      imageUrl: textOnly ? null : options.imageUrl,
+      imageUrls: textOnly ? [] : options.imageUrls,
+      videoUrl: provider !== "groq" ? safeVideoUrl : null,
     });
 
     try {
@@ -252,113 +250,88 @@ export async function executeGeneration(
     }
   };
 
-  const isHeavyPromptForGroq = Boolean(
-    options.liveWebUsed &&
-      (options.prompt.length > (hasAnyImage ? 5500 : 8500))
-  );
-  const preferNvidiaFirst = Boolean(
-    !options.preserveDraft &&
-      env.NVIDIA_API_KEY &&
-      (isVideoPost || isHeavyPromptForGroq)
-  );
+  const runGroq = async () => {
+    return runRecordedAttempt("groq", groqModel, callGroqPrimary).catch(async error => {
+      // Keep media on vision-capable models. A Qwen rate limit can be model-specific.
+      const status = error?.status;
+      if (!groqModel.startsWith("qwen/") || (!textOnly && (hasAnyImage || isVideoPost)) ||
+          options.signal?.aborted || error?.name === "AbortError" ||
+          (status && status !== 413 && status !== 408 && status !== 429 && status < 500)) throw error;
+      fallbackUsed = true;
+      return runRecordedAttempt("groq", textFallbackModel, () => groqPool.call({
+        signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+        prompt: providerPrompt(false),
+        maxTokens: buildGroqParams().resolvedMaxTokens,
+        temperature: options.temperature,
+        reasoningEffort: "low",
+        maxAttempts: 1,
+      }, textFallbackModel));
+    });
+  };
 
-  if (preferNvidiaFirst) {
-    try {
-      const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () =>
-        callNvidiaCandidate(groqPool.hasKeys() ? 0 : 1, groqPool.hasKeys() ? 8000 : 20000)
-      );
-      rawOutput = nvidiaRes.text;
-      reasoning = nvidiaRes.reasoning;
-      providerUsed = "nvidia";
-      modelUsed = nvidiaRes.model;
-      usage = nvidiaRes.usage;
-    } catch (nvidiaErr) {
-      console.warn("NVIDIA primary failed; evaluating Groq fallback.");
-      if (groqPool.hasKeys() && !options.signal?.aborted) {
-        try {
-          const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
-          rawOutput = groqRes.text;
-          reasoning = groqRes.reasoning;
-          providerUsed = "groq";
-          modelUsed = groqRes.model;
-          fallbackUsed = true;
-          usage = groqRes.usage;
-        } catch (groqErr) {
-          throw new AiProviderError("All configured AI providers failed.", "groq", groqModel, {
-            cause: groqErr,
-            attempts,
-          });
-        }
-      } else {
-        throw new AiProviderError("All configured AI providers failed.", "nvidia", nvidiaModel, {
-          cause: nvidiaErr,
-          attempts,
-        });
+  const runGemini = async (maxRetries = 2) => {
+    const images = [...new Set([options.imageUrl, ...(options.imageUrls ?? [])].filter((url): url is string => !!url))].slice(0, 4);
+    const deadline = AbortSignal.timeout(14000);
+    for (let i = 0; ; i++) {
+      const signals = [deadline, AbortSignal.timeout(8000)];
+      if (options.signal) signals.push(options.signal);
+      try {
+        return await runRecordedAttempt("gemini", geminiModel, () =>
+          callGemini(env.GEMINI_API_KEY!, providerPrompt(Boolean(safeVideoUrl)), images, safeVideoUrl, AbortSignal.any(signals)));
+      } catch (error: any) {
+        const transient = error instanceof TypeError || error.name === "TimeoutError" ||
+          [408, 429, 500, 502, 503, 504].includes(error.status);
+        const delay = error.retryAfter ? Number(error.retryAfter) * 1000 : 200 * 2 ** i;
+        if (!transient || i >= maxRetries || deadline.aborted || options.signal?.aborted ||
+            !Number.isFinite(delay) || delay > 1500) throw error;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        if (deadline.aborted || options.signal?.aborted) throw error;
       }
     }
-  } else if (groqPool.hasKeys()) {
-    try {
-      const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary).catch(async error => {
-        // Keep media on vision-capable models. A Qwen rate limit can be model-specific.
-        const status = error?.status;
-        if (!groqModel.startsWith("qwen/") || hasAnyImage || isVideoPost ||
-            options.signal?.aborted || error?.name === "AbortError" ||
-            (status && status !== 408 && status !== 429 && status < 500)) throw error;
-        fallbackUsed = true;
-        return runRecordedAttempt("groq", textFallbackModel, () => groqPool.call({
-          signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
-          prompt: providerPrompt(false),
-          maxTokens: buildGroqParams().resolvedMaxTokens,
-          temperature: options.temperature,
-          reasoningEffort: "low",
-          maxAttempts: 1,
-        }, textFallbackModel));
-      });
-      rawOutput = groqRes.text;
-      reasoning = groqRes.reasoning;
-      providerUsed = "groq";
-      modelUsed = groqRes.model;
-      usage = groqRes.usage;
-    } catch (groqErr) {
-      console.warn("Groq provider failed; evaluating fallback.");
-      if (env.NVIDIA_API_KEY && !options.signal?.aborted) {
-        try {
-          const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
-          rawOutput = nvidiaRes.text;
-          reasoning = nvidiaRes.reasoning;
-          providerUsed = "nvidia";
-          modelUsed = nvidiaRes.model;
-          fallbackUsed = true;
-          usage = nvidiaRes.usage;
-        } catch (nvidiaErr) {
-          throw new AiProviderError("All configured AI providers failed.", "nvidia", nvidiaModel, {
-            cause: nvidiaErr,
-            attempts,
-          });
-        }
-      } else {
-        throw new AiProviderError("All configured AI providers failed.", "groq", groqModel, {
-          cause: groqErr,
-          attempts,
-        });
-      }
-    }
+  };
+
+  // Character budget is a routing heuristic, not a model token count.
+  const preferGemini = mediaPost || options.prompt.length > (Number(env.GROQ_PROMPT_CHAR_LIMIT) || 8500);
+  const preferNvidia = !options.preserveDraft && (isVideoPost ||
+    (options.liveWebUsed && options.prompt.length > (hasAnyImage ? 5500 : 8500)));
+  const routes: UnifiedGenerationResult["provider"][] = [];
+  if (groqPool.hasKeys()) routes.push("groq");
+  if (geminiEnabled) {
+    if (mediaPost && !safeVideoUrl && !hasAnyImage) {
+      fallbackUsed = true;
+      if (!routes.length && !options.lacksTextContext) routes.push("gemini");
+      if (options.lacksTextContext) throw new AiProviderError("The draft came back empty.", "gemini", geminiModel, { attempts });
+    } else if (preferGemini) routes.unshift("gemini");
+    else routes.push("gemini");
   } else if (env.NVIDIA_API_KEY) {
-    try {
-      const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
-      rawOutput = nvidiaRes.text;
-      reasoning = nvidiaRes.reasoning;
-      providerUsed = "nvidia";
-      modelUsed = nvidiaRes.model;
-      usage = nvidiaRes.usage;
-    } catch (nvidiaErr) {
-      throw new AiProviderError("All configured AI providers failed.", "nvidia", nvidiaModel, {
-        cause: nvidiaErr,
-        attempts,
-      });
+    if (preferNvidia) routes.unshift("nvidia");
+    else routes.push("nvidia");
+  }
+  if (!routes.length) throw new AiProviderError("No AI providers configured on backend.", "groq", groqModel, { attempts });
+
+  for (const provider of routes) {
+    textOnly = geminiEnabled && mediaPost && (provider === "groq" || (!safeVideoUrl && !hasAnyImage));
+    if (textOnly && options.lacksTextContext) {
+      throw new AiProviderError("The draft came back empty.", "gemini", geminiModel, { attempts });
     }
-  } else {
-    throw new AiProviderError("No AI providers configured on backend.", "groq", groqModel, { attempts });
+    try {
+      const result = provider === "gemini" ? await runGemini()
+        : provider === "groq" ? await runGroq()
+        : await runRecordedAttempt("nvidia", nvidiaModel, () =>
+          preferNvidia && groqPool.hasKeys() ? callNvidiaCandidate(0, 8000) : callNvidiaCandidate());
+      rawOutput = result.text;
+      reasoning = result.reasoning;
+      providerUsed = provider;
+      modelUsed = result.model;
+      usage = result.usage;
+      break;
+    } catch (cause) {
+      if (options.signal?.aborted || provider === routes.at(-1)) {
+        throw new AiProviderError("All configured AI providers failed.", provider,
+          attempts.at(-1)?.model ?? groqModel, { cause, attempts });
+      }
+      fallbackUsed = true;
+    }
   }
 
   // Editing a user's draft must not run the generation linter, which can remove
@@ -405,13 +378,13 @@ export async function executeGeneration(
     "language_mismatch",
   ]);
   const activeRepairFlags = shaped.qualityFlags.filter((flag) => repairableFlags.has(flag));
-  if (shaped.text && activeRepairFlags.length > 0 && attempts.length === 1 && env.REPLY_REPAIR_ENABLED === "true" &&
-      !options.signal?.aborted && (providerUsed === "groq" ? env.NVIDIA_API_KEY : groqPool.hasKeys())) {
+  if (!(geminiEnabled && mediaPost) && shaped.text && activeRepairFlags.length > 0 && attempts.length === 1 && env.REPLY_REPAIR_ENABLED === "true" &&
+      !options.signal?.aborted && (providerUsed === "groq" ? geminiEnabled || env.NVIDIA_API_KEY : groqPool.hasKeys())) {
     const original = shaped;
     repairHint = buildTargetedRepairHint(activeRepairFlags, original.text, options.userTake);
     try {
       const backup = providerUsed === "groq"
-        ? await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate(0))
+        ? geminiEnabled ? await runGemini(0) : await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate(0))
         : await runRecordedAttempt("groq", groqModel, callGroqPrimary);
       const candidate = shapeReply(backup.text, options);
       const candidateRepairFlags = candidate.qualityFlags.filter((flag) => repairableFlags.has(flag));
@@ -423,7 +396,7 @@ export async function executeGeneration(
       );
       if (improved) {
         shaped = candidate;
-        providerUsed = providerUsed === "groq" ? "nvidia" : "groq";
+        providerUsed = backup.provider;
         modelUsed = backup.model;
         usage = backup.usage;
         reasoning = backup.reasoning;
@@ -446,20 +419,23 @@ export async function executeGeneration(
       attempts[attempts.length - 1].errorMessage = "Empty shaped output";
     }
     if (attempts.every(attempt => attempt.provider === "groq") &&
-        !options.signal?.aborted && providerUsed === "groq" && env.NVIDIA_API_KEY) {
+        !options.signal?.aborted && providerUsed === "groq" && (geminiEnabled || env.NVIDIA_API_KEY)) {
       try {
-        const nvidiaRes = await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
-        rawOutput = nvidiaRes.text;
-        reasoning = nvidiaRes.reasoning || reasoning;
-        providerUsed = "nvidia";
-        modelUsed = nvidiaRes.model;
+        const backup = geminiEnabled ? await runGemini() : await runRecordedAttempt("nvidia", nvidiaModel, () => callNvidiaCandidate());
+        rawOutput = backup.text;
+        reasoning = backup.reasoning || reasoning;
+        providerUsed = backup.provider;
+        modelUsed = backup.model;
         fallbackUsed = true;
-        usage = nvidiaRes.usage;
+        usage = backup.usage;
         shaped = shapeReply(rawOutput, options);
       } catch (err) {
-        throw new AiProviderError("The draft came back empty and fallback failed.", "nvidia", nvidiaModel, { cause: err, attempts });
+        throw new AiProviderError("The draft came back empty and fallback failed.", geminiEnabled ? "gemini" : "nvidia", geminiEnabled ? geminiModel : nvidiaModel, { cause: err, attempts });
       }
-    } else if (attempts.length === 1 && !options.signal?.aborted && providerUsed === "nvidia" && groqPool.hasKeys()) {
+    } else if (!options.signal?.aborted && groqPool.hasKeys() &&
+        ((providerUsed === "nvidia" && attempts.length === 1) ||
+         (providerUsed === "gemini" && routes[0] === "gemini" && !options.lacksTextContext))) {
+      textOnly = providerUsed === "gemini" && mediaPost;
       try {
         const groqRes = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
         rawOutput = groqRes.text;
@@ -655,6 +631,8 @@ function shapeReply(
   options: {
     maxLen: number;
     imageOnly?: boolean;
+    hasImage?: boolean;
+    lacksTextContext?: boolean;
     post?: string;
     threadComments?: Array<{ handle: string; text: string }>;
     sourceContext?: string;

@@ -13,6 +13,8 @@ export interface Bindings {
   REPLY_REPAIR_ENABLED?: string;
   GROQ_MODEL?: string;
   ENHANCEMENT_GROQ_MODEL?: string;
+  GEMINI_API_KEY?: string;
+  GROQ_PROMPT_CHAR_LIMIT?: string;
   NVIDIA_API_KEY?: string;
   NVIDIA_MODEL?: string;
   NVIDIA_WEB_MODEL?: string;

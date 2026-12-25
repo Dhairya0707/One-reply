@@ -125,7 +125,7 @@ export async function releaseQuotaFailure(
 export interface AiAttemptRecord {
   id: string;
   requestId: string;
-  provider: "groq" | "nvidia";
+  provider: "groq" | "nvidia" | "gemini";
   model: string;
   attemptOrder: number;
   outcome: "succeeded" | "failed" | "timeout";
@@ -178,7 +178,7 @@ export async function recordAiAttempts(
   attempts: Array<{
     observationId: string;
     attemptOrder: number;
-    provider: "groq" | "nvidia";
+    provider: "groq" | "nvidia" | "gemini";
     model: string;
     outcome: "succeeded" | "failed" | "timeout";
     latencyMs: number;

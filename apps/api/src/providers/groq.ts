@@ -52,8 +52,7 @@ export interface GroqRateLimitSnapshot {
 
 interface KeyHealth {
   key: string;
-  failCount: number;
-  coolingUntil: number; // timestamp ms
+  cooldowns: Map<string, number>;
 }
 
 class GroqKeyPool {
@@ -113,12 +112,9 @@ class GroqKeyPool {
     }
 
     // Limit to at most 5 authorized keys
-    const capped = rawKeys.slice(0, 5);
-    this.keys = capped.map((key) => ({
-      key,
-      failCount: 0,
-      coolingUntil: 0,
-    }));
+    const capped = [...new Set(rawKeys)].slice(0, 5);
+    this.keys = capped.map(key => this.keys.find(item => item.key === key)
+      ?? { key, cooldowns: new Map<string, number>() });
   }
 
   hasKeys(): boolean {
@@ -129,43 +125,20 @@ class GroqKeyPool {
     return this.keys.length;
   }
 
-  private getHealthyKey(): { item: KeyHealth; index: number } | null {
+  private getHealthyKey(model: string, tried: Set<KeyHealth>): { item: KeyHealth; index: number } | null {
     if (this.keys.length === 0) return null;
     const now = Date.now();
 
     for (let i = 0; i < this.keys.length; i++) {
       const idx = (this.currentIndex + i) % this.keys.length;
       const candidate = this.keys[idx];
-      if (candidate.coolingUntil <= now) {
+      if (!tried.has(candidate) && (candidate.cooldowns.get(model) ?? 0) <= now) {
         this.currentIndex = (idx + 1) % this.keys.length;
         return { item: candidate, index: idx };
       }
     }
 
-    // If all keys are in cooldown, pick the one that cools earliest
-    let earliest = this.keys[0];
-    let earliestIdx = 0;
-    for (let i = 1; i < this.keys.length; i++) {
-      if (this.keys[i].coolingUntil < earliest.coolingUntil) {
-        earliest = this.keys[i];
-        earliestIdx = i;
-      }
-    }
-    return { item: earliest, index: earliestIdx };
-  }
-
-  markRateLimited(index: number, cooldownMs = 15000) {
-    if (this.keys[index]) {
-      this.keys[index].failCount++;
-      this.keys[index].coolingUntil = Date.now() + cooldownMs;
-    }
-  }
-
-  markSuccess(index: number) {
-    if (this.keys[index]) {
-      this.keys[index].failCount = 0;
-      this.keys[index].coolingUntil = 0;
-    }
+    return null;
   }
 
   private buildReasoningParams(model: string, options: GroqCallOptions): Record<string, unknown> {
@@ -220,11 +193,13 @@ class GroqKeyPool {
     };
 
     let lastError: any = null;
+    const tried = new Set<KeyHealth>();
     const attempts = Math.min(options.maxAttempts ?? Infinity, Math.max(this.keys.length, 1));
     for (let attempt = 0; attempt < attempts; attempt++) {
-      const keyInfo = this.getHealthyKey();
+      const keyInfo = this.getHealthyKey(model, tried);
       if (!keyInfo) break;
       const { item, index } = keyInfo;
+      tried.add(item);
       try {
         const startedAt = Date.now();
         const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -241,7 +216,14 @@ class GroqKeyPool {
 
         if (!response.ok) {
           const errText = await response.text();
-          if (response.status === 429) this.markRateLimited(index, 20000);
+          if (response.status === 429) {
+            const header = response.headers.get("retry-after")?.trim();
+            const now = Date.now();
+            const until = header && Number.isFinite(Number(header))
+              ? now + Number(header) * 1000 : Date.parse(header || "");
+            item.cooldowns.set(model, Math.max(item.cooldowns.get(model) ?? 0,
+              until > now ? until : now + 20000));
+          }
           const err = new Error(`Groq HTTP ${response.status}: ${errText}`);
           (err as any).status = response.status;
           throw err;
@@ -251,7 +233,6 @@ class GroqKeyPool {
         const message = data.choices?.[0]?.message;
         const text = (message?.content || "").trim();
         const reasoning = (message?.reasoning || message?.reasoning_content || "").trim();
-        this.markSuccess(index);
 
         return {
           text,
@@ -275,7 +256,7 @@ class GroqKeyPool {
       }
     }
 
-    throw lastError || new Error("Groq API call failed");
+    throw lastError || Object.assign(new Error("Groq keys cooling down"), { status: 429 });
   }
   async probeHealth(
     model = "qwen/qwen3.8-27b",

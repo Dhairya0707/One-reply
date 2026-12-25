@@ -288,6 +288,11 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     result = await executeGeneration(c.env, {
       signal: c.req.raw.signal,
       imageOnly,
+      hasImage: body.hasImage,
+      lacksTextContext: missingMediaCaption(body.post, body.postAuthor, body.authorHandle) &&
+        ![body.imageAlt, body.videoTranscript, body.take, body.quoteContext, body.parentContext, body.cardContext,
+          body.cardTitle, webSearch?.contextBlock].some(value => value?.trim()) &&
+        !(body.contextAware && body.threadComments?.length),
       prompt,
       post: body.post,
       threadComments: body.contextAware ? body.threadComments : undefined,
@@ -362,8 +367,8 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
         videoUrl: effectiveVideoUrl,
       },
     });
-    if (imageOnly && err instanceof AiProviderError && err.message === "The draft came back empty.") {
-      return c.json({ error: "Couldn’t draft from this image. Add your angle or retry." }, 422);
+    if ((imageOnly || body.hasVideo || body.isGif) && err instanceof AiProviderError && err.message === "The draft came back empty.") {
+      return c.json({ error: "Couldn’t draft from this media. Add your angle or retry." }, 422);
     }
     throw err;
   }

@@ -47,7 +47,7 @@ export type LangfuseObservationType =
 export interface TelemetryAttempt {
   observationId: string;
   attemptOrder: number;
-  provider: "groq" | "nvidia";
+  provider: "groq" | "nvidia" | "gemini";
   model: string;
   outcome: "succeeded" | "failed" | "timeout";
   latencyMs: number;
@@ -501,7 +501,7 @@ export function emitLangfuseMetadata(
       : [{
           observationId: createSpanId(),
           attemptOrder: 1,
-          provider: meta.provider === "nvidia" ? "nvidia" : "groq",
+          provider: meta.provider === "gemini" || meta.provider === "nvidia" ? meta.provider : "groq",
           model: meta.model,
           outcome: meta.outcome,
           latencyMs: meta.latencyMs,

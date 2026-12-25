@@ -22,7 +22,8 @@ test("Qwen rate limits try GPT-OSS once for text and preserve images on failover
   assert.deepEqual(text.attempts.map(a => a.outcome), ["failed", "succeeded"]);
   const image = await executeGeneration(env, { ...options, imageUrl: "https://pbs.twimg.com/media/example.jpg" });
   assert.equal(image.provider, "nvidia");
-  assert.equal(models.length, 4);
+  // The Qwen key is still cooling down on the second request.
+  assert.deepEqual(models, ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", image.model]);
 });
 
 test("user input guides a reply in fresh wording", () => {
