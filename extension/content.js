@@ -688,26 +688,161 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
     });
   };
 
-  const markThreadContextTweet = (replyArticle, index) => {
-    if (!document.getElementById("onereply-context-style")) {
-      const style = document.createElement("style");
-      style.id = "onereply-context-style";
-      style.textContent = '[data-onereply-context="true"] { position: relative; outline: 2px solid #7764ff !important; outline-offset: -2px; border-radius: 12px; } [data-onereply-context="true"]::after { content: "OneReply · using as context"; position: absolute; right: 8px; bottom: 4px; z-index: 2; padding: 2px 7px; border-radius: 8px; background: #5545d4; color: #fff; font: 600 10px system-ui, sans-serif; pointer-events: none; }';
-      document.head.appendChild(style);
+  const ensureHighlightStyles = () => {
+    if (document.getElementById("onereply-context-style")) return;
+    const style = document.createElement("style");
+    style.id = "onereply-context-style";
+    style.textContent = `
+      @keyframes onereplyContextReveal {
+        0% {
+          opacity: 0;
+          transform: scale(0.992);
+          background-position: -120% 0;
+        }
+        28% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        100% {
+          opacity: 1;
+          transform: scale(1);
+          background-position: 190% 0;
+        }
+      }
+      @keyframes onereplyCaptureReveal {
+        from {
+          opacity: 0;
+          transform: scale(0.992);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      [data-onereply-context="true"],
+      [data-onereply-captured="true"] {
+        position: relative;
+        isolation: isolate;
+      }
+      /* Bleed cleanly outward into X's 12px/16px cell padding so every tweet gets
+         ~10px inner padding around text/avatars and ~6px breathing margin inside X's column */
+      [data-onereply-context="true"]::before {
+        content: "";
+        position: absolute;
+        inset: -7px -10px;
+        border-radius: 12px;
+        pointer-events: none;
+        z-index: -1;
+        background-color: rgba(22, 87, 165, 0.058);
+        border: 1px solid rgba(22, 87, 165, 0.22);
+        background-image: linear-gradient(
+          108deg,
+          transparent 30%,
+          rgba(56, 163, 241, 0.20) 50%,
+          transparent 70%
+        );
+        background-size: 220% 100%;
+        background-repeat: no-repeat;
+        background-position: 190% 0;
+        animation: onereplyContextReveal 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+        transition: background-color 0.24s ease, border-color 0.24s ease;
+      }
+      [data-onereply-context="true"][data-onereply-context-index="0"]::before {
+        inset: -8px -10px;
+        background-color: rgba(22, 87, 165, 0.082);
+        border-color: rgba(22, 87, 165, 0.34);
+        box-shadow: 0 2px 10px -6px rgba(22, 87, 165, 0.28);
+      }
+      /* Staggered top-to-bottom thread reading cascade */
+      [data-onereply-context-index="1"]::before { animation-delay: 65ms; }
+      [data-onereply-context-index="2"]::before { animation-delay: 130ms; }
+      [data-onereply-context-index="3"]::before { animation-delay: 195ms; }
+      [data-onereply-context-index="4"]::before { animation-delay: 260ms; }
+      [data-onereply-context-index="5"]::before { animation-delay: 325ms; }
+      [data-onereply-context-index="6"]::before { animation-delay: 390ms; }
+      [data-onereply-context-index="7"]::before { animation-delay: 455ms; }
+      [data-onereply-context-index="8"]::before { animation-delay: 520ms; }
+      [data-onereply-context-index="9"]::before { animation-delay: 585ms; }
+      [data-onereply-context-index="10"]::before { animation-delay: 650ms; }
+
+      /* Dark / Dim X surface tuning */
+      :root[data-theme="dark"] [data-onereply-context="true"]::before {
+        background-color: rgba(124, 196, 250, 0.075);
+        border-color: rgba(124, 196, 250, 0.24);
+        background-image: linear-gradient(
+          108deg,
+          transparent 30%,
+          rgba(124, 196, 250, 0.22) 50%,
+          transparent 70%
+        );
+      }
+      :root[data-theme="dark"] [data-onereply-context="true"][data-onereply-context-index="0"]::before {
+        background-color: rgba(124, 196, 250, 0.11);
+        border-color: rgba(124, 196, 250, 0.38);
+        box-shadow: 0 2px 12px -6px rgba(56, 163, 241, 0.32);
+      }
+
+      [data-onereply-captured="true"]::before {
+        content: "";
+        position: absolute;
+        inset: -7px -10px;
+        border-radius: 12px;
+        pointer-events: none;
+        z-index: -1;
+        background-color: rgba(15, 118, 81, 0.075);
+        border: 1px solid rgba(15, 118, 81, 0.32);
+        animation: onereplyCaptureReveal 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      :root[data-theme="dark"] [data-onereply-captured="true"]::before {
+        background-color: rgba(52, 211, 153, 0.10);
+        border-color: rgba(52, 211, 153, 0.36);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-onereply-context="true"]::before,
+        [data-onereply-captured="true"]::before {
+          animation: none;
+          background-image: none;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  };
+
+  const resolveContextHighlightTarget = (article, index) => {
+    if (!article) return null;
+    // In X's x-web DOM, the focal <article> also wraps the "Relevant" sort bar
+    // and the inline "Post your reply" composer. Target only the post content block
+    // so the highlight frames the tweet itself instead of wrapping the reply box.
+    if (
+      index === 0 &&
+      article.querySelector('[data-composer="v1"], form textarea, [data-testid="tweetTextarea_0"]')
+    ) {
+      const container = article.firstElementChild;
+      const body = container?.firstElementChild;
+      if (body && container.children.length >= 2) {
+        return body;
+      }
     }
-    if (!replyArticle) return;
-    if (replyArticle.dataset.onereplyContext === "true") return;
+    return article;
+  };
+
+  const markThreadContextTweet = (replyArticle, index) => {
+    ensureHighlightStyles();
+    const target = resolveContextHighlightTarget(replyArticle, index);
+    if (!target) return;
+    if (target.dataset.onereplyContext === "true") return;
 
     // Mark with a data attribute only — never inject DOM nodes or inline styles
-    // into X's React-managed article elements, which causes layout mesh on re-render.
-    replyArticle.dataset.onereplyContext = "true";
-    replyArticle.dataset.onereplyContextIndex = String(index);
+    // into X's React-managed elements, which causes layout mesh on re-render.
+    target.dataset.onereplyContext = "true";
+    target.dataset.onereplyContextIndex = String(index);
   };
 
   // -------------------------------------------------------------
   // On-Page Visual Highlight Box for Captured Tweets
   // -------------------------------------------------------------
   const highlightCapturedTweet = (article, captureIndex) => {
+    ensureHighlightStyles();
     if (!article || article.dataset.onereplyCaptured === "true") return;
 
     // Mark with a data attribute only — never inject DOM nodes or inline styles
@@ -736,12 +871,12 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
         bottom: 24px;
         right: 24px;
         z-index: 2147483647;
-        background: #121316;
+        background: #112739;
         color: #ffffff;
-        padding: 9px 14px 9px 16px;
-        border-radius: 9999px;
+        padding: 9px 12px 9px 14px;
+        border-radius: 10px;
         font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        box-shadow: 0 8px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,255,255,0.12);
+        box-shadow: 0 8px 24px rgba(17, 39, 57, 0.24), 0 0 0 1px rgba(255,255,255,0.12);
         display: flex;
         align-items: center;
         gap: 10px;
@@ -752,11 +887,10 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
       const dot = document.createElement("span");
       dot.id = "onereply-scan-dot";
       dot.style.cssText = `
-        width: 8px;
-        height: 8px;
+        width: 7px;
+        height: 7px;
         border-radius: 50%;
-        background: #10B981;
-        box-shadow: 0 0 8px #10B981;
+        background: #34d399;
         flex-shrink: 0;
       `;
 
@@ -767,12 +901,12 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
       stopBtn.id = "onereply-scan-stop";
       stopBtn.textContent = "Stop";
       stopBtn.style.cssText = `
-        background: rgba(255,255,255,0.16);
-        border: 1px solid rgba(255,255,255,0.22);
+        background: rgba(255,255,255,0.14);
+        border: 1px solid rgba(255,255,255,0.2);
         color: #ffffff;
-        border-radius: 9999px;
-        padding: 3px 10px;
-        font: 600 11px -apple-system, BlinkMacSystemFont, sans-serif;
+        border-radius: 6px;
+        padding: 3px 9px;
+        font: 600 11.5px -apple-system, BlinkMacSystemFont, sans-serif;
         cursor: pointer;
         transition: background 0.15s ease;
       `;
@@ -984,7 +1118,7 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
       unchangedCount = position === lastPosition && samples.size === previousCount ? unchangedCount + 1 : 0;
       lastPosition = position;
 
-      if (rounds >= 100 || unchangedCount >= 4) {
+      if (rounds >= 180 || unchangedCount >= 4) {
         finishScan(`Finished · ${samples.size} ${label.toLowerCase()} saved`);
         return;
       }
@@ -1202,7 +1336,7 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
 
     if (message?.type === "START_SCAN") {
       const kind = message.kind === "replies" ? "replies" : "posts";
-      const limit = Number(message.limit) || (kind === "replies" ? 50 : 40);
+      const limit = Number(message.limit) || (kind === "replies" ? 100 : 40);
       startScan(kind, limit, sendResponse);
       return true; // Keep channel open for async response
     }

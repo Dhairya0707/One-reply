@@ -7,6 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "deploy:preview": "node scripts/deploy-preview.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "typecheck": "tsc --noEmit",
     "seo:metadata": "node scripts/metadata-check.mjs",

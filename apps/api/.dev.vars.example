@@ -54,7 +54,7 @@ ADMIN_PASSWORD=change_me_local_admin_password
 ADMIN_TOKEN_SECRET=change_me_local_admin_token_secret_32chars
 ADMIN_APP_ORIGIN=http://localhost:3001
 
-# GROQ_PROMPT_CHAR_LIMIT=8500
+# GROQ_PROMPT_CHAR_LIMIT=24000
 
 # Video and GIF posts use written context only unless explicitly enabled.
 VIDEO_ANALYSIS_ENABLED=false

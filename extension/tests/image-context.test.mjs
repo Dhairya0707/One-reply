@@ -111,3 +111,81 @@ test('inline generation honors sidepanel preferences and disabled thread context
   assert.equal(response.noChange,true);
   assert.equal(response.message,'No changes.');
 });
+
+test('inline REFINE_REPLY hydrates preferences, gates liveWeb, broadcasts usage, returns status, and supports CANCEL_INLINE_REQUEST', async () => {
+  let listener;
+  const sentMessages = [];
+  const oneReplyDials = {
+    mode: 'manual', length: 'Medium', allowEmoji: false, useMyVoice: true,
+    humanTone: true, contextAware: false, liveWeb: true,
+  };
+  const cachedUsage = {
+    accountId: 'guest',
+    usage: { features: { liveWebSearch: false } },
+    updatedAt: Date.now(),
+  };
+  const chrome = {
+    runtime: {
+      onInstalled: { addListener() {} },
+      onMessage: { addListener(fn) { listener = fn; } },
+      sendMessage: async (msg) => { sentMessages.push(msg); },
+    },
+    storage: { local: { get: async () => ({ oneReplyDials, cachedUsage }), set: async () => {} } },
+  };
+
+  let lastPayload;
+  let lastSignal;
+  let failStatus = 0;
+  let holdAbortable = false;
+  const fetch = async (_url, options) => {
+    lastPayload = JSON.parse(options.body);
+    lastSignal = options.signal;
+    if (holdAbortable) {
+      return new Promise((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(new Error('Aborted')));
+      });
+    }
+    if (failStatus) {
+      return { ok: false, status: failStatus, json: async () => ({ error: 'Limit hit' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ text: 'Refined inline', outputId: 'ref_1', usage: { remaining: 99 } }) };
+  };
+
+  vm.runInNewContext(await readFile(new URL('../service-worker.js', import.meta.url), 'utf8'), {
+    chrome, fetch, URL, AbortSignal, AbortController, setTimeout, clearTimeout,
+  });
+
+  const send = (msg) => new Promise((resolve) => listener(msg, {}, resolve));
+  const okRes = await send({
+    type: 'REFINE_REPLY',
+    inline: true,
+    action: 'custom',
+    draft: 'Initial draft',
+    take: 'make it punchier',
+    post: 'Launch post',
+    threadComments: [{ handle: '@a', text: 'comment' }],
+    requestId: 'ref_inline_1',
+  });
+  assert.equal(okRes.text, 'Refined inline');
+  assert.equal(lastPayload.length, 'Medium');
+  assert.equal(lastPayload.allowEmoji, false);
+  assert.equal(lastPayload.liveWeb, false); // gated by cachedUsage.features.liveWebSearch === false
+  assert.deepEqual(lastPayload.threadComments, []); // stripped because contextAware === false
+  assert.ok(sentMessages.some((m) => m.type === 'ONEREPLY_USAGE_CHANGED'));
+
+  // Preserves HTTP status on 429
+  failStatus = 429;
+  const limitRes = await send({ type: 'REFINE_REPLY', inline: true, action: 'custom', draft: 'Hi', take: 'shorter', requestId: 'ref_inline_2' });
+  assert.equal(limitRes.status, 429);
+  failStatus = 0;
+
+  // Supports CANCEL_INLINE_REQUEST via AbortController
+  holdAbortable = true;
+  const pending = send({ type: 'ENHANCE_DRAFT', draft: 'Hello', action: 'witty', requestId: 'enh_cancel_1' });
+  await new Promise((r) => setTimeout(r, 10));
+  const cancelRes = await send({ type: 'CANCEL_INLINE_REQUEST', requestId: 'enh_cancel_1' });
+  assert.equal(cancelRes.cancelled, true);
+  assert.equal(lastSignal.aborted, true);
+  const abortedResult = await pending;
+  assert.equal(abortedResult.cancelled, true);
+});

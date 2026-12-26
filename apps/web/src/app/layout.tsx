@@ -98,7 +98,7 @@ export default function RootLayout({
             rel="stylesheet"
           />
         </head>
-        <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] font-sans antialiased selection:bg-indigo-200 selection:text-indigo-950 relative overflow-x-clip">
+        <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] font-sans antialiased selection:bg-sky-200 selection:text-slate-950 relative overflow-x-clip">
           <ThemeProvider>
             <AuroraShaderBackground />
             <UmamiTracker />

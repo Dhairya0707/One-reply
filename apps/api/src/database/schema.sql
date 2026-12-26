@@ -391,3 +391,25 @@ BEGIN
     WHERE user_id = OLD.user_id AND id LIKE 'note-%' AND source = 'learned'
       AND EXISTS (SELECT 1 FROM json_each(supporting_outputs) WHERE value = OLD.revision);
 END;
+
+
+-- Immutable billing audit trail (0014_billing_audit_events.sql)
+CREATE TABLE IF NOT EXISTS billing_events (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    event_type TEXT NOT NULL,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL,
+    environment TEXT,
+    subscription_id TEXT,
+    customer_id TEXT,
+    attempt_id TEXT,
+    webhook_event_id TEXT,
+    message TEXT,
+    metadata_json TEXT,
+    request_id TEXT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_billing_events_created ON billing_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_billing_events_user ON billing_events(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_billing_events_sub ON billing_events(subscription_id, created_at DESC);

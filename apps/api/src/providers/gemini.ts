@@ -15,8 +15,13 @@ export async function callGemini(key: string, prompt: string, images: string[], 
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent", {
     method: "POST", signal,
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ contents: [{ role: "user", parts: [...media, { text: prompt }] }],
-      generationConfig: { maxOutputTokens } }),
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [...media, { text: prompt }] }],
+      generationConfig: {
+        maxOutputTokens,
+        thinkingConfig: { thinkingLevel: "low" },
+      },
+    }),
   });
   if (!response.ok) {
     await response.body?.cancel();

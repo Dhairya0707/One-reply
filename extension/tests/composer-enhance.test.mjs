@@ -126,3 +126,141 @@ test('writing guidance and inline edit instructions stay separate from the reply
     {draft:'the first thing i would try is a restart',action:'shorter'});
   assert.equal(resolveSteerMode('my original words','A post','ask about pricing'),'enhance');
 });
+
+test('inline tool supports 1-click Draft, full REFINE_REPLY custom steer, Retry, Stop, Apply/Undo, and 3-surface themes', async t => {
+  const { window, document } = parseHTML('<html><body><main><div><div><textarea placeholder="Reply"></textarea></div></div></main></body></html>');
+  let stop;
+  t.after(() => stop?.());
+  let surfaceBg = 'rgb(21, 32, 43)'; // X Dim
+  const globals = {
+    window,
+    document,
+    location: { pathname: '/a/status/456' },
+    Element: window.Element,
+    Event: window.Event,
+    HTMLTextAreaElement: window.HTMLTextAreaElement,
+    HTMLInputElement: window.HTMLInputElement,
+    MutationObserver: window.MutationObserver,
+    getComputedStyle: () => ({ fontFamily: 'sans-serif', backgroundColor: surfaceBg }),
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => old ? Object.defineProperty(globalThis, name, old) : delete globalThis[name]);
+  }
+  let root;
+  const attach = window.Element.prototype.attachShadow;
+  t.mock.method(window.Element.prototype, 'attachShadow', function(opts) { return root = attach.call(this, opts); });
+  const requests = [];
+  stop = startComposerEnhance({
+    getPostContext: () => ({
+      id: '456',
+      text: 'Shipping v2 today',
+      images: ['https://pbs.twimg.com/media/v2.jpg'],
+      hasImage: true,
+      threadComments: [{ handle: '@b', text: 'Looks fast!' }],
+    }),
+    send: (msg, done) => {
+      if (msg.type === 'REPLY_FEEDBACK') {
+        done?.({ feedback: null });
+        return;
+      }
+      requests.push({ msg, done });
+    },
+  });
+
+  const host = document.querySelector('[data-onereply-enhance="true"]');
+  assert.equal(host.dataset.theme, 'dim');
+
+  const composer = document.querySelector('textarea');
+  const field = root.querySelector('.steer-input');
+  const draftBtn = root.querySelector('.draft-btn');
+  const submit = root.querySelector('.steer-submit');
+  const preview = root.querySelector('.preview');
+  const apply = root.querySelector('.primary');
+  const retry = root.querySelector('.retry');
+  const stopBtn = root.querySelector('.stop-btn');
+  const undoBtn = root.querySelector('.undo-btn');
+  const charCount = root.querySelector('.char-count');
+  const account = root.querySelector('.account');
+
+  function type(input, value) {
+    input.value = value;
+    input.dispatchEvent(new window.Event('input'));
+  }
+
+  // 1. Empty composer shows 1-click Draft button -> sends GENERATE_REPLY (inline: true)
+  assert.equal(draftBtn.hidden, false);
+  draftBtn.click();
+  assert.equal(requests[0].msg.type, 'GENERATE_REPLY');
+  assert.equal(requests[0].msg.inline, true);
+  assert.equal(requests[0].msg.take, '');
+  assert.equal(requests[0].msg.imageUrl, 'https://pbs.twimg.com/media/v2.jpg');
+  assert.equal(stopBtn.hidden, false);
+  requests[0].done({ text: 'Congrats on shipping v2!', outputId: 'out_1' });
+  assert.equal(preview.textContent, 'Congrats on shipping v2!');
+  assert.equal(charCount.textContent, '24/280');
+
+  // 2. Retry passes previousDrafts to GENERATE_REPLY
+  retry.click();
+  assert.equal(requests[1].msg.type, 'GENERATE_REPLY');
+  assert.deepEqual(requests[1].msg.previousDrafts, ['Congrats on shipping v2!']);
+  requests[1].done({ text: 'Big milestone, congrats on v2!', outputId: 'out_2' });
+  assert.equal(preview.textContent, 'Big milestone, congrats on v2!');
+
+  // 3. Quick Pill chains onto the fresh preview via ENHANCE_DRAFT
+  root.querySelector('[data-action="shorter"]').click();
+  assert.equal(requests[2].msg.type, 'ENHANCE_DRAFT');
+  assert.equal(requests[2].msg.action, 'shorter');
+  assert.equal(requests[2].msg.draft, 'Big milestone, congrats on v2!');
+  requests[2].done({ text: 'Congrats on v2!' });
+
+  // 4. Apply inserts into composer and Undo restores previous text
+  apply.click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(composer.value, 'Congrats on v2!');
+  assert.equal(undoBtn.hidden, false);
+  undoBtn.click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(composer.value, '');
+  assert.equal(undoBtn.hidden, true);
+
+  // 5. Existing draft + freeform steer routes to REFINE_REPLY (sidepanel API parity!)
+  type(composer, 'Nice launch');
+  type(field, 'punchier, no emojis');
+  submit.click();
+  assert.equal(requests[3].msg.type, 'REFINE_REPLY');
+  assert.equal(requests[3].msg.inline, true);
+  assert.equal(requests[3].msg.action, 'custom');
+  assert.equal(requests[3].msg.draft, 'Nice launch');
+  assert.equal(requests[3].msg.take, 'punchier, no emojis');
+  assert.equal(requests[3].msg.imageUrl, 'https://pbs.twimg.com/media/v2.jpg');
+  assert.equal(requests[3].msg.threadComments.length, 1);
+
+  // 6. Stop cancels the active request and ignores stale response
+  const reqId = requests[3].msg.requestId;
+  stopBtn.click();
+  assert.equal(requests[4].msg.type, 'CANCEL_INLINE_REQUEST');
+  assert.equal(requests[4].msg.requestId, reqId);
+  requests[3].done({ text: 'Late stale text' });
+  assert.equal(preview.hidden, true);
+
+  // 7. 429 error reveals the Open OneReply button
+  type(field, 'mention our beta test');
+  submit.click();
+  requests[5].done({ error: 'Daily refinement allowance reached.', status: 429 });
+  assert.equal(account.hidden, false);
+
+  // 8. Retrying a guided take stays on GENERATE_REPLY (not REFINE_REPLY) and strips orphan skin-tone modifiers
+  type(composer, '');
+  type(field, 'say like google may do late but its always the best one');
+  submit.click();
+  assert.equal(requests[6].msg.type, 'GENERATE_REPLY');
+  assert.equal(requests[6].msg.take, 'say like google may do late but its always the best one');
+  requests[6].done({ text: 'google takes their time \u{1F3FB}' });
+  assert.equal(preview.textContent, 'google takes their time');
+  retry.click();
+  assert.equal(requests[7].msg.type, 'GENERATE_REPLY');
+  assert.equal(requests[7].msg.take, 'say like google may do late but its always the best one');
+  assert.deepEqual(requests[7].msg.previousDrafts, ['google takes their time']);
+});

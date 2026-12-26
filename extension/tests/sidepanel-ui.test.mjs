@@ -28,7 +28,7 @@ test("drafting controls remain visible and become disabled instead of disappeari
   assert.match(js, /setDraftingControlsDisabled\(false\)/);
 });
 
-test("Open X notice stage includes Signal Bridge, open-tab detection, tone sandbox, and quick X jumps", async () => {
+test("Open X notice stage includes Signal Bridge, open-tab detection, and focused CTA", async () => {
   const [html, css, js] = await Promise.all([
     readFile(new URL("../sidepanel.html", import.meta.url), "utf8"),
     readFile(new URL("../sidepanel.css", import.meta.url), "utf8"),
@@ -39,23 +39,18 @@ test("Open X notice stage includes Signal Bridge, open-tab detection, tone sandb
   assert.ok(document.getElementById("notice-stage"));
   assert.ok(document.getElementById("notice-status-pill"));
   assert.ok(document.getElementById("notice-open-tabs"));
-  assert.ok(document.getElementById("notice-demo"));
-  assert.ok(document.getElementById("notice-demo-reply"));
-  assert.equal(document.querySelectorAll("[data-demo-tone]").length, 4);
-  assert.equal(document.querySelectorAll("[data-x-url]").length, 3);
+  assert.equal(document.getElementById("notice-demo"), null);
+  assert.equal(document.getElementById("notice-quick-links"), null);
   assert.ok(document.getElementById("notice-cta"));
   assert.ok(document.getElementById("btn-retry-post"));
 
   assert.match(css, /\.notice-stage\b/);
   assert.match(css, /\.notice-bridge-pulse\b/);
   assert.match(css, /\.notice-open-tabs\b/);
-  assert.match(css, /\.notice-demo\b/);
-  assert.match(css, /\.notice-quick-links\b/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
 
   assert.match(js, /async function findOpenXTabs\(\)/);
   assert.match(js, /function renderOpenXTabsList\(tabs\)/);
-  assert.match(js, /const DEMO_TONE_REPLIES\s*=/);
   assert.match(js, /action === "focus-x"/);
   assert.match(js, /action === "reload-tab"/);
   assert.match(js, /action === "rescan"/);

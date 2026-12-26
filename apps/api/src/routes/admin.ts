@@ -10,6 +10,7 @@ import { constantTimeEqual, signAdminToken } from "../services/adminToken";
 import { getUtcDateAndReset, resolveEntitlements } from "../services/entitlements";
 import { getAdminObservability } from "../services/adminObservability";
 import { isCheckoutAvailable } from "./billing";
+import { getActivePaidSubscription, recordBillingEvent } from "../services/billing-audit";
 
 export const adminRoute = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
@@ -162,9 +163,11 @@ adminRoute.get("/api/admin/observability", async (c) => {
 
 adminRoute.get("/api/admin/users", async (c) => {
   const db = c.env.DB;
+  const { dateUtc } = getUtcDateAndReset();
   const search = (c.req.query("q") || "").trim();
   const status = (c.req.query("status") || "").trim();
   const plan = (c.req.query("plan") || "").trim();
+  const sort = (c.req.query("sort") || "created").trim();
   const limit = Math.min(100, Math.max(1, Number.parseInt(c.req.query("limit") || "25", 10) || 25));
   const offset = Math.max(0, Number.parseInt(c.req.query("offset") || "0", 10) || 0);
 
@@ -172,35 +175,71 @@ adminRoute.get("/api/admin/users", async (c) => {
   const params: unknown[] = [];
 
   if (search) {
-    where.push("(id LIKE ? OR email LIKE ?)");
+    where.push("(u.id LIKE ? OR u.email LIKE ?)");
     params.push(`%${search}%`, `%${search}%`);
   }
   if (status === "active" || status === "suspended" || status === "deleted") {
-    where.push("status = ?");
+    where.push("u.status = ?");
     params.push(status);
   }
   if (plan === "free" || plan === "pro") {
-    where.push("plan = ?");
+    where.push("u.plan = ?");
     params.push(plan);
   }
+
+  const orderSql =
+    sort === "usage_today"
+      ? "today_total DESC, u.created_at DESC"
+      : sort === "usage_total"
+        ? "total_requests DESC, u.created_at DESC"
+        : "u.created_at DESC";
 
   const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
   const rows = await db
     .prepare(
-      `SELECT id, email, plan, status, last_seen_at, created_at, updated_at
-       FROM users ${whereSql}
-       ORDER BY created_at DESC
+      `SELECT
+         u.id,
+         u.email,
+         u.plan,
+         u.status,
+         u.last_seen_at,
+         u.created_at,
+         u.updated_at,
+         COALESCE(td.generation_count, 0) AS today_gen,
+         COALESCE(td.refine_count, 0) AS today_refine,
+         COALESCE(td.voice_analysis_count, 0) AS today_voice,
+         (COALESCE(td.generation_count, 0) + COALESCE(td.refine_count, 0) + COALESCE(td.voice_analysis_count, 0)) AS today_total,
+         COALESCE(au.total_gen, 0) AS total_gen,
+         COALESCE(au.total_refine, 0) AS total_refine,
+         COALESCE(au.total_voice, 0) AS total_voice,
+         COALESCE(au.total_requests, 0) AS total_requests
+       FROM users u
+       LEFT JOIN daily_usage td
+         ON td.user_id = u.id AND td.date_utc = ?
+       LEFT JOIN (
+         SELECT
+           user_id,
+           SUM(generation_count) AS total_gen,
+           SUM(refine_count) AS total_refine,
+           SUM(voice_analysis_count) AS total_voice,
+           SUM(generation_count + refine_count + voice_analysis_count) AS total_requests
+         FROM daily_usage
+         GROUP BY user_id
+       ) au ON au.user_id = u.id
+       ${whereSql}
+       ORDER BY ${orderSql}
        LIMIT ? OFFSET ?`
     )
-    .bind(...params, limit, offset)
+    .bind(dateUtc, ...params, limit, offset)
     .all();
 
   const totalRow = await db
-    .prepare(`SELECT COUNT(*) AS total FROM users ${whereSql}`)
+    .prepare(`SELECT COUNT(*) AS total FROM users u ${whereSql}`)
     .bind(...params)
     .first<{ total: number }>();
 
   return c.json({
+    dateUtc,
     users: rows.results ?? [],
     total: totalRow?.total ?? 0,
     limit,
@@ -242,7 +281,7 @@ adminRoute.get("/api/admin/users/:id", async (c) => {
     }
   }
 
-  const [entitlements, recentUsage, grants, notes] = await Promise.all([
+  const [entitlements, recentUsage, requestLog, grants, notes, activePaidSubscription, subscriptions, billingEvents] = await Promise.all([
     resolveEntitlements(db, targetUserId, Date.now(), c.env),
     db
       .prepare(
@@ -254,7 +293,35 @@ adminRoute.get("/api/admin/users/:id", async (c) => {
       .all(),
     db
       .prepare(
-        `SELECT id, plan_key, starts_at, expires_at, revoked_at, reason, created_by, created_at
+        `SELECT
+           r.request_id,
+           r.operation,
+           r.status,
+           r.failure_category,
+           r.created_at,
+           r.settled_at,
+           a.provider,
+           a.model,
+           a.latency_ms,
+           a.total_tokens
+         FROM usage_requests r
+         LEFT JOIN ai_attempts a
+           ON a.request_id = r.request_id
+           AND a.attempt_order = (
+             SELECT MAX(a2.attempt_order)
+             FROM ai_attempts a2
+             WHERE a2.request_id = r.request_id
+           )
+         WHERE r.user_id = ?
+         ORDER BY r.created_at DESC
+         LIMIT 50`
+      )
+      .bind(targetUserId)
+      .all()
+      .catch(() => ({ results: [] })),
+    db
+      .prepare(
+        `SELECT id, plan_key, starts_at, expires_at, revoked_at, revoked_by, revoke_reason, reason, created_by, created_at
          FROM user_access_grants WHERE user_id = ?
          ORDER BY created_at DESC LIMIT 20`
       )
@@ -268,14 +335,38 @@ adminRoute.get("/api/admin/users/:id", async (c) => {
       )
       .bind(targetUserId)
       .all(),
+    getActivePaidSubscription(db, targetUserId),
+    db
+      .prepare(
+        `SELECT subscription_id, customer_id, product_id, status, cancel_at_next_billing_date,
+                current_period_start, current_period_end, past_due_ends_at, environment, synced_at
+         FROM subscriptions WHERE user_id = ?
+         ORDER BY synced_at DESC LIMIT 10`
+      )
+      .bind(targetUserId)
+      .all()
+      .catch(() => ({ results: [] })),
+    db
+      .prepare(
+        `SELECT id, event_type, source, status, environment, subscription_id, attempt_id, webhook_event_id, message, created_at
+         FROM billing_events WHERE user_id = ?
+         ORDER BY created_at DESC LIMIT 30`
+      )
+      .bind(targetUserId)
+      .all()
+      .catch(() => ({ results: [] })),
   ]);
 
   return c.json({
     user,
     entitlements,
     recentUsage: recentUsage.results ?? [],
+    requestLog: requestLog.results ?? [],
     grants: grants.results ?? [],
     notes: notes.results ?? [],
+    activePaidSubscription,
+    subscriptions: subscriptions.results ?? [],
+    billingEvents: billingEvents.results ?? [],
   });
 });
 
@@ -400,6 +491,65 @@ adminRoute.post("/api/admin/users/:id/grants", zValidator("json", grantSchema), 
   const actorUserId = c.get("userId");
   const requestId = c.get("requestId") || null;
   const body = c.req.valid("json");
+
+  const targetUser = await db
+    .prepare("SELECT id, plan, status FROM users WHERE id = ?")
+    .bind(targetUserId)
+    .first<{ id: string; plan: string; status?: string }>();
+  if (!targetUser) {
+    return c.json({ error: "User not found" }, 404);
+  }
+  if (targetUser.status === "deleted") {
+    return c.json({ error: "Cannot issue a complimentary grant to a deleted account" }, 409);
+  }
+
+  // Block issuing a complimentary grant while the user already has an active or uncompleted paid plan.
+  const activePaidSub = await getActivePaidSubscription(db, targetUserId);
+  if (activePaidSub || targetUser.plan === "pro") {
+    const periodNote = activePaidSub?.current_period_end
+      ? ` (status: ${activePaidSub.status}, current period ends ${activePaidSub.current_period_end})`
+      : activePaidSub
+        ? ` (status: ${activePaidSub.status})`
+        : "";
+    const message = `User already has an active paid Creator plan${periodNote}. Wait until the paid plan completes before issuing a complimentary grant.`;
+    await recordBillingEvent({
+      db,
+      level: "warn",
+      userId: targetUserId,
+      eventType: "admin.grant_blocked_active_subscription",
+      source: "admin",
+      status: "blocked",
+      environment: activePaidSub?.environment ?? c.env.DODO_PAYMENTS_ENVIRONMENT ?? null,
+      subscriptionId: activePaidSub?.subscription_id ?? null,
+      customerId: activePaidSub?.customer_id ?? null,
+      message,
+      metadata: { actorUserId, requestedGrant: body },
+      requestId,
+    });
+    return c.json({ error: message, activePaidSubscription: activePaidSub }, 409);
+  }
+
+  // Prevent stacking duplicate overlapping complimentary grants.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const existingGrant = await db
+    .prepare(
+      `SELECT id, expires_at FROM user_access_grants
+       WHERE user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)
+       LIMIT 1`
+    )
+    .bind(targetUserId, nowSec)
+    .first<{ id: string; expires_at: number | null }>()
+    .catch(() => null);
+  if (existingGrant) {
+    return c.json(
+      {
+        error: "User already has an active complimentary grant. Revoke the current grant first before issuing a new one.",
+        existingGrantId: existingGrant.id,
+      },
+      409
+    );
+  }
+
   const grantId = `grn_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
 
   await db.batch([
@@ -416,6 +566,21 @@ adminRoute.post("/api/admin/users/:id/grants", zValidator("json", grantSchema), 
       )
       .bind(auditId(), actorUserId, targetUserId, body.reason, JSON.stringify({ grantId, ...body }), requestId),
   ]);
+
+  await recordBillingEvent({
+    db,
+    level: "info",
+    userId: targetUserId,
+    eventType: "admin.grant_created",
+    source: "admin",
+    status: "succeeded",
+    environment: c.env.DODO_PAYMENTS_ENVIRONMENT || null,
+    message: body.expiresAt
+      ? `Complimentary Creator grant ${grantId} created (expires ${new Date(body.expiresAt * 1000).toISOString()})`
+      : `Lifetime complimentary Creator grant ${grantId} created`,
+    metadata: { grantId, actorUserId, expiresAt: body.expiresAt ?? null, reason: body.reason },
+    requestId,
+  });
 
   const entitlements = await resolveEntitlements(db, targetUserId, Date.now(), c.env);
   return c.json({ success: true, grantId, entitlements });
@@ -448,6 +613,19 @@ adminRoute.post("/api/admin/users/:id/grants/:grantId/revoke", zValidator("json"
       )
       .bind(auditId(), actorUserId, targetUserId, reason, JSON.stringify({ grantId }), requestId),
   ]);
+
+  await recordBillingEvent({
+    db,
+    level: "info",
+    userId: targetUserId,
+    eventType: "admin.grant_revoked",
+    source: "admin",
+    status: "succeeded",
+    environment: c.env.DODO_PAYMENTS_ENVIRONMENT || null,
+    message: `Complimentary grant ${grantId} revoked by ${actorUserId}`,
+    metadata: { grantId, actorUserId, reason },
+    requestId,
+  });
 
   const entitlements = await resolveEntitlements(db, targetUserId, Date.now(), c.env);
   return c.json({ success: true, entitlements });
@@ -583,6 +761,8 @@ adminRoute.get("/api/admin/billing", async (c) => {
   const db = c.env.DB;
   let subscriptions: unknown[] = [];
   let webhookEvents: unknown[] = [];
+  let checkoutAttempts: unknown[] = [];
+  let billingEvents: unknown[] = [];
 
   try {
     const subRows = await db
@@ -590,6 +770,7 @@ adminRoute.get("/api/admin/billing", async (c) => {
         `SELECT s.subscription_id AS id, s.user_id, u.email,
                 s.subscription_id AS provider_subscription_id,
                 s.customer_id AS provider_customer_id,
+                s.environment,
                 s.status, s.current_period_end,
                 s.cancel_at_next_billing_date AS cancel_at_period_end,
                 s.synced_at AS updated_at
@@ -605,9 +786,25 @@ adminRoute.get("/api/admin/billing", async (c) => {
   }
 
   try {
+    const attemptRows = await db
+      .prepare(
+        `SELECT ca.id, ca.user_id, u.email, ca.environment, ca.session_id,
+                ca.status, ca.created_at, ca.updated_at
+         FROM checkout_attempts ca
+         LEFT JOIN users u ON u.id = ca.user_id
+         ORDER BY ca.created_at DESC
+         LIMIT 50`
+      )
+      .all();
+    checkoutAttempts = attemptRows.results ?? [];
+  } catch {
+    // checkout_attempts table may not exist in minimal local DBs
+  }
+
+  try {
     const evtRows = await db
       .prepare(
-        `SELECT id, source, event_id, event_type, status, attempts, last_error, received_at, processed_at
+        `SELECT id, source, event_id, event_type, status, environment, resource_id, attempts, last_error, received_at, processed_at
          FROM webhook_events
          ORDER BY received_at DESC
          LIMIT 50`
@@ -618,10 +815,30 @@ adminRoute.get("/api/admin/billing", async (c) => {
     // webhook_events table may not exist in minimal local DBs
   }
 
+  try {
+    const logRows = await db
+      .prepare(
+        `SELECT be.id, be.user_id, u.email, be.event_type, be.source, be.status, be.environment,
+                be.subscription_id, be.customer_id, be.attempt_id, be.webhook_event_id,
+                be.message, be.metadata_json, be.request_id, be.created_at
+         FROM billing_events be
+         LEFT JOIN users u ON u.id = be.user_id
+         ORDER BY be.created_at DESC
+         LIMIT 100`
+      )
+      .all();
+    billingEvents = logRows.results ?? [];
+  } catch {
+    // billing_events table may not exist before migration 0014
+  }
+
   return c.json({
+    environment: c.env.DODO_PAYMENTS_ENVIRONMENT || "unconfigured",
     billingEnabled: isCheckoutAvailable(c.env),
     subscriptions,
+    checkoutAttempts,
     webhookEvents,
+    billingEvents,
   });
 });
 

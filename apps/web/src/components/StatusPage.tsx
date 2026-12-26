@@ -1,6 +1,40 @@
 import Link from "next/link";
-import { OneReplyMark } from "@/components/OneReplyMark";
-import { Button } from "@/components/wensity/button";
-export function StatusPage({ code, title, message, actions = [<Link key="home" href="/"><Button variant="default">Back to home</Button></Link>, <Link key="help" href="/help"><Button variant="secondary">Get help</Button></Link>] }: { code: string; title: string; message: string; actions?: React.ReactNode[] }) {
-  return <main className="relative z-10 flex min-h-screen items-center justify-center px-4 py-12"><section className="craft-frame frame-master w-full max-w-[520px]"><div className="craft-inner p-7 sm:p-9"><div className="flex items-center gap-2"><OneReplyMark size={19}/><span className="font-display font-bold">OneReply</span></div><p className="mt-8 font-mono text-sm text-[var(--accent)]">{code}</p><h1 className="mt-2 text-title text-3xl text-[var(--fg)]">{title}</h1><p className="mt-3 text-[var(--muted-foreground)]">{message}</p><div className="mt-7 flex flex-wrap gap-3">{actions}</div></div></section></main>;
+import { DaylightShell } from "@/components/DaylightShell";
+
+export function StatusPage({
+  code,
+  title,
+  message,
+  actions = [
+    <Link key="home" href="/" className="ink-btn">
+      Back to home
+    </Link>,
+    <Link key="help" href="/help" className="paper-btn">
+      Get help
+    </Link>,
+  ],
+}: {
+  code: string;
+  title: string;
+  message: string;
+  actions?: React.ReactNode[];
+}) {
+  return (
+    <DaylightShell showFooterCta={false}>
+      <div className="subpage-wrap flex items-center justify-center py-20 sm:py-28">
+        <section className="subpage-card w-full max-w-[520px]">
+          <p className="font-mono text-[13px] font-semibold text-[#1657a5]">
+            {code}
+          </p>
+          <h1 className="mt-2 !text-[32px] sm:!text-[36px] !leading-[1.1] !tracking-[-0.04em] text-[#112739]">
+            {title}
+          </h1>
+          <p className="mt-3 text-[15.5px] leading-relaxed text-[#465d70]">
+            {message}
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">{actions}</div>
+        </section>
+      </div>
+    </DaylightShell>
+  );
 }

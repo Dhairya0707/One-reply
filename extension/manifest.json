@@ -19,8 +19,8 @@
   "host_permissions": [
     "https://x.com/*",
     "https://twitter.com/*",
-    "https://api.onereply.cc.cd/*",
-    "https://onereply.cc.cd/*"
+    "http://localhost:8787/*",
+    "http://localhost:3000/*"
   ],
   "background": {
     "service_worker": "dist/service-worker.js",
@@ -31,7 +31,7 @@
       "matches": [
         "https://x.com/*",
         "https://twitter.com/*",
-        "https://onereply.cc.cd/*"
+        "http://localhost:3000/*"
       ],
       "js": [
         "dist/content.js"

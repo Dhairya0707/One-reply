@@ -52,13 +52,30 @@ export function startInlineButtons({ onClick }) {
     const host = document.createElement('span');
     host.dataset.onereplyInline = 'true';
     host.style.cssText = 'display:inline-flex;align-items:center;position:relative;flex-shrink:0';
+    let isLightSurface = true;
+    for (let surface = anchor.parentElement; surface; surface = surface.parentElement) {
+      const rgb = getComputedStyle(surface).backgroundColor.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+      if (!rgb) continue;
+      isLightSurface = Number(rgb[1]) * 0.299 + Number(rgb[2]) * 0.587 + Number(rgb[3]) * 0.114 > 140;
+      break;
+    }
+    const baseColor = isLightSurface ? '#536471' : '#71767b';
+    const hoverColor = isLightSurface ? '#112739' : '#7cc4fa';
+    const hoverBg = isLightSurface ? 'rgba(17, 39, 57, 0.08)' : 'rgba(124, 196, 250, 0.14)';
+    const focusRing = isLightSurface ? '#1657a5' : '#7cc4fa';
+    const tipBg = isLightSurface ? '#112739' : '#22303c';
     const shadow = host.attachShadow({ mode: 'closed' });
     shadow.innerHTML = `<style>
-      button{all:initial;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;color:#7764ff;cursor:pointer;position:relative}
-      button:hover,button:focus-visible{background:rgba(119,100,255,.14)} button:focus-visible{outline:2px solid #7764ff;outline-offset:1px}
-      button:disabled{opacity:.6;cursor:wait} svg{width:18px;height:18px;fill:currentColor}
-      .tip{visibility:hidden;position:absolute;top:38px;right:0;white-space:nowrap;background:#536471;color:white;padding:4px 7px;border-radius:4px;font:12px system-ui,sans-serif;z-index:10;pointer-events:none}
-      button:hover .tip,button:focus-visible .tip{visibility:visible}
+      button{all:initial;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;color:${baseColor};cursor:pointer;position:relative;transition:background-color .16s ease,color .16s ease,transform .14s ease}
+      button:hover,button:focus-visible{background:${hoverBg};color:${hoverColor}}
+      button:active:not(:disabled){transform:scale(.93)}
+      button:focus-visible{outline:2px solid ${focusRing};outline-offset:1px}
+      button:disabled{opacity:.55;cursor:wait;animation:orPulse 1s ease-in-out infinite}
+      svg{width:17px;height:17px;fill:currentColor;transition:transform .16s ease}
+      button:hover svg{transform:scale(1.06)}
+      .tip{visibility:hidden;opacity:0;position:absolute;top:38px;right:0;white-space:nowrap;background:${tipBg};color:#fff;padding:4px 8px;border-radius:6px;font:500 11.5px/1.3 system-ui,-apple-system,sans-serif;z-index:10;pointer-events:none;transition:opacity .14s ease}
+      button:hover .tip,button:focus-visible .tip{visibility:visible;opacity:1}
+      @keyframes orPulse{0%,100%{opacity:.45}50%{opacity:.85}}
     </style><button type="button" aria-label="Reply with OneReply"><svg viewBox="0 0 122 126" aria-hidden="true"><path d="M33.5 0C15 0 0 13 0 29v27h34V29H19C19 20 25 10 33.5 0ZM81.5 0C63 0 48 13 48 29v27h34V29H67c0-9 6-19 14.5-29ZM42 71l80-7v35l-27 27V85H42Z"/></svg><span class="tip" role="tooltip">Reply with OneReply</span></button>`;
     const button = shadow.querySelector('button'), tip = shadow.querySelector('.tip');
     button.addEventListener('click', (event) => {

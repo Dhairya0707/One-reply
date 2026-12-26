@@ -181,7 +181,10 @@ async function getExhaustedQuotaError(operation, customLimitMessage = null) {
   const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
   const accountId = getTokenAccountId(activeToken);
   const cached = stored?.cachedUsage;
-  if (!cached?.usage || cached.accountId !== accountId || !isUsageWindowActive(cached)) {
+  // Only short-circuit locally while the cached snapshot is fresh (< 60s),
+  // so admin complimentary grants, bonus quota, or Dodo upgrades unlock immediately.
+  const cacheFresh = typeof cached?.updatedAt === "number" && Date.now() - cached.updatedAt < 60_000;
+  if (!cached?.usage || cached.accountId !== accountId || !isUsageWindowActive(cached) || !cacheFresh) {
     return null;
   }
 
@@ -308,29 +311,90 @@ async function getApiConfig() {
 }
 
 let activeDraftController = null;
+const inlineControllers = new Map();
 
-function beginDraftRequest(inline = false) {
+function beginInlineRequest(requestId, timeoutMs = 90_000) {
   const Abort = globalThis.AbortController;
-  if (!Abort) return { signal: undefined, finish() {} };
-  if (!inline) activeDraftController?.abort("replaced");
+  if (!Abort) {
+    return {
+      signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(timeoutMs) : undefined,
+      finish() {},
+    };
+  }
+  const key = requestId || `inline-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const prev = inlineControllers.get(key);
+  if (prev) prev.abort("replaced");
   const controller = new Abort();
-  const timer = setTimeout(() => controller.abort("timeout"), 90_000);
-  if (!inline) activeDraftController = controller;
+  inlineControllers.set(key, controller);
+  const timer = typeof setTimeout === "function"
+    ? setTimeout(() => controller.abort("timeout"), timeoutMs)
+    : null;
   return {
     signal: controller.signal,
     finish() {
-      clearTimeout(timer);
+      if (timer !== null && typeof clearTimeout === "function") clearTimeout(timer);
+      if (inlineControllers.get(key) === controller) inlineControllers.delete(key);
+    },
+  };
+}
+
+function beginDraftRequest(inline = false, requestId = null) {
+  if (inline) return beginInlineRequest(requestId, 90_000);
+  const Abort = globalThis.AbortController;
+  if (!Abort) return { signal: undefined, finish() {} };
+  activeDraftController?.abort("replaced");
+  const controller = new Abort();
+  const timer = typeof setTimeout === "function"
+    ? setTimeout(() => controller.abort("timeout"), 90_000)
+    : null;
+  activeDraftController = controller;
+  return {
+    signal: controller.signal,
+    finish() {
+      if (timer !== null && typeof clearTimeout === "function") clearTimeout(timer);
       if (activeDraftController === controller) activeDraftController = null;
     },
   };
 }
 
 function draftFailure(error, signal) {
-  if (signal?.aborted && signal.reason === "replaced") return { cancelled: true };
+  if (signal?.aborted && (signal.reason === "replaced" || signal.reason === "cancelled")) {
+    return { cancelled: true };
+  }
   if (signal?.aborted && signal.reason === "timeout") {
     return { error: "OneReply took too long to answer. Try again." };
   }
   throw error;
+}
+
+function makeStatusError(message, status) {
+  const err = new Error(message);
+  if (typeof status === "number") err.status = status;
+  return err;
+}
+
+async function hydrateInlinePreferences(payload) {
+  const data = await chrome.storage.local.get(["oneReplyDials", "dials", "cachedUsage"]);
+  const saved = data.oneReplyDials || data.dials || {};
+  if ("mode" in payload) {
+    payload.mode = saved.mode ?? (saved.tone ? "manual" : "auto");
+  }
+  for (const key of ["tone", "style", "length", "tactic", "pitch", "allowEmoji", "useMyVoice", "algoMode", "humanTone", "contextAware", "liveWeb"]) {
+    if (key in payload && typeof saved[key] === typeof payload[key]) {
+      payload[key] = saved[key];
+    }
+  }
+  if ("humanTone" in payload) {
+    payload.humanTone = saved.humanTone ?? saved.features?.human ?? true;
+  }
+  if ("contextAware" in payload) {
+    payload.contextAware = (saved.contextAware ?? saved.features?.context) !== false;
+    if (!payload.contextAware) payload.threadComments = [];
+  }
+  if ("liveWeb" in payload && data.cachedUsage?.usage?.features?.liveWebSearch === false) {
+    payload.liveWeb = false;
+  }
+  return payload;
 }
 
 // Restrict the entire area, including existing sessions from older installs.
@@ -476,6 +540,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return;
   }
 
+  if (message?.type === "CANCEL_INLINE_REQUEST") {
+    const controller = message.requestId ? inlineControllers.get(message.requestId) : null;
+    if (controller) {
+      controller.abort("cancelled");
+      inlineControllers.delete(message.requestId);
+    }
+    sendResponse({ cancelled: Boolean(controller) });
+    return;
+  }
+
   if (message?.type === "POST_CONTEXT") {
     latestPost = {
       tabId: sender.tab?.id || null,
@@ -569,7 +643,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const text = excerpt(typeof r === "string" ? r : r?.text);
           return text && r?.reactingToMedia ? `[Reacting to visual media/image]: ${text}` : text;
         })
-        .filter(Boolean).slice(0, 50);
+        .filter(Boolean).slice(0, 100);
       const notes = typeof message.notes === "string" ? message.notes.slice(0, 5000) : "";
 
       let res;
@@ -602,7 +676,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         };
         const message = res.status >= 500
           ? "We couldn't build your profile this time. Your samples and previous profile are unchanged. Try again in a few minutes."
-          : err.error || messages[res.status] || "Couldn't build your voice profile. Please retry.";
+          : apiErrorMessage(err, messages[res.status] || "Couldn't build your voice profile. Please retry.");
         throw new Error(message);
       }
 
@@ -617,16 +691,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ error: blocked.error, status: blocked.status });
         return;
       }
-      const res = await fetch(`${apiBase}/api/enhance`, {
-        method: "POST", headers: { ...headers, "Idempotency-Key": message.requestId },
-        body: JSON.stringify({
-          draft: message.draft, post: message.post || null, references: message.references,
-          // Older API versions understand grammar and ignore the source hint.
-          ...(message.action === "polish" ? { action: "grammar", inlineDraft: true } : { action: message.action }),
-          ...(message.instruction ? { instruction: String(message.instruction).slice(0, 500) } : {}),
-        }),
-        signal: AbortSignal.timeout(20_000),
-      });
+      const req = beginInlineRequest(message.requestId, 20_000);
+      let res;
+      try {
+        res = await fetch(`${apiBase}/api/enhance`, {
+          method: "POST", headers: { ...headers, "Idempotency-Key": message.requestId },
+          body: JSON.stringify({
+            draft: message.draft, post: message.post || null, references: message.references,
+            // Older API versions understand grammar and ignore the source hint.
+            ...(message.action === "polish" ? { action: "grammar", inlineDraft: true } : { action: message.action }),
+            ...(message.instruction ? { instruction: String(message.instruction).slice(0, 500) } : {}),
+            ...(Array.isArray(message.previousDrafts) && message.previousDrafts.length
+              ? { previousDrafts: message.previousDrafts.slice(-5) }
+              : {}),
+          }),
+          signal: req.signal,
+        });
+      } catch (error) {
+        sendResponse(draftFailure(error, req.signal));
+        return;
+      } finally {
+        req.finish();
+      }
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.noChange) {
         sendResponse({ noChange: true, message: data.message });
@@ -684,7 +770,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "GENERATE_REPLY") {
       const blocked = await getExhaustedQuotaError("generation");
       if (blocked) {
-        throw new Error(blocked.error);
+        throw makeStatusError(blocked.error, blocked.status);
       }
 
       const payload = {
@@ -723,18 +809,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       // Preferences stay in the trusted worker, outside the X page.
       if (message.inline) {
-        const data = await chrome.storage.local.get(["oneReplyDials", "dials"]);
-        const saved = data.oneReplyDials || data.dials || {};
-        payload.mode = saved.mode ?? (saved.tone ? "manual" : "auto");
-        for (const key of ["tone", "style", "length", "tactic", "pitch", "allowEmoji", "useMyVoice", "algoMode", "humanTone", "contextAware", "liveWeb"]) {
-          if (typeof saved[key] === typeof payload[key]) payload[key] = saved[key];
-        }
-        payload.humanTone = saved.humanTone ?? saved.features?.human ?? true;
-        payload.contextAware = (saved.contextAware ?? saved.features?.context) !== false;
-        if (!payload.contextAware) payload.threadComments = [];
+        await hydrateInlinePreferences(payload);
       }
 
-      const draft = beginDraftRequest(message.inline);
+      const draft = beginDraftRequest(message.inline, message.requestId);
       let res;
       try {
         res = await fetch(`${apiBase}/api/generate`, {
@@ -753,15 +831,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         if (res.status === 401) {
-          throw new Error("Please sign in to OneReply to draft replies.");
+          throw makeStatusError("Please sign in to OneReply to draft replies.", 401);
         }
         if (res.status === 429) {
           const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
           const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
           await patchCachedOperationQuota(activeToken, "generation", 0, errData);
-          throw new Error(apiErrorMessage(errData, "Daily generation allowance reached. Resets at midnight UTC."));
+          chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
+          throw makeStatusError(apiErrorMessage(errData, "Daily generation allowance reached. Resets at midnight UTC."), 429);
         }
-        throw new Error(apiErrorMessage(errData, `Generation failed (${res.status})`));
+        if (res.status === 403) chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
+        throw makeStatusError(apiErrorMessage(errData, `Generation failed (${res.status})`), res.status);
       }
 
       const data = await res.json();
@@ -769,6 +849,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
         const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
         patchCachedGenerationUsage(activeToken, data.usage).catch(() => {});
+      }
+      if (message.inline) {
+        chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
       }
       sendResponse({
         text: data.text,
@@ -790,7 +873,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "REFINE_REPLY") {
       const blocked = await getExhaustedQuotaError("refine");
       if (blocked) {
-        throw new Error(blocked.error);
+        throw makeStatusError(blocked.error, blocked.status);
       }
 
       const payload = {
@@ -822,7 +905,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         previousDrafts: Array.isArray(message.previousDrafts) ? message.previousDrafts : [],
       };
 
-      const draft = beginDraftRequest();
+      if (message.inline) {
+        await hydrateInlinePreferences(payload);
+      }
+
+      const draft = beginDraftRequest(message.inline, message.requestId);
       let res;
       try {
         res = await fetch(`${apiBase}/api/refine`, {
@@ -840,12 +927,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          throw makeStatusError("Please sign in to OneReply to refine replies.", 401);
+        }
         if (res.status === 429) {
           const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
           const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
           await patchCachedOperationQuota(activeToken, "refine", 0, errData);
+          chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
+          throw makeStatusError(apiErrorMessage(errData, "Daily refinement allowance reached. Resets at midnight UTC."), 429);
         }
-        throw new Error(apiErrorMessage(errData, `Refinement failed (${res.status})`));
+        if (res.status === 403) chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
+        throw makeStatusError(apiErrorMessage(errData, `Refinement failed (${res.status})`), res.status);
       }
 
       const data = await res.json();
@@ -853,6 +946,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const stored = await chrome.storage?.local?.get?.(["clerk_token", "authToken", "token"])?.catch?.(() => ({}));
         const activeToken = stored?.clerk_token || stored?.authToken || stored?.token || "";
         patchCachedOperationQuota(activeToken, "refine", data.usage.remaining, data.usage).catch(() => {});
+      }
+      if (message.inline) {
+        chrome.runtime.sendMessage({ type: "ONEREPLY_USAGE_CHANGED" }).catch(() => {});
       }
       sendResponse({
         text: data.text,
@@ -1017,7 +1113,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     } else if (/fetch failed|failed to fetch|networkerror/i.test(msg)) {
       msg = "Could not connect to the OneReply API. Check that the backend is running and retry.";
     }
-    sendResponse({ error: msg, ...(error?.authError ? { authError: true } : {}) });
+    sendResponse({
+      error: msg,
+      ...(typeof error?.status === "number" ? { status: error.status } : {}),
+      ...(error?.authError ? { authError: true } : {}),
+    });
   });
 
   return true;

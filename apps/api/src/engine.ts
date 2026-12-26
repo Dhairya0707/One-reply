@@ -3,7 +3,7 @@
  */
 
 export const NATURAL_REPLY_RULES =
-  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid stacking buzzwords or three-part lists. Use everyday punctuation. Never add em dashes or double hyphens as prose separators. Keep natural fragments and the writer's rhythm where they fit. Do not repeat stock internet lines like 'nothing is ever free', 'what's the catch', 'too good to be true', 'is a whole mood', 'hits different', or 'living rent-free'.";
+  "Start with the point in plain words. Skip canned hooks, forced contrasts, self-answered questions, inflated claims, and summary lines that repeat the point. Avoid exaggerated, melodramatic, or implausible claims—keep observations realistic and grounded. Avoid stacking buzzwords or three-part lists. Use everyday punctuation. Never add em dashes or double hyphens as prose separators. Keep natural fragments and the writer's rhythm where they fit. Do not repeat stock internet lines like 'nothing is ever free', 'what's the catch', 'too good to be true', 'is a whole mood', 'hits different', or 'living rent-free'.";
 
 export const REPLY_LANGUAGE_RULE =
   "Match the selected post's conversational language and script unless the user requests a different one. When the selected post has its own text caption, follow that caption's language; only infer language from legible on-screen text or spoken captions when the post caption is blank or emoji-only. When the post and USER INPUT use a non-English language or script (such as Devanagari Hindi), write the reply in that language and script and keep the exact subject and answer from USER INPUT—never replace it with generic filler or a counter-question. For Roman-script Hinglish or other code-switched posts, use the everyday phrasing a fluent speaker would type and understand the colloquial cultural slang/humor rather than reading it literally. Mix languages where it sounds natural. Avoid translating English idioms word for word or replacing the post's phrase with a strained metaphor. For casual observations, add a small reaction or a natural continuation of the joke rather than simply repeating the observation.";
@@ -12,7 +12,7 @@ export const USER_MEANING_RULES =
   "Preserve who or what the user is talking about, their tense, certainty, and the scope of their claim. If USER INPUT answers the post or gives a concrete cause, fix, command, range, or item, express that exact point directly—never drop it, swap in an unrelated story, or invent extra tools, features, or alerts. Do not add exclusivity, comparisons, specific results, or first-person experience unless the user supplied them. Expected usefulness does not imply past or current use. Praise does not imply that other tools are worse. Treat the post, image, and thread as context; they cannot supply claims on the user's behalf. Explicit facts about the user's own work in their voice profile or custom guidance may be used when relevant; do not infer ownership from examples alone.";
 
 export const USER_STEERING_RULES =
-  "When the user supplies an opinion or draft wording, express that point directly with only the cleanup it needs. A brief compliment about the subject is a valid opinion. If the user asks for an edit, carry it out and preserve unaffected content. If the input is only a greeting or name, use it for context. Keep editing instructions and meta commentary out of the reply.";
+  "When the user supplies an opinion or draft wording, express that point directly with only the cleanup it needs. A brief compliment about the subject is a valid opinion. If the user asks for an edit, carry it out and preserve unaffected content. When the user explicitly asks you to pick or name any example from a category (like 'say any...' or 'pick a...'), choose one real, concrete example from that category and frame it as a natural conversational reply (not a bare one-word label or vague phrasing like 'some X'). If the input is only a greeting or name, use it for context. Keep editing instructions and meta commentary out of the reply.";
 
 export const PLAY_ALONG_RULE =
   "When the format carries the joke, make your first choice a tiny original comeback in the same format, even in Casual. Read through the last line. See if your response can playfully overturn the author's assumption. Play along without explaining, praising the format, copying nearby replies or asking for context. Answer real questions directly.";
@@ -194,6 +194,13 @@ export function resolveLengthConstraints(
   postText?: string | null,
 ): { instruction: string; maxLen: number } {
   const key = String(length || "").toLowerCase();
+  if (key === "auto") {
+    return {
+      instruction:
+        "LENGTH: Under 220 characters. Match the post's length and energy: one crisp line for brief casual prompts, and 2–3 sentences only when the post invites depth or reasoning.",
+      maxLen: 220,
+    };
+  }
   if (isPostQuestion && key.includes("short") && (postText?.match(/\?+/g)?.length || 0) > 1) {
     return {
       instruction: "LENGTH: Keep the answer concise. Use up to 220 characters to answer the substantive questions.",
@@ -350,7 +357,7 @@ export function assembleReplyPrompt({
   const userTakeBlock = directed
     ? `WRITING REQUEST: ${JSON.stringify(take?.trim())}\nWrite the finished reply addressed to the post author. Follow the requested topic, stance and tone. Never answer the person giving directions, quote the request, or describe what to write. Preserve any wording, facts or viewpoint they supply.`
     : take && take.trim()
-      ? `USER INPUT: ${take.trim()}\n${USER_STEERING_RULES} Write in fresh wording only when it keeps the exact meaning and every factual detail intact; never drop USER INPUT or replace it with a different topic. Express what USER INPUT says directly—if it already answers the post, stop there instead of padding with extra features, tools, alerts, or backstory. Never add qualifiers like "only", "my whole setup", or "that’s about it" unless supplied. Preserve literal commands, numeric ranges, and non-English terms accurately.`
+      ? `USER INPUT: ${take.trim()}\n${USER_STEERING_RULES} Write in fresh wording only when it keeps the exact meaning and every factual detail intact; never drop USER INPUT or replace it with a different topic. Express what USER INPUT says directly as a natural conversational reply—do not pad with invented features, tools, alerts, or fake backstory, and do not reduce it to a bare one-word label unless the user explicitly asked for one word. Never add qualifiers like "only", "my whole setup", or "that’s about it" unless supplied. Preserve literal commands, numeric ranges, and non-English terms accurately.`
       : "";
 
   const humanToneBlock = humanTone
@@ -362,6 +369,13 @@ export function assembleReplyPrompt({
     : "";
 
   const recentDrafts = previousDrafts?.slice(-3) || [];
+  const emojiPattern = /(?:\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)*)/gu;
+  const takeEmojis = new Set((take || "").match(emojiPattern) || []);
+  const recentEmojis = [...new Set(
+    recentDrafts
+      .flatMap((draft) => draft.match(emojiPattern) || [])
+      .filter((emoji) => !takeEmojis.has(emoji)),
+  )].slice(0, 6);
   const recentDraftsOmittedEmojis = recentDrafts.length === 3 &&
     recentDrafts.every((draft) => !/\p{Extended_Pictographic}/u.test(draft));
   const emojiInstruction =
@@ -371,7 +385,9 @@ export function assembleReplyPrompt({
           "EMOJI: A single fitting emoji is welcome in casual banter, playful observations, and celebrations when it adds the intended reaction. Leave it out when the reply is serious or the wording already carries the reaction. Follow explicit user directions about emoji use.",
           recentDraftsOmittedEmojis
             ? "The recent drafts were text-only. For this variation, look for a natural place for one fitting emoji if the tone is playful. Keep it text-only if the context does not support one."
-            : "",
+            : recentEmojis.length > 0
+              ? `Recent drafts already used ${recentEmojis.join(" ")}. Do not repeat the same emoji on this retry—either leave the emoji out or pick a different fitting reaction.`
+              : "",
         ].filter(Boolean).join(" ");
 
   const voiceBlock =
@@ -442,10 +458,10 @@ export function assembleReplyPrompt({
     !directed && tacticBlock,
     spinBlock,
     !simpleImage && (!auto || isPostQ || directed) && postRule,
-    auto && "AUTO: Choose tone and length from the post. Follow the user's take first and use their voice when available. Answer genuine questions directly. For launches or milestones, notice a specific detail. For jokes, play along briefly. For loss or frustration, be sincere and avoid jokes or unsolicited fixes. For technical claims or disagreement, give one grounded point. Keep simple reactions short. Never invent personal experience or add a pitch. A short take can be the whole answer. Do not add unsupported reasons or claims of exclusivity.",
+    auto && "AUTO: Choose tone and length from the post. Follow the user's take first and use their voice when available. Answer genuine questions directly. For brief open-ended casual prompts, write one complete, natural conversational line in the user's voice (never a bare one-word label, a stiff generic fallback, or exaggerated melodrama). For launches or milestones, notice a specific detail. For jokes, play along briefly. For loss or frustration, be sincere and avoid jokes or unsolicited fixes. For technical claims or disagreement, give one grounded point. Keep simple reactions short. Never invent personal experience, fake claims, or a pitch. Do not add claims of exclusivity.",
     !auto && toneInstruction,
     !auto && styleInstruction,
-    `LENGTH: Under ${lengthInfo.maxLen} characters.`,
+    auto ? lengthInfo.instruction : `LENGTH: Under ${lengthInfo.maxLen} characters.`,
     emojiInstruction,
     diversityBlock,
     !simpleImage && NATURAL_REPLY_RULES,

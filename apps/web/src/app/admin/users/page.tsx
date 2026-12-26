@@ -1,12 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import { adminFetch } from "@/lib/admin-api";
-import { Badge } from "@/components/wensity/badge";
-import { Button } from "@/components/wensity/button";
-import { Card, CardContent } from "@/components/wensity/card";
 
 interface UserRow {
   id: string;
@@ -15,17 +12,44 @@ interface UserRow {
   status: string;
   last_seen_at: number | null;
   created_at: number;
+  today_gen?: number;
+  today_refine?: number;
+  today_voice?: number;
+  today_total?: number;
+  total_gen?: number;
+  total_refine?: number;
+  total_voice?: number;
+  total_requests?: number;
 }
 
 export default function AdminUsersPage() {
   const { getToken } = useAuth();
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"usage_today" | "usage_total" | "created">("usage_today");
   const [users, setUsers] = useState<UserRow[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  const loadUsers = useCallback(
+    (q: string, s: string) => {
+      setLoading(true);
+      setError(null);
+      const params = new URLSearchParams();
+      if (q.trim()) params.set("q", q.trim());
+      if (s) params.set("sort", s);
+      adminFetch<{ users: UserRow[]; total: number }>(`/api/admin/users?${params.toString()}`, getToken)
+        .then((res) => {
+          setUsers(res.users);
+          setTotal(res.total);
+        })
+        .catch((err) => setError(err.message))
+        .finally(() => setLoading(false));
+    },
+    [getToken]
+  );
 
   const handleSyncClerk = async () => {
     setSyncing(true);
@@ -36,7 +60,7 @@ export default function AdminUsersPage() {
         method: "POST",
       });
       setSyncMessage(`Synced ${res.synced} user(s) from Clerk.`);
-      loadUsers(query);
+      loadUsers(query, sort);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Sync failed");
     } finally {
@@ -44,122 +68,135 @@ export default function AdminUsersPage() {
     }
   };
 
-  const loadUsers = (q: string) => {
-    setLoading(true);
-    setError(null);
-    const params = new URLSearchParams();
-    if (q.trim()) params.set("q", q.trim());
-    adminFetch<{ users: UserRow[]; total: number }>(`/api/admin/users?${params.toString()}`, getToken)
-      .then((res) => {
-        setUsers(res.users);
-        setTotal(res.total);
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  };
-
   useEffect(() => {
-    loadUsers("");
-  }, []);
+    loadUsers(query, sort);
+  }, [sort, loadUsers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <>
+      <div className="adm-page-head">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-[var(--fg)]">
-            Users ({total})
-          </h1>
-          <p className="text-sm text-[var(--muted-foreground)]">
-            Search synced Clerk accounts and manage plans, quotas, or sessions.
-          </p>
+          <h1>Users ({total})</h1>
+          <p>Search synced Clerk accounts and inspect per-user request usage.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="adm-head-actions">
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              loadUsers(query);
+              loadUsers(query, sort);
             }}
-            className="flex gap-2"
+            style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
           >
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search email or Clerk ID..."
-              className="w-64 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--fg)] placeholder:text-[var(--faint)] focus:outline-none focus:border-[var(--border-strong)]"
+              className="adm-input sm"
+              style={{ width: 220 }}
             />
-            <Button type="submit" variant="default" size="sm">
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as "usage_today" | "usage_total" | "created")}
+              className="adm-input sm"
+              aria-label="Sort users"
+            >
+              <option value="usage_today">Most req today</option>
+              <option value="usage_total">Most req all-time</option>
+              <option value="created">Newest first</option>
+            </select>
+            <button type="submit" className="adm-btn primary sm">
               Search
-            </Button>
+            </button>
           </form>
-          <Button variant="secondary" size="sm" disabled={syncing} onClick={handleSyncClerk}>
+          <button
+            type="button"
+            className="adm-btn secondary sm"
+            disabled={syncing}
+            onClick={handleSyncClerk}
+          >
             {syncing ? "Syncing..." : "Sync from Clerk"}
-          </Button>
+          </button>
         </div>
       </div>
 
-      {syncMessage && (
-        <Card className="border-[var(--good-border)] bg-[var(--good-bg)]">
-          <CardContent className="pt-4 pb-4 text-sm text-[var(--good)]">{syncMessage}</CardContent>
-        </Card>
-      )}
+      {syncMessage ? (
+        <div className="adm-banner good" role="status">
+          {syncMessage}
+        </div>
+      ) : null}
 
-      {error && (
-        <Card className="border-[var(--danger)]/40">
-          <CardContent className="pt-6 text-sm text-[var(--danger)]">{error}</CardContent>
-        </Card>
-      )}
+      {error ? (
+        <div className="adm-banner danger" role="alert">
+          {error}
+        </div>
+      ) : null}
 
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[var(--border)] bg-[var(--soft-bg)] text-xs text-[var(--muted-foreground)]">
+      <div className="adm-panel flush">
+        <div className="adm-table-wrap">
+          <table className="adm-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3 font-medium">User</th>
-                <th className="px-4 py-3 font-medium">Plan</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Last Seen</th>
-                <th className="px-4 py-3 text-right font-medium">Action</th>
+                <th>User</th>
+                <th>Plan</th>
+                <th>Status</th>
+                <th>Today (req)</th>
+                <th>All-time</th>
+                <th>Last seen</th>
+                <th className="num">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border)]">
+            <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-[var(--muted-foreground)]">
+                  <td colSpan={7} className="muted" style={{ textAlign: "center", padding: 32 }}>
                     Loading users...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-[var(--muted-foreground)]">
+                  <td colSpan={7} className="muted" style={{ textAlign: "center", padding: 32 }}>
                     No users found.
                   </td>
                 </tr>
               ) : (
                 users.map((u) => (
-                  <tr key={u.id} className="hover:bg-[var(--soft-bg)] transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-[var(--fg)]">{u.email || "No email"}</div>
-                      <div className="font-mono text-xs text-[var(--faint)]">{u.id}</div>
+                  <tr key={u.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{u.email || "No email"}</div>
+                      <div className="mono muted" style={{ fontSize: 11.5 }}>{u.id}</div>
                     </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={u.plan === "pro" ? "brand" : "neutral"} size="sm">
+                    <td>
+                      <span className={u.plan === "pro" ? "adm-pill sky" : "adm-pill"}>
                         {u.plan === "pro" ? "Creator" : "Free"}
-                      </Badge>
+                      </span>
                     </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={u.status === "active" ? "success" : "danger"} size="sm">
+                    <td>
+                      <span className={u.status === "active" ? "adm-pill good" : "adm-pill danger"}>
                         {u.status}
-                      </Badge>
+                      </span>
                     </td>
-                    <td className="px-4 py-3 text-xs text-[var(--muted-foreground)]">
+                    <td style={{ fontVariantNumeric: "tabular-nums" }}>
+                      <div style={{ fontWeight: 600 }}>{u.today_total ?? 0}</div>
+                      <div className="muted" style={{ fontSize: 11.5 }}>
+                        {u.today_gen ?? 0} gen · {u.today_refine ?? 0} ref · {u.today_voice ?? 0} voice
+                      </div>
+                    </td>
+                    <td style={{ fontVariantNumeric: "tabular-nums" }}>
+                      <div style={{ fontWeight: 600 }}>{u.total_requests ?? 0}</div>
+                      <div className="muted" style={{ fontSize: 11.5 }}>
+                        {u.total_gen ?? 0} gen · {u.total_refine ?? 0} ref · {u.total_voice ?? 0} voice
+                      </div>
+                    </td>
+                    <td className="muted" style={{ whiteSpace: "nowrap" }}>
                       {u.last_seen_at ? new Date(u.last_seen_at * 1000).toLocaleString() : "Never"}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link href={`/admin/users/${encodeURIComponent(u.id)}`}>
-                        <Button variant="secondary" size="sm">
-                          Manage
-                        </Button>
+                    <td className="num">
+                      <Link
+                        href={`/admin/users/${encodeURIComponent(u.id)}`}
+                        className="adm-btn secondary sm"
+                      >
+                        Manage
                       </Link>
                     </td>
                   </tr>
@@ -168,7 +205,7 @@ export default function AdminUsersPage() {
             </tbody>
           </table>
         </div>
-      </Card>
-    </div>
+      </div>
+    </>
   );
 }

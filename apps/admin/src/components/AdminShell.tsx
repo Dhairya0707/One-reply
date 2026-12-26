@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   Users,
   Layers,
-  Activity,
   CreditCard,
   ScrollText,
   LogOut,
@@ -32,7 +31,6 @@ const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/users", label: "Users", icon: Users },
   { href: "/plans", label: "Plans & Policies", icon: Layers },
-  { href: "/observability", label: "Observability", icon: Activity },
   { href: "/billing", label: "Billing", icon: CreditCard },
   { href: "/audit", label: "Audit Log", icon: ScrollText },
 ];

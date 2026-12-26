@@ -6,6 +6,7 @@ import { callNvidia, NvidiaCallOptions } from "../providers/nvidia";
 import {
   buildAssistantMessageOutput,
   buildOpenAiChatMessagesInput,
+  logStructured,
   type TelemetryAttempt,
 } from "./observability";
 
@@ -233,6 +234,18 @@ export async function executeGeneration(
     } catch (err: any) {
       const endedAtMs = Date.now();
       const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError";
+      const statusCode = typeof err?.status === "number" ? err.status : undefined;
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      logStructured("warn", "ai_attempt_failed", {
+        provider,
+        model: defaultModel,
+        attemptOrder,
+        outcome: isTimeout ? "timeout" : "failed",
+        statusCode: statusCode ?? null,
+        latencyMs: Math.max(0, endedAtMs - startedAtMs),
+        errorName: err?.name || "Error",
+        errorMessage: env.ENVIRONMENT !== "production" ? errorMessage.slice(0, 240) : undefined,
+      });
       attempts.push({
         observationId,
         attemptOrder,
@@ -242,8 +255,8 @@ export async function executeGeneration(
         latencyMs: Math.max(0, endedAtMs - startedAtMs),
         startedAtMs,
         endedAtMs,
-        statusCode: typeof err?.status === "number" ? err.status : undefined,
-        errorMessage: err instanceof Error ? err.message : String(err),
+        statusCode,
+        errorMessage,
         modelParameters,
         input: attemptInput,
       });
@@ -291,7 +304,10 @@ export async function executeGeneration(
   };
 
   // Character budget is a routing heuristic, not a model token count.
-  const preferGemini = mediaPost || options.prompt.length > (Number(env.GROQ_PROMPT_CHAR_LIMIT) || 8500);
+  // Keep text-only prompts on Groq's rotating key pool up to ~6k tokens (24k chars);
+  // Groq 413/429 still falls back cleanly to openai/gpt-oss-120b -> Gemini.
+  const groqPromptCharLimit = Number(env.GROQ_PROMPT_CHAR_LIMIT) || 24000;
+  const preferGemini = mediaPost || options.prompt.length > groqPromptCharLimit;
   const preferNvidia = !options.preserveDraft && (isVideoPost ||
     (options.liveWebUsed && options.prompt.length > (hasAnyImage ? 5500 : 8500)));
   const missingMedia = geminiEnabled && mediaPost && !safeVideoUrl && !hasAnyImage;
@@ -358,6 +374,28 @@ export async function executeGeneration(
         }
       }
     }
+    if (
+      options.regenerate &&
+      options.previousDrafts?.length &&
+      calculateNovelty(text, options.previousDrafts) === 0 &&
+      attempts.length === 1 &&
+      providerUsed === "groq" &&
+      !options.signal?.aborted
+    ) {
+      repairHint = "\nYour previous output repeated an earlier draft verbatim. Write a noticeably fresh wording while keeping the user's meaning.";
+      try {
+        const retry = await runRecordedAttempt("groq", groqModel, callGroqPrimary);
+        const candidate = cleanDraft(stripThinkTags(retry.text), options.edit);
+        if (candidate && calculateNovelty(candidate, options.previousDrafts) > 0) {
+          text = candidate;
+          usage = retry.usage;
+          modelUsed = retry.model;
+        }
+      } catch {
+        // Keep the existing candidate if the diversity retry fails.
+      }
+    }
+    text = text.replace(/(?<!\p{Emoji_Modifier_Base})\p{Emoji_Modifier}/gu, "").replace(/[ \t]+$/gm, "").trim();
     return { text, takeaway: "", intent: "", mood: "", fit: "", vibe: "", freshness: calculateNovelty(text, options.previousDrafts || []), reasoning: "", provider: providerUsed, model: modelUsed, fallbackUsed, usage, attempts };
   }
 
@@ -754,15 +792,20 @@ export function lintReply(
   // Emoji handling
   const safeTake = String(userTake || "");
   if (allowEmoji === false) {
-    text = text.replace(/(?:\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*\u200D?)+|\p{Regional_Indicator}{2}/gu, "");
+    text = text.replace(/(?:\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*\u200D?)+|\p{Regional_Indicator}{2}|\p{Emoji_Modifier}/gu, "");
   } else {
     const allowedHype = new Set(safeTake.match(/[✨🚀🤝]/gu) || []);
-    for (const emoji of ["✨", "🚀", "🤝"]) {
-      if (!allowedHype.has(emoji)) {
-        text = text.replaceAll(emoji, "");
-      }
+    if (!allowedHype.has("✨")) text = text.replace(/✨\uFE0F?/gu, "");
+    if (!allowedHype.has("🚀")) text = text.replace(/🚀\uFE0F?/gu, "");
+    if (!allowedHype.has("🤝")) {
+      // Strip handshake including any skin-tone modifier or multi-tone ZWJ sequence (e.g. 🤝🏻, 🫱🏻‍🫲🏼).
+      text = text.replace(/🤝[\uFE0F\p{Emoji_Modifier}]*|🫱[\uFE0F\p{Emoji_Modifier}]?\u200D🫲[\uFE0F\p{Emoji_Modifier}]?/gu, "");
     }
   }
+  // Remove any orphaned skin-tone modifiers or dangling ZWJ joiners.
+  text = text
+    .replace(/(?<!\p{Emoji_Modifier_Base})\p{Emoji_Modifier}/gu, "")
+    .replace(/(?:^|\s)\u200D+|\u200D+(?=\s|$)/gu, (m) => (m.startsWith(" ") ? " " : ""));
 
   // Generated replies may contain a model preamble or canned hook.
   // Never apply this to draft edits or strip wording the writer supplied.

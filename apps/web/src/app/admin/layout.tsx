@@ -4,21 +4,28 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SignedIn, SignedOut, SignInButton, UserButton, useAuth } from "@clerk/nextjs";
-import { ArrowLeft } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  CreditCard,
+  FileText,
+  Layers,
+  LayoutDashboard,
+  Menu,
+  Users,
+  X,
+} from "lucide-react";
 import { OneReplyMark } from "@/components/OneReplyMark";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { Badge } from "@/components/wensity/badge";
-import { Button } from "@/components/wensity/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/wensity/card";
 import { adminFetch } from "@/lib/admin-api";
+import "./admin.css";
 
 const NAV_ITEMS = [
-  { href: "/admin", label: "Overview" },
-  { href: "/admin/observability", label: "Observability" },
-  { href: "/admin/users", label: "Users" },
-  { href: "/admin/plans", label: "Plans" },
-  { href: "/admin/billing", label: "Billing" },
-  { href: "/admin/audit", label: "Audit Log" },
+  { href: "/admin", label: "Overview", Icon: LayoutDashboard },
+  { href: "/admin/observability", label: "Observability", Icon: Activity },
+  { href: "/admin/users", label: "Users", Icon: Users },
+  { href: "/admin/plans", label: "Plans & limits", Icon: Layers },
+  { href: "/admin/billing", label: "Billing & webhooks", Icon: CreditCard },
+  { href: "/admin/audit", label: "Audit log", Icon: FileText },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -26,6 +33,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -49,10 +57,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
   }, [isLoaded, isSignedIn, getToken, router]);
 
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
   if (isLoaded && isSignedIn && authorized === null) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-sm text-[var(--muted-foreground)]">
-        Verifying admin access...
+      <div className="adm-shell" style={{ display: "block" }}>
+        <div className="adm-gate">
+          <div className="adm-gate-card" style={{ alignItems: "center", textAlign: "center" }}>
+            <OneReplyMark size={24} />
+            <p>Verifying admin access...</p>
+          </div>
+        </div>
       </div>
     );
   }
@@ -61,96 +78,155 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return null;
   }
 
-  return (
-    <div className="relative z-10 min-h-screen flex flex-col bg-[var(--bg)] text-[var(--fg)]">
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/85 backdrop-blur-md">
-        <div className="mx-auto max-w-[1160px] h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--muted-foreground)] hover:text-[var(--fg)] transition-colors"
-            >
-              <ArrowLeft className="size-3.5" />
-              <span className="hidden sm:inline">Dashboard</span>
-            </Link>
-            <span className="text-[var(--faint)]">/</span>
-            <Link href="/admin" className="flex items-center gap-2 min-w-0">
-              <OneReplyMark size={17} className="text-[var(--fg)]" />
-              <span className="font-display text-[15px] font-bold tracking-[-0.02em] truncate">
-                Admin Console
-              </span>
-              {authorized && (
-                <Badge variant="brand" size="sm">
-                  Owner
-                </Badge>
-              )}
-            </Link>
-            {authorized && (
-              <nav className="ml-4 hidden sm:flex items-center gap-1">
-                {NAV_ITEMS.map((item) => {
-                  const active =
-                    item.href === "/admin" ? pathname === "/admin" : pathname?.startsWith(item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`rounded-full px-3 py-1 text-[13px] font-medium transition-colors ${
-                        active
-                          ? "bg-[var(--seg-active-bg)] text-[var(--fg)] border border-[var(--seg-active-border)]"
-                          : "text-[var(--muted-foreground)] hover:text-[var(--fg)] hover:bg-[var(--pill-bg-hover)]"
-                      }`}
-                    >
-                      {item.label}
-                    </Link>
-                  );
-                })}
-              </nav>
-            )}
-          </div>
+  const railContent = (
+    <>
+      <div className="adm-brand-row">
+        <Link href="/admin" className="adm-wordmark">
+          <OneReplyMark size={20} />
+          <span>OneReply</span>
+        </Link>
+        <span className="adm-owner-chip">Admin</span>
+      </div>
 
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <SignedIn>
+      <div>
+        <div className="adm-nav-label">Console</div>
+        <nav className="adm-nav" aria-label="Admin navigation">
+          {NAV_ITEMS.map(({ href, label, Icon }) => {
+            const active = href === "/admin" ? pathname === "/admin" : Boolean(pathname?.startsWith(href));
+            return (
+              <Link
+                key={href}
+                href={href}
+                className="adm-nav-link"
+                aria-current={active ? "page" : undefined}
+              >
+                <Icon size={16} strokeWidth={1.9} />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="adm-rail-foot">
+        <Link href="/dashboard" className="adm-rail-back">
+          <ArrowLeft size={14} />
+          <span>User dashboard</span>
+        </Link>
+        <div className="adm-rail-meta">
+          <UserButton
+            afterSignOutUrl="/"
+            appearance={{
+              elements: {
+                avatarBox: "w-7 h-7 rounded-full border border-[#dce5ec]",
+              },
+            }}
+          />
+          <Link href="/" className="adm-rail-back" style={{ padding: "4px 6px", fontSize: 12.5 }}>
+            Landing page
+          </Link>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <>
+      <SignedOut>
+        <div className="adm-shell" style={{ display: "block" }}>
+          <div className="adm-gate">
+            <div className="adm-gate-card">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <Link href="/" className="adm-wordmark">
+                  <OneReplyMark size={22} />
+                  <span>OneReply</span>
+                </Link>
+                <span className="adm-owner-chip">Admin</span>
+              </div>
+              <h1>Owner sign-in required</h1>
+              <p>
+                Sign in with your authorized Clerk owner account to access OneReply operations,
+                plan policies, billing webhooks, and user controls.
+              </p>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <SignInButton mode="modal">
+                  <button type="button" className="adm-btn primary">
+                    Sign in
+                  </button>
+                </SignInButton>
+                <Link href="/" className="adm-btn secondary">
+                  Back to home
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </SignedOut>
+
+      <SignedIn>
+        <div className="adm-shell">
+          <aside className="adm-rail">{railContent}</aside>
+
+          <div className="adm-main-wrap">
+            <header className="adm-mobile-bar">
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <button
+                  type="button"
+                  className="adm-btn ghost sm"
+                  aria-label="Open admin menu"
+                  onClick={() => setMobileNavOpen(true)}
+                  style={{ padding: "0 8px" }}
+                >
+                  <Menu size={18} />
+                </button>
+                <Link href="/admin" className="adm-wordmark">
+                  <OneReplyMark size={19} />
+                  <span>OneReply</span>
+                </Link>
+                <span className="adm-owner-chip">Admin</span>
+              </div>
               <UserButton
                 afterSignOutUrl="/"
                 appearance={{
                   elements: {
-                    avatarBox: "w-8 h-8 rounded-full border border-[var(--border-strong)]",
+                    avatarBox: "w-7 h-7 rounded-full border border-[#dce5ec]",
                   },
                 }}
               />
-            </SignedIn>
-            <SignedOut>
-              <SignInButton mode="modal">
-                <Button variant="default" size="sm">
-                  Sign in
-                </Button>
-              </SignInButton>
-            </SignedOut>
+            </header>
+
+            <main className="adm-main">{children}</main>
           </div>
         </div>
-      </header>
 
-      <main className="flex-1 mx-auto w-full max-w-[1160px] px-4 sm:px-6 py-8 sm:py-10">
-        <SignedIn>{children}</SignedIn>
-        <SignedOut>
-          <Card className="mx-auto max-w-md mt-8">
-            <CardHeader>
-              <CardTitle>Owner Sign-In Required</CardTitle>
-              <CardDescription>
-                Sign in with your authorized Clerk owner account to access OneReply Admin.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <SignInButton mode="modal">
-                <Button variant="default" className="w-full">
-                  Sign in
-                </Button>
-              </SignInButton>
-            </CardContent>
-          </Card>
-        </SignedOut>
-      </main>
-    </div>
+        {mobileNavOpen ? (
+          <div
+            className="adm-drawer-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Admin menu"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <div className="adm-drawer" onClick={(e) => e.stopPropagation()}>
+              <div className="adm-drawer-head">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <OneReplyMark size={19} />
+                  <span className="adm-wordmark">OneReply</span>
+                </div>
+                <button
+                  type="button"
+                  className="adm-drawer-close"
+                  aria-label="Close menu"
+                  onClick={() => setMobileNavOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              {railContent}
+            </div>
+          </div>
+        ) : null}
+      </SignedIn>
+    </>
   );
 }

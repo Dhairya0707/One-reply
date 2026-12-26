@@ -2,20 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Chrome, ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { IconBrandChrome } from "@tabler/icons-react";
 import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
 import { OneReplyMark } from "@/components/OneReplyMark";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { Button } from "@/components/wensity/button";
-import { Badge } from "@/components/wensity/badge";
-import { Marker } from "@/components/wensity/marker";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/wensity/card";
+import "@/app/daylight.css";
 
 export default function OnboardingPage() {
   const [extensionDetected, setExtensionDetected] = React.useState(false);
@@ -35,128 +26,104 @@ export default function OnboardingPage() {
   }, []);
 
   return (
-    <div className="relative z-10 min-h-screen flex flex-col px-4 py-6 sm:px-6">
-      <header className="mx-auto w-full max-w-[920px] flex items-center justify-between">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2.5 text-[var(--fg)]"
-        >
-          <OneReplyMark size={19} />
-          <span className="font-display text-[16px] font-bold tracking-[-0.02em]">
+    <div className="daylight min-h-screen flex flex-col bg-white">
+      <header className="border-b border-[#eaf0f5]">
+        <div className="mx-auto flex h-20 w-[min(92%,920px)] items-center justify-between">
+          <Link href="/" className="wordmark">
+            <OneReplyMark size={24} />
             OneReply
-          </span>
-        </Link>
-        <div className="flex items-center gap-2">
-          <ThemeToggle />
-          <Link href="/dashboard">
-            <Button variant="ghost" size="sm">
-              Skip to dashboard
-            </Button>
+          </Link>
+          <Link
+            href="/dashboard"
+            className="text-[14px] font-medium text-[#465d70] transition-colors hover:text-[#112739]"
+          >
+            Skip to dashboard
           </Link>
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-[720px] py-12 sm:py-16 space-y-8">
-        <div>
-          <h1 className="text-title text-[clamp(1.75rem,3.4vw,2.4rem)] text-[var(--fg)]">
-            Set up OneReply in three steps
+      <main className="mx-auto w-[min(92%,720px)] flex-1 py-12 sm:py-16">
+        <header className="pb-8 border-b border-[#dce5ec]">
+          <h1 className="!text-[34px] sm:!text-[44px] !leading-[1.08] text-[#112739]">
+            Set up OneReply in <em>3 steps</em>
           </h1>
-          <p className="text-body mt-2.5 text-[var(--muted-foreground)]">
-            Connect the Chrome side panel to your account so your Voice Studio rules and reply quota sync automatically.
+          <p className="mt-3 text-[16.5px] leading-relaxed text-[#465d70]">
+            Connect the Chrome side panel to your account so your Voice Studio profile, reply defaults, and daily usage stay in sync.
           </p>
-        </div>
+        </header>
 
-        <div className="space-y-4">
-          {/* Step 1 */}
-          <div className="craft-frame frame-card">
-            <Card className="craft-inner border-0 bg-transparent shadow-none">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <Marker variant="numbered" number={1} tone="brand" size="md" />
-                    <CardTitle className="text-[17px]">
-                      Install the Chrome Side Panel extension
-                    </CardTitle>
-                  </div>
-                  {extensionDetected ? (
-                    <Badge variant="success" size="sm" leftIcon={<CheckCircle2 className="size-3.5" />}>
-                      Detected
-                    </Badge>
-                  ) : (
-                    <Badge variant="neutral" size="sm">
-                      Chrome required
-                    </Badge>
-                  )}
-                </div>
-                <CardDescription className="pt-1.5 text-[14px] text-[var(--muted-foreground)]">
-                  Pin OneReply to your Chrome toolbar so you can open it beside any X thread.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <a
-                  href={CHROME_WEB_STORE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    leftIcon={<Chrome className="size-4" />}
-                  >
-                    Add to Chrome
-                  </Button>
-                </a>
-              </CardContent>
-            </Card>
-          </div>
+        <ol className="mt-8 space-y-4">
+          <li className="subpage-card space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#e8f3fd] font-mono text-[13px] font-semibold text-[#1657a5]">
+                  1
+                </span>
+                <h2 className="!text-[19px] !leading-snug !tracking-[-0.025em] text-[#112739]">
+                  Install the Chrome extension
+                </h2>
+              </div>
+              {extensionDetected ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ecfdf5] border border-[#a7f3d0] px-3 py-1 text-[12.5px] font-semibold text-[#0f766e]">
+                  <CheckCircle2 className="size-3.5" aria-hidden />
+                  Detected
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-full bg-[#f3f7fb] border border-[#dce5ec] px-3 py-1 text-[12.5px] font-medium text-[#465d70]">
+                  Desktop Chrome
+                </span>
+              )}
+            </div>
+            <p className="text-[15px] leading-relaxed text-[#465d70]">
+              Pin OneReply to your Chrome toolbar so you can open the side panel beside any post on x.com or use the inline tools inside the reply composer.
+            </p>
+            <div>
+              <a
+                href={CHROME_WEB_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="paper-btn compact"
+              >
+                <IconBrandChrome size={18} aria-hidden />
+                <span>Add to Chrome</span>
+              </a>
+            </div>
+          </li>
 
-          {/* Step 2 */}
-          <div className="craft-frame frame-card">
-            <Card className="craft-inner border-0 bg-transparent shadow-none">
-              <CardHeader className="pb-3">
-                <div className="flex items-center gap-3">
-                  <Marker variant="numbered" number={2} tone="brand" size="md" />
-                  <CardTitle className="text-[17px]">
-                    Pair your account from the dashboard
-                  </CardTitle>
-                </div>
-                <CardDescription className="pt-1.5 text-[14px] text-[var(--muted-foreground)]">
-                  Opening your Control Plane pairs your active extension session automatically over Chrome messaging.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </div>
+          <li className="subpage-card space-y-3">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#e8f3fd] font-mono text-[13px] font-semibold text-[#1657a5]">
+                2
+              </span>
+              <h2 className="!text-[19px] !leading-snug !tracking-[-0.025em] text-[#112739]">
+                Pair your account from the dashboard
+              </h2>
+            </div>
+            <p className="text-[15px] leading-relaxed text-[#465d70]">
+              Open your Dashboard once after installing. It pairs your active browser extension automatically so your daily limit and settings sync right away.
+            </p>
+          </li>
 
-          {/* Step 3 */}
-          <div className="craft-frame frame-card">
-            <Card className="craft-inner border-0 bg-transparent shadow-none">
-              <CardHeader className="pb-3">
-                <div className="flex items-center gap-3">
-                  <Marker variant="numbered" number={3} tone="brand" size="md" />
-                  <CardTitle className="text-[17px]">
-                    Add your Voice Studio rules
-                  </CardTitle>
-                </div>
-                <CardDescription className="pt-1.5 text-[14px] text-[var(--muted-foreground)]">
-                  Write a few plain Markdown preferences or paste sample replies so drafts sound like you from day one.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <Link href="/dashboard">
-                  <Button
-                    variant="default"
-                    size="md"
-                    leftIcon={<Sparkles className="size-4" />}
-                    rightIcon={<ArrowRight className="size-4" />}
-                    rightIconMotion="arrow"
-                  >
-                    Continue to Control Plane
-                  </Button>
-                </Link>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+          <li className="subpage-card space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#e8f3fd] font-mono text-[13px] font-semibold text-[#1657a5]">
+                3
+              </span>
+              <h2 className="!text-[19px] !leading-snug !tracking-[-0.025em] text-[#112739]">
+                Build your Voice Studio profile (optional)
+              </h2>
+            </div>
+            <p className="text-[15px] leading-relaxed text-[#465d70]">
+              Included on Free and Creator. Scan a set of your own posts and replies from the side panel, or edit your writing notes anytime in the Dashboard.
+            </p>
+            <div>
+              <Link href="/dashboard" className="ink-btn">
+                <span>Continue to dashboard</span>
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </div>
+          </li>
+        </ol>
       </main>
     </div>
   );

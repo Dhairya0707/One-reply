@@ -432,6 +432,24 @@ export default function UserDetailPage() {
                   </div>
                 </div>
 
+                {data.activePaidSubscription || data.user.plan === "pro" ? (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+                    This user already has an active paid Creator plan
+                    {data.activePaidSubscription
+                      ? ` (${data.activePaidSubscription.status}${
+                          data.activePaidSubscription.current_period_end
+                            ? `, period ends ${formatDateTime(data.activePaidSubscription.current_period_end)}`
+                            : ""
+                        })`
+                      : ""}
+                    . Complimentary grants are blocked until the paid plan completes.
+                  </div>
+                ) : ent?.activeGrant ? (
+                  <div className="rounded-xl border border-[var(--border-2)] bg-[var(--pill-bg)] px-3.5 py-2.5 text-xs text-[var(--fg-soft)]">
+                    User already has an active complimentary grant. Revoke it below before issuing a new one.
+                  </div>
+                ) : null}
+
                 {/* Recessed Segmented Control */}
                 <div className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-1)] bg-[var(--seg-bg)] p-1 text-xs">
                   {(
@@ -528,8 +546,23 @@ export default function UserDetailPage() {
                   />
                 </div>
 
-                <TactileButton type="submit" disabled={busy !== null} className="w-full py-2.5">
-                  {busy === "grant" ? "Granting..." : "Grant Creator Access"}
+                <TactileButton
+                  type="submit"
+                  disabled={
+                    busy !== null ||
+                    Boolean(data.activePaidSubscription) ||
+                    data.user.plan === "pro" ||
+                    Boolean(ent?.activeGrant)
+                  }
+                  className="w-full py-2.5"
+                >
+                  {busy === "grant"
+                    ? "Granting..."
+                    : data.activePaidSubscription || data.user.plan === "pro"
+                      ? "Blocked: Paid Plan Active"
+                      : ent?.activeGrant
+                        ? "Revoke Active Grant First"
+                        : "Grant Creator Access"}
                 </TactileButton>
               </form>
             </CraftFrame>
@@ -758,6 +791,78 @@ export default function UserDetailPage() {
                         </tr>
                       );
                     })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CraftFrame>
+
+          {/* Recent Request Log */}
+          <CraftFrame innerClassName="p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold tracking-[-0.015em] text-[var(--fg)]">
+                Recent Requests Log (Last 50)
+              </h2>
+              <span className="text-[11px] text-[var(--fg-muted)]">
+                {data.requestLog?.length ?? 0} entries
+              </span>
+            </div>
+            {!data.requestLog || data.requestLog.length === 0 ? (
+              <p className="text-xs text-[var(--fg-muted)]">No individual request logs recorded yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs tabular-nums">
+                  <thead className="border-b border-[var(--border-1)] text-[var(--fg-muted)]">
+                    <tr>
+                      <th className="py-2 pr-4 font-medium">When</th>
+                      <th className="py-2 pr-4 font-medium">Action</th>
+                      <th className="py-2 pr-4 font-medium">Status</th>
+                      <th className="py-2 pr-4 font-medium">Model</th>
+                      <th className="py-2 pr-4 font-medium text-right">Latency</th>
+                      <th className="py-2 text-right font-medium">Tokens</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-1)]">
+                    {data.requestLog.map((r) => (
+                      <tr key={r.request_id}>
+                        <td className="py-2 pr-4 whitespace-nowrap">
+                          <div className="text-[var(--fg-soft)]">{formatDateTime(r.created_at)}</div>
+                          <div className="text-[10.5px] text-[var(--fg-muted)]">
+                            {formatRelativeTime(r.created_at)}
+                          </div>
+                        </td>
+                        <td className="py-2 pr-4 font-medium capitalize text-[var(--fg)]">
+                          {r.operation.replace("_", " ")}
+                        </td>
+                        <td className="py-2 pr-4">
+                          <StatusPill
+                            tone={
+                              r.status === "succeeded"
+                                ? "good"
+                                : r.status === "failed" || r.status === "expired"
+                                  ? "danger"
+                                  : "warn"
+                            }
+                          >
+                            {r.status}
+                          </StatusPill>
+                          {r.failure_category ? (
+                            <span className="ml-1.5 text-[10.5px] text-[var(--danger)]">
+                              {r.failure_category}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="py-2 pr-4 font-mono text-[11px] text-[var(--fg-muted)]">
+                          {r.model || r.provider || "—"}
+                        </td>
+                        <td className="py-2 pr-4 text-right text-[var(--fg-soft)]">
+                          {r.latency_ms != null ? `${r.latency_ms} ms` : "—"}
+                        </td>
+                        <td className="py-2 text-right text-[var(--fg-soft)]">
+                          {r.total_tokens != null ? r.total_tokens.toLocaleString() : "—"}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

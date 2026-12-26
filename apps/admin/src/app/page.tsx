@@ -130,16 +130,8 @@ export default function OverviewPage() {
               <div className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[var(--fg)] tabular-nums">
                 {overview.todayUsage.failedRequests}
               </div>
-              <div className="mt-2 text-xs">
-                <Link
-                  href="/observability"
-                  className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
-                >
-                  Open observability
-                  <span className="inline-block transition-transform duration-200 ease-[var(--ease)] group-hover:translate-x-1">
-                    →
-                  </span>
-                </Link>
+              <div className="mt-2 text-xs text-[var(--fg-muted)]">
+                Released reservations
               </div>
             </CraftFrame>
           </div>

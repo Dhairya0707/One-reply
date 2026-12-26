@@ -31,10 +31,10 @@ export function LegalToc({ items }: { items: TocItem[] }) {
 
   return (
     <nav aria-label="On this page">
-      <h2 className="px-2.5 text-xs font-semibold uppercase tracking-[.12em] text-[var(--fg)]">
+      <p className="px-2.5 text-[12px] font-semibold text-[#465d70]">
         On this page
-      </h2>
-      <ol className="mt-3 space-y-1">
+      </p>
+      <ol className="mt-2.5 space-y-0.5">
         {items.map((item, i) => {
           const isActive = activeId === item.id;
           const num = String(i + 1).padStart(2, "0");
@@ -43,17 +43,17 @@ export function LegalToc({ items }: { items: TocItem[] }) {
               <a
                 href={`#${item.id}`}
                 onClick={() => setActiveId(item.id)}
-                className={`group flex items-baseline gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] transition-all duration-150 ${
+                className={`group flex items-baseline gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] transition-colors ${
                   isActive
-                    ? "bg-[var(--surface)] font-medium text-[var(--fg)] ring-1 ring-[var(--border)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
-                    : "text-[var(--muted-foreground)] hover:bg-[var(--surface)]/60 hover:text-[var(--fg)]"
+                    ? "bg-[#e8f3fd] font-semibold text-[#112739]"
+                    : "text-[#465d70] hover:bg-[#f0f6fc] hover:text-[#112739]"
                 }`}
               >
                 <span
-                  className={`font-mono text-[11.5px] tabular-nums transition-colors ${
+                  className={`font-mono text-[11.5px] tabular-nums ${
                     isActive
-                      ? "text-[var(--accent)] font-semibold"
-                      : "text-[var(--muted-foreground)] group-hover:text-[var(--fg)]"
+                      ? "text-[#1657a5] font-semibold"
+                      : "text-[#6b8194] group-hover:text-[#112739]"
                   }`}
                 >
                   {num}

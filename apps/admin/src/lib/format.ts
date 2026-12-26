@@ -1,6 +1,8 @@
-export function formatDateTime(unixSec: number | null | undefined): string {
-  if (!unixSec) return "—";
-  return new Date(unixSec * 1000).toLocaleString(undefined, {
+export function formatDateTime(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const d = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString(undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",

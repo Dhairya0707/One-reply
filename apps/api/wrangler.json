@@ -27,6 +27,7 @@
     "DODO_CHECKOUT_APPROVED": "false",
     "ALLOW_GUEST_ACCESS": "false",
     "GROQ_MODEL": "qwen/qwen3.8-27b",
+    "GROQ_PROMPT_CHAR_LIMIT": "24000",
     "ENHANCEMENT_GROQ_MODEL": "openai/gpt-oss-20b",
     "NVIDIA_MODEL": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
     "LIVE_WEB_SEARCH_ENABLED": "false",

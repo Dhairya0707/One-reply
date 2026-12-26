@@ -30,13 +30,16 @@ export default function BillingPage() {
     load();
   }, [load]);
 
+  const checkoutAttempts = data?.checkoutAttempts ?? [];
+  const billingEvents = data?.billingEvents ?? [];
+
   return (
     <AdminShell
       title="Billing & Webhooks"
       subtitle={
         data
-          ? `Checkout: ${data.billingEnabled ? "Enabled" : "Disabled"}`
-          : "Subscriptions and webhook events"
+          ? `Environment: ${data.environment || "unconfigured"} · Checkout: ${data.billingEnabled ? "Enabled" : "Disabled"}`
+          : "Subscriptions, checkout attempts, webhooks, and billing audit trail"
       }
       actions={
         <TactileButton variant="secondary" onClick={load} disabled={loading}>
@@ -76,6 +79,7 @@ export default function BillingPage() {
                     <tr>
                       <th className="py-2 pr-4 font-medium">User</th>
                       <th className="py-2 pr-4 font-medium">Status</th>
+                      <th className="py-2 pr-4 font-medium">Env</th>
                       <th className="py-2 pr-4 font-medium">Subscription ID</th>
                       <th className="py-2 pr-4 font-medium">Period End</th>
                       <th className="py-2 font-medium">Updated</th>
@@ -95,7 +99,11 @@ export default function BillingPage() {
                         <td className="py-2 pr-4">
                           <StatusPill tone={s.status === "active" ? "good" : "neutral"}>
                             {s.status}
+                            {s.cancel_at_period_end ? " (cancelling)" : ""}
                           </StatusPill>
+                        </td>
+                        <td className="py-2 pr-4 font-mono text-[var(--fg-muted)]">
+                          {s.environment || "—"}
                         </td>
                         <td className="py-2 pr-4 font-mono text-[var(--fg-muted)]">
                           {s.provider_subscription_id}
@@ -105,6 +113,65 @@ export default function BillingPage() {
                         </td>
                         <td className="py-2 text-[var(--fg-muted)]">
                           {formatDateTime(s.updated_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CraftFrame>
+
+          <CraftFrame innerClassName="p-5">
+            <h2 className="mb-3 text-sm font-semibold tracking-[-0.015em] text-[var(--fg)]">
+              Checkout Attempts ({checkoutAttempts.length})
+            </h2>
+            {checkoutAttempts.length === 0 ? (
+              <p className="text-xs text-[var(--fg-muted)]">No checkout attempts recorded.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--border-1)] text-[var(--fg-muted)]">
+                    <tr>
+                      <th className="py-2 pr-4 font-medium">User</th>
+                      <th className="py-2 pr-4 font-medium">Status</th>
+                      <th className="py-2 pr-4 font-medium">Session ID</th>
+                      <th className="py-2 pr-4 font-medium">Created</th>
+                      <th className="py-2 font-medium">Updated</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-1)]">
+                    {checkoutAttempts.map((ca) => (
+                      <tr key={ca.id}>
+                        <td className="py-2 pr-4">
+                          <Link
+                            href={`/users/${encodeURIComponent(ca.user_id)}`}
+                            className="font-medium text-[var(--accent)] hover:underline"
+                          >
+                            {ca.email || ca.user_id}
+                          </Link>
+                        </td>
+                        <td className="py-2 pr-4">
+                          <StatusPill
+                            tone={
+                              ca.status === "succeeded"
+                                ? "good"
+                                : ca.status === "expired" || ca.status === "unknown"
+                                  ? "danger"
+                                  : "neutral"
+                            }
+                          >
+                            {ca.status}
+                          </StatusPill>
+                        </td>
+                        <td className="py-2 pr-4 font-mono text-[var(--fg-muted)]">
+                          {ca.session_id || ca.id.slice(0, 14)}
+                        </td>
+                        <td className="py-2 pr-4 text-[var(--fg-muted)]">
+                          {formatDateTime(ca.created_at)}
+                        </td>
+                        <td className="py-2 text-[var(--fg-muted)]">
+                          {formatDateTime(ca.updated_at)}
                         </td>
                       </tr>
                     ))}
@@ -144,8 +211,8 @@ export default function BillingPage() {
                               evt.status === "processed"
                                 ? "good"
                                 : evt.status === "failed"
-                                ? "danger"
-                                : "neutral"
+                                  ? "danger"
+                                  : "neutral"
                             }
                           >
                             {evt.status}
@@ -159,6 +226,69 @@ export default function BillingPage() {
                         </td>
                         <td className="py-2 text-[var(--fg-muted)]">
                           {formatDateTime(evt.received_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CraftFrame>
+
+          <CraftFrame innerClassName="p-5">
+            <h2 className="mb-3 text-sm font-semibold tracking-[-0.015em] text-[var(--fg)]">
+              Billing Audit Trail ({billingEvents.length})
+            </h2>
+            {billingEvents.length === 0 ? (
+              <p className="text-xs text-[var(--fg-muted)]">No billing audit events recorded yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--border-1)] text-[var(--fg-muted)]">
+                    <tr>
+                      <th className="py-2 pr-4 font-medium">Event</th>
+                      <th className="py-2 pr-4 font-medium">User</th>
+                      <th className="py-2 pr-4 font-medium">Status</th>
+                      <th className="py-2 pr-4 font-medium">Message</th>
+                      <th className="py-2 font-medium">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-1)]">
+                    {billingEvents.map((be) => (
+                      <tr key={be.id}>
+                        <td className="py-2 pr-4 font-mono text-[var(--fg)]">
+                          {be.event_type}
+                        </td>
+                        <td className="py-2 pr-4">
+                          {be.user_id ? (
+                            <Link
+                              href={`/users/${encodeURIComponent(be.user_id)}`}
+                              className="font-medium text-[var(--accent)] hover:underline"
+                            >
+                              {be.email || be.user_id}
+                            </Link>
+                          ) : (
+                            <span className="text-[var(--fg-muted)]">—</span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-4">
+                          <StatusPill
+                            tone={
+                              be.status === "succeeded"
+                                ? "good"
+                                : be.status === "failed" || be.status === "blocked"
+                                  ? "danger"
+                                  : "neutral"
+                            }
+                          >
+                            {be.status}
+                          </StatusPill>
+                        </td>
+                        <td className="py-2 pr-4 text-[var(--fg-soft)]">
+                          {be.message || "—"}
+                        </td>
+                        <td className="py-2 text-[var(--fg-muted)]">
+                          {formatDateTime(be.created_at)}
                         </td>
                       </tr>
                     ))}

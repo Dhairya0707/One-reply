@@ -154,9 +154,18 @@ export interface AdminUserRow {
   last_seen_at: number | null;
   created_at: number;
   updated_at: number;
+  today_gen?: number;
+  today_refine?: number;
+  today_voice?: number;
+  today_total?: number;
+  total_gen?: number;
+  total_refine?: number;
+  total_voice?: number;
+  total_requests?: number;
 }
 
 export interface UsersListResponse {
+  dateUtc?: string;
   users: AdminUserRow[];
   total: number;
   limit: number;
@@ -167,6 +176,7 @@ export function listUsers(params: {
   q?: string;
   status?: string;
   plan?: string;
+  sort?: "created" | "usage_today" | "usage_total";
   limit?: number;
   offset?: number;
 }) {
@@ -174,6 +184,7 @@ export function listUsers(params: {
   if (params.q) sp.set("q", params.q);
   if (params.status) sp.set("status", params.status);
   if (params.plan) sp.set("plan", params.plan);
+  if (params.sort) sp.set("sort", params.sort);
   if (params.limit !== undefined) sp.set("limit", String(params.limit));
   if (params.offset !== undefined) sp.set("offset", String(params.offset));
   const qs = sp.toString();
@@ -230,6 +241,50 @@ export interface UserGrantRow {
   created_at: number;
 }
 
+export interface UserRequestLogRow {
+  request_id: string;
+  operation: string;
+  status: string;
+  failure_category: string | null;
+  created_at: number;
+  settled_at: number | null;
+  provider: string | null;
+  model: string | null;
+  latency_ms: number | null;
+  total_tokens: number | null;
+}
+
+export interface ActivePaidSubscription {
+  subscription_id: string;
+  customer_id: string;
+  product_id: string;
+  status: string;
+  cancel_at_next_billing_date: number;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  past_due_ends_at: string | null;
+  environment: string;
+  business_id: string;
+}
+
+export interface BillingAuditEventRow {
+  id: string;
+  user_id?: string | null;
+  email?: string | null;
+  event_type: string;
+  source: string;
+  status: string;
+  environment: string | null;
+  subscription_id: string | null;
+  customer_id?: string | null;
+  attempt_id: string | null;
+  webhook_event_id: string | null;
+  message: string | null;
+  metadata_json?: string | null;
+  request_id?: string | null;
+  created_at: number;
+}
+
 export interface UserDetailResponse {
   user: AdminUserRow & {
     deleted_at: number | null;
@@ -243,6 +298,7 @@ export interface UserDetailResponse {
     refine_count: number;
     voice_analysis_count: number;
   }>;
+  requestLog?: UserRequestLogRow[];
   grants: UserGrantRow[];
   notes: Array<{
     id: string;
@@ -250,6 +306,20 @@ export interface UserDetailResponse {
     note: string;
     created_at: number;
   }>;
+  activePaidSubscription?: ActivePaidSubscription | null;
+  subscriptions?: Array<{
+    subscription_id: string;
+    customer_id: string;
+    product_id: string;
+    status: string;
+    cancel_at_next_billing_date: number;
+    current_period_start: string | null;
+    current_period_end: string | null;
+    past_due_ends_at: string | null;
+    environment: string;
+    synced_at: number;
+  }>;
+  billingEvents?: BillingAuditEventRow[];
 }
 
 export function getUserDetail(id: string) {
@@ -399,6 +469,7 @@ export function getObservability(hours: 24 | 168 = 24, probeGroq = false) {
 // --- Billing ---
 
 export interface BillingResponse {
+  environment?: string;
   billingEnabled: boolean;
   subscriptions: Array<{
     id: string;
@@ -406,9 +477,20 @@ export interface BillingResponse {
     email: string | null;
     provider_subscription_id: string;
     provider_customer_id: string | null;
+    environment?: string | null;
     status: string;
-    current_period_end: number | null;
+    current_period_end: string | number | null;
     cancel_at_period_end: number;
+    updated_at: number;
+  }>;
+  checkoutAttempts?: Array<{
+    id: string;
+    user_id: string;
+    email: string | null;
+    environment: string | null;
+    session_id: string | null;
+    status: string;
+    created_at: number;
     updated_at: number;
   }>;
   webhookEvents: Array<{
@@ -417,11 +499,14 @@ export interface BillingResponse {
     event_id: string;
     event_type: string;
     status: string;
+    environment?: string | null;
+    resource_id?: string | null;
     attempts: number;
     last_error: string | null;
     received_at: number;
     processed_at: number | null;
   }>;
+  billingEvents?: BillingAuditEventRow[];
 }
 
 export function getBilling() {

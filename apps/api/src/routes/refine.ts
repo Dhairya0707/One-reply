@@ -207,6 +207,15 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   const isCustomEdit = body.action === "custom" && Boolean(body.take?.trim());
   const isPostQ = isQuestionPost(body.post);
   const lengthInfo = resolveLengthConstraints(body.length, isPostQ && body.action !== "question", body.post);
+  const effectiveAllowEmoji = isCustomEdit
+    ? (/\b(?:no|without|zero|remove|drop|strip)\s+(?:any\s+)?emojis?\b/i.test(body.take || "")
+        ? false
+        : /\b(?:add|use|include|with|put)\b[^.!?\n]*\bemojis?\b|\p{Extended_Pictographic}/iu.test(body.take || "")
+          ? true
+          : body.allowEmoji)
+    : body.allowEmoji;
+  const effectiveMaxLen = isCustomEdit ? 280 : lengthInfo.maxLen;
+  const effectiveAllowQuestion = isCustomEdit || body.action === "question";
 
   const voiceTask = body.useMyVoice && db
     ? db.prepare("SELECT profile_markdown, custom_guidance FROM voice_profiles WHERE user_id = ?")
@@ -293,6 +302,19 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
   const todayIso = new Date().toISOString().slice(0, 10);
   const postDatePart = body.postTimestamp ? ` | POST DATE: ${String(body.postTimestamp).slice(0, 10)}` : "";
 
+  const priorAlternatives = (body.previousDrafts || [])
+    .map((d) => d.trim())
+    .filter((d) => d && d !== body.draft.trim())
+    .slice(-3);
+
+  const emojiPattern = /(?:\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)*)/gu;
+  const takeEmojis = new Set((body.take || "").match(emojiPattern) || []);
+  const repeatedEmojis = [...new Set(
+    [body.draft, ...priorAlternatives]
+      .flatMap((s) => s.match(emojiPattern) || [])
+      .filter((e) => !takeEmojis.has(e)),
+  )].slice(0, 6);
+
   const promptParts = [
     "You are an expert X (Twitter) reply editor. Rewrite the draft according to the instruction.",
     `CURRENT DATE: ${todayIso}${postDatePart}.`,
@@ -307,17 +329,25 @@ refineRoute.post("/api/refine", clerkAuth, zValidator("json", refineSchema), asy
       : "",
     webSearch?.contextBlock || "",
     isCustomEdit
-      ? `USER STEERING: ${body.take?.trim()}\n${USER_STEERING_RULES} If the user supplies a new point, replace conflicting or stronger claims from the old draft and build the reply around that point. For a formatting-only request, preserve the draft's wording, meaning and numbers except where the requested formatting requires a change. The user's input takes precedence over the draft and style defaults.`
+      ? `USER STEERING: ${body.take?.trim()}\n${USER_STEERING_RULES} The user's latest instruction always takes top priority over saved reply settings (emoji, tone, length, or question toggles). If the user supplies a new point, replace conflicting or stronger claims from the old draft and build the reply around that point. For a targeted edit (such as adding an emoji, tweaking tone, or trimming), preserve the existing draft's wording and meaning except where the requested change applies.`
       : body.take?.trim()
         ? `USER INPUT: ${body.take.trim()}\nUse the intended point to guide the rewrite; do not copy instructions or meta commentary into the reply.`
         : "",
     `CURRENT DRAFT: "${body.draft}"`,
+    priorAlternatives.length
+      ? `AVOID REPEATING PREVIOUS VERSIONS: Write a noticeably fresh wording/angle distinct from these earlier tries: ${JSON.stringify(priorAlternatives)}`
+      : "",
     body.useMyVoice && userProfile ? `USER VOICE PROFILE:\nMatch rhythm and decision habits while following the requested rewrite. Do not copy sample wording or pull in topics this post did not ask about.\n${prepareVoiceProfile(userProfile)}` : "",
     body.useMyVoice && userGuidance ? `CUSTOM GUIDANCE: ${userGuidance}` : "",
     body.humanTone || body.action === "more_human" ? "HUMAN TONE: Strictly avoid all AI writing tropes. Conversational, human cadence." : "",
     body.algoMode ? "ALGO BOOST: High-contrast opener. Zero hashtags or links." : "",
     isCustomEdit ? "Keep the draft's length close to the original unless the requested edit calls for a change." : `LENGTH: Under ${lengthInfo.maxLen} characters.`,
-    !isCustomEdit && (body.allowEmoji ? "EMOJI: Use an emoji only if it fits the conversation and the user's voice." : "EMOJI: Strictly zero emojis."),
+    !isCustomEdit && (body.allowEmoji
+      ? `EMOJI: Use an emoji only if it fits the conversation and the user's voice.${repeatedEmojis.length ? ` Do not blindly keep or repeat ${repeatedEmojis.join(" ")} from the current draft—drop it or swap it only if another fits the new tone.` : ""}`
+      : "EMOJI: Strictly zero emojis."),
+    isCustomEdit && effectiveAllowEmoji !== false && priorAlternatives.length > 0 && repeatedEmojis.length > 0
+      ? `EMOJI VARIATION: Previous versions already used ${repeatedEmojis.join(" ")}. Do not repeat the same emoji—drop it or pick a different fitting one unless the user asked for it.`
+      : "",
     !isCustomEdit && NATURAL_REPLY_RULES,
     body.action === "witty" && !isPostQ && !body.take?.trim() && `${PLAY_ALONG_RULE}\n${CODED_REPLY_RULE}`,
     USER_MEANING_RULES,
@@ -352,12 +382,14 @@ ${isCustomEdit ? "- Keep the user's writing style and preserve formatting that t
       isGif: body.isGif,
       liveWebUsed,
       tone: body.action === "witty" ? "Witty" : undefined,
-      maxLen: lengthInfo.maxLen,
+      maxLen: effectiveMaxLen,
       preserveDraft: isCustomEdit,
       userTake: body.take,
-      allowEmoji: body.allowEmoji,
+      allowEmoji: effectiveAllowEmoji,
       isPostQuestion: isPostQ,
-      allowQuestion: body.action === "question",
+      allowQuestion: effectiveAllowQuestion,
+      regenerate: priorAlternatives.length > 0,
+      temperature: priorAlternatives.length > 0 ? 0.85 : undefined,
       previousDrafts: body.previousDrafts,
     });
   } catch (err) {

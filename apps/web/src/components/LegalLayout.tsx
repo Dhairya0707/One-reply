@@ -1,68 +1,110 @@
 import Link from "next/link";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
+import { DaylightShell } from "@/components/DaylightShell";
 import { LegalToc } from "@/components/LegalToc";
 
-export type LegalSection = { id: string; title: string; body: React.ReactNode };
+export type LegalSection = {
+  id: string;
+  title: string;
+  body: React.ReactNode;
+};
+
+const LEGAL_LINKS = [
+  { href: "/privacy", label: "Privacy notice" },
+  { href: "/terms", label: "Terms of service" },
+  { href: "/refund", label: "Cancellation & refunds" },
+  { href: "/security", label: "Security" },
+] as const;
 
 export function LegalLayout({
   title,
+  accentWord,
   description,
+  lastUpdated = "December 26, 2026",
   sections,
 }: {
   title: string;
+  accentWord?: string;
   description: string;
+  lastUpdated?: string;
   sections: LegalSection[];
 }) {
   const tocItems = sections.map((s) => ({ id: s.id, title: s.title }));
 
   return (
-    <div className="relative z-10 min-h-screen flex flex-col">
-      <Navbar />
-      <main className="mx-auto w-full max-w-[1160px] flex-1 px-4 sm:px-6 pt-32 pb-24">
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-16 items-start">
+    <DaylightShell showFooterCta={false}>
+      <div className="subpage-wrap">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_248px] lg:gap-16 items-start">
           <div className="min-w-0 max-w-[720px]">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-              <Link href="/" className="hover:text-[var(--fg)] transition-colors">
-                Home
-              </Link>
-              <span aria-hidden="true">›</span>
-              <span className="text-[var(--fg)] font-medium">{title}</span>
-            </nav>
+            <header className="subpage-header">
+              <nav aria-label="Breadcrumb" className="subpage-breadcrumb">
+                <Link href="/">Home</Link>
+                <span aria-hidden="true">/</span>
+                <span className="text-[#112739] font-medium">{title}</span>
+              </nav>
 
-            <h1 className="mt-5 text-title text-[clamp(2.1rem,4.2vw,3rem)] tracking-[-0.03em] text-[var(--fg)]">
-              {title}
-              <span className="text-[var(--accent)]">.</span>
-            </h1>
-            <p className="mt-4 text-[16px] leading-relaxed text-[var(--muted-strong)]">
-              {description}
-            </p>
-            <p className="mt-3 text-[13.5px] text-[var(--muted-foreground)]">
-              Last updated December 4, 2026
-            </p>
+              <h1>
+                {accentWord ? (
+                  <>
+                    {title.replace(accentWord, "").trim()} <em>{accentWord}</em>
+                  </>
+                ) : (
+                  title
+                )}
+              </h1>
+              <p className="subpage-lead">{description}</p>
+              <p className="subpage-meta">Last updated {lastUpdated}</p>
+            </header>
 
-            <div className="mt-8 lg:hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+            <div className="mt-8 lg:hidden subpage-card-tinted">
               <LegalToc items={tocItems} />
             </div>
 
-            <div className="mt-12 space-y-10 text-[15px] leading-relaxed text-[var(--muted-strong)]">
+            <div className="mt-10 space-y-10 subpage-prose">
               {sections.map((s, i) => (
-                <section id={s.id} key={s.id} className="scroll-mt-28 space-y-3">
-                  <h2 className="text-heading text-[20px] text-[var(--fg)]">
-                    {i + 1}. {s.title}
+                <section
+                  id={s.id}
+                  key={s.id}
+                  className="scroll-mt-28 space-y-3 border-b border-[#eaf0f5] pb-10 last:border-b-0 last:pb-0"
+                >
+                  <h2>
+                    <span className="mr-2 font-mono text-[15px] font-medium text-[#1657a5] tabular-nums">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    {s.title}
                   </h2>
                   {s.body}
                 </section>
               ))}
             </div>
+
+            <nav
+              aria-label="Related legal pages"
+              className="mt-14 pt-8 border-t border-[#dce5ec]"
+            >
+              <p className="text-[13px] font-semibold text-[#465d70]">
+                Related documents
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2.5">
+                {LEGAL_LINKS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="rounded-lg border border-[#dce5ec] bg-white px-3.5 py-2 text-[14px] font-medium text-[#112739] transition-colors hover:border-[#b7cadb] hover:bg-[#f6fafe]"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+            </nav>
           </div>
 
           <aside className="hidden lg:block lg:sticky lg:top-28">
-            <LegalToc items={tocItems} />
+            <div className="rounded-2xl border border-[#dce5ec] bg-[#fafcfe] p-4">
+              <LegalToc items={tocItems} />
+            </div>
           </aside>
         </div>
-      </main>
-      <Footer />
-    </div>
+      </div>
+    </DaylightShell>
   );
 }

@@ -15,7 +15,7 @@ import { AdminShell } from "@/components/AdminShell";
 import { CraftFrame, CraftSelect, StatusPill, TactileButton } from "@/components/craft";
 import { useToast } from "@/components/ToastProvider";
 import { AdminUserRow, listUsers, syncClerkUsers } from "@/lib/api";
-import { formatRelativeTime, formatShortDate } from "@/lib/format";
+import { formatRelativeTime } from "@/lib/format";
 
 function UsersDirectoryInner() {
   const searchParams = useSearchParams();
@@ -24,6 +24,7 @@ function UsersDirectoryInner() {
   const [q, setQ] = useState(searchParams.get("q") || "");
   const [status, setStatus] = useState("");
   const [plan, setPlan] = useState("");
+  const [sort, setSort] = useState<"created" | "usage_today" | "usage_total">("usage_today");
   const [offset, setOffset] = useState(0);
   const limit = 25;
 
@@ -41,6 +42,7 @@ function UsersDirectoryInner() {
         q: q.trim() || undefined,
         status: status || undefined,
         plan: plan || undefined,
+        sort,
         limit,
         offset,
       });
@@ -51,7 +53,7 @@ function UsersDirectoryInner() {
     } finally {
       setLoading(false);
     }
-  }, [q, status, plan, offset]);
+  }, [q, status, plan, sort, offset]);
 
   useEffect(() => {
     const paramQ = searchParams.get("q") || "";
@@ -153,6 +155,19 @@ function UsersDirectoryInner() {
               <option value="deleted">Deleted</option>
             </CraftSelect>
 
+            <CraftSelect
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as "created" | "usage_today" | "usage_total");
+                setOffset(0);
+              }}
+              className="text-xs"
+            >
+              <option value="usage_today">Most req today</option>
+              <option value="usage_total">Most req all-time</option>
+              <option value="created">Newest first</option>
+            </CraftSelect>
+
             <TactileButton type="submit">Filter</TactileButton>
 
             <TactileButton
@@ -180,21 +195,22 @@ function UsersDirectoryInner() {
                   <th className="px-4 py-3">User</th>
                   <th className="px-4 py-3">Plan</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Today (req)</th>
+                  <th className="px-4 py-3">All-time</th>
                   <th className="px-4 py-3">Last Seen</th>
-                  <th className="px-4 py-3">Created</th>
                   <th className="px-4 py-3 text-right">Manage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-1)]">
                 {loading && users.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-xs text-[var(--fg-muted)]">
+                    <td colSpan={7} className="px-4 py-10 text-center text-xs text-[var(--fg-muted)]">
                       Loading users...
                     </td>
                   </tr>
                 ) : users.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-xs text-[var(--fg-muted)]">
+                    <td colSpan={7} className="px-4 py-10 text-center text-xs text-[var(--fg-muted)]">
                       No users match the current filter.
                     </td>
                   </tr>
@@ -253,11 +269,24 @@ function UsersDirectoryInner() {
                             {u.status}
                           </StatusPill>
                         </td>
-                        <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">
-                          {formatRelativeTime(u.last_seen_at)}
+                        <td className="px-4 py-3 text-xs tabular-nums">
+                          <div className="font-semibold text-[var(--fg)]">
+                            {u.today_total ?? 0}
+                          </div>
+                          <div className="text-[10.5px] text-[var(--fg-muted)]">
+                            {u.today_gen ?? 0} gen · {u.today_refine ?? 0} ref · {u.today_voice ?? 0} voice
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs tabular-nums">
+                          <div className="font-semibold text-[var(--fg)]">
+                            {u.total_requests ?? 0}
+                          </div>
+                          <div className="text-[10.5px] text-[var(--fg-muted)]">
+                            {u.total_gen ?? 0} gen · {u.total_refine ?? 0} ref · {u.total_voice ?? 0} voice
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">
-                          {formatShortDate(u.created_at)}
+                          {formatRelativeTime(u.last_seen_at)}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <Link

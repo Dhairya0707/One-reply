@@ -337,14 +337,20 @@ type OtlpAttr = {
   value: { stringValue?: string; intValue?: number; doubleValue?: number; boolValue?: boolean; arrayValue?: { values: Array<{ stringValue: string }> } };
 };
 
+function stripEnvQuotes(value?: string): string {
+  return String(value || "").trim().replace(/^["']|["']$/g, "");
+}
+
 export function emitLangfuseMetadata(
   env: Partial<Bindings>,
   waitUntil: ((p: Promise<unknown>) => void) | undefined,
   meta: LangfuseAiMetadata
 ): void {
-  if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY) return;
-  const baseUrl = (env.LANGFUSE_BASE_URL || "https://cloud.langfuse.com").replace(/\/$/, "");
-  const auth = btoa(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`);
+  const publicKey = stripEnvQuotes(env.LANGFUSE_PUBLIC_KEY);
+  const secretKey = stripEnvQuotes(env.LANGFUSE_SECRET_KEY);
+  if (!publicKey || !secretKey) return;
+  const baseUrl = (stripEnvQuotes(env.LANGFUSE_BASE_URL) || "https://cloud.langfuse.com").replace(/\/$/, "");
+  const auth = btoa(`${publicKey}:${secretKey}`);
   const logContent = canLogContent(env);
   const nowMs = Date.now();
   const rootStartMs = meta.startedAtMs ?? Math.max(0, nowMs - Math.max(0, meta.latencyMs));
@@ -657,8 +663,13 @@ export function emitLangfuseMetadata(
         });
       }
     })
-    .catch(() => {
-      // Best-effort telemetry; never throw
+    .catch((err) => {
+      logStructured("warn", "langfuse_ingest_failed", {
+        requestId: meta.requestId,
+        traceId: meta.traceId,
+        operation: meta.operation,
+        error: err instanceof Error ? err.message : String(err),
+      });
     });
 
   if (waitUntil) {
@@ -671,9 +682,11 @@ export function emitLangfuseScore(
   waitUntil: ((p: Promise<unknown>) => void) | undefined,
   score: LangfuseScorePayload
 ): void {
-  if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !score.traceId) return;
-  const baseUrl = (env.LANGFUSE_BASE_URL || "https://cloud.langfuse.com").replace(/\/$/, "");
-  const auth = btoa(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`);
+  const publicKey = stripEnvQuotes(env.LANGFUSE_PUBLIC_KEY);
+  const secretKey = stripEnvQuotes(env.LANGFUSE_SECRET_KEY);
+  if (!publicKey || !secretKey || !score.traceId) return;
+  const baseUrl = (stripEnvQuotes(env.LANGFUSE_BASE_URL) || "https://cloud.langfuse.com").replace(/\/$/, "");
+  const auth = btoa(`${publicKey}:${secretKey}`);
   const logContent = canLogContent(env);
 
   const body = {

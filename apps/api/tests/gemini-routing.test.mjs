@@ -25,6 +25,15 @@ test("four unique Groq keys rotate immediately and respect Retry-After across re
   assert.deepEqual(keys,["a","b","c","d","d","a"].map(k=>"Bearer "+k));
 });
 
+test("text-only prompts with voice and thread context stay on Groq first", async t => {
+  t.mock.method(globalThis, "fetch", async url => {
+    assert.match(url, /api\.groq\.com/);
+    return groq();
+  });
+  const result = await executeGeneration(env, { ...base, prompt: "a".repeat(12000) });
+  assert.equal(result.provider, "groq");
+});
+
 test("image, native video and large prompts choose Gemini", async t=>{
   const parts = [];
   t.mock.method(globalThis,"fetch",async (url,init)=>{
@@ -32,7 +41,7 @@ test("image, native video and large prompts choose Gemini", async t=>{
     parts.push(JSON.parse(init.body).contents[0].parts);
     return gemini();
   });
-  for (const extra of [{imageUrl},{videoUrl,imageUrl},{prompt:"a".repeat(8501)}]) {
+  for (const extra of [{imageUrl},{videoUrl,imageUrl},{prompt:"a".repeat(24001)}]) {
     const result = await executeGeneration(env,{...base,...extra});
     assert.equal(result.provider,"gemini");
     assert.equal(result.usage.total_tokens,42);

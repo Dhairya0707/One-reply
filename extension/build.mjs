@@ -70,7 +70,8 @@ await build({
 if (store) {
   await build({ entryPoints: ["sidepanel.js"], bundle: true, format: "esm", outfile: resolve(root, "sidepanel.js") });
   await mkdir(resolve(root, "icons"));
-  for (const file of ["sidepanel.css", "icons/icon.svg", ...Object.values(manifest.icons)]) {
+  await mkdir(resolve(root, "assets"), { recursive: true });
+  for (const file of ["sidepanel.css", "icons/icon.svg", "assets/reply-sky.webp", ...Object.values(manifest.icons)]) {
     await copyFile(file, resolve(root, file));
   }
   const archive = resolve("release", `OneReply-${manifest.version}.zip`);

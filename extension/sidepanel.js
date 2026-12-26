@@ -13,15 +13,15 @@ import { mountReplyFeedback } from "./core/reply-feedback.js";
 
 const $ = (id) => document.getElementById(id);
 
-// Avatar Colors Palette
+// Avatar Colors Palette (Daylight editorial tones — zero purple/pink)
 const AVATAR_COLORS = [
-  "#4F46E5",
+  "#112739",
   "#059669",
-  "#D97706",
-  "#2563EB",
-  "#7C3AED",
-  "#DB2777",
-  "#0D9488",
+  "#B45309",
+  "#1657A5",
+  "#0369A1",
+  "#0F766E",
+  "#334155",
   "#475569",
 ];
 
@@ -153,33 +153,33 @@ const fragmentShaderSource = `
       float waveA = smoothstep(-0.65, 0.75, n1 + sin(uv.x * 2.8 + u_phase * 1.1) * 0.25);
       float waveB = smoothstep(-0.45, 0.85, n2 + cos(uv.x * 2.1 - u_phase * 0.9) * 0.22);
 
-      vec3 darkBase      = vec3(0.027, 0.031, 0.043);
-      vec3 darkMidnight  = vec3(0.059, 0.071, 0.145);
-      vec3 darkSapphire  = vec3(0.106, 0.129, 0.290);
-      vec3 darkRoyalGlow = vec3(0.224, 0.263, 0.541);
-      vec3 darkViolet    = vec3(0.247, 0.204, 0.478);
+      vec3 darkBase      = vec3(0.031, 0.043, 0.059);
+      vec3 darkMidnight  = vec3(0.051, 0.086, 0.133);
+      vec3 darkSapphire  = vec3(0.078, 0.165, 0.275);
+      vec3 darkRoyalGlow = vec3(0.118, 0.306, 0.510);
+      vec3 darkSky       = vec3(0.157, 0.384, 0.620);
 
       vec3 darkAurora = mix(darkMidnight, darkSapphire, waveA);
       darkAurora = mix(darkAurora, darkRoyalGlow, waveB * 0.42);
-      darkAurora = mix(darkAurora, darkViolet, u_prism * waveB * 0.45);
+      darkAurora = mix(darkAurora, darkSky, u_prism * waveB * 0.35);
 
-      float darkStrength = clamp(activeMask * u_intensity * 1.15, 0.0, 1.0);
+      float darkStrength = clamp(activeMask * u_intensity * 1.10, 0.0, 1.0);
       vec3 darkResult = mix(darkBase, darkAurora, darkStrength);
-      darkResult += darkRoyalGlow * activeEdge * (0.34 + 0.12 * n2) * u_intensity;
-      darkResult += vec3(0.58, 0.68, 1.0) * meshPattern * (0.014 + 0.110 * meshLight);
+      darkResult += darkRoyalGlow * activeEdge * (0.28 + 0.10 * n2) * u_intensity;
+      darkResult += vec3(0.48, 0.74, 0.96) * meshPattern * (0.012 + 0.095 * meshLight);
 
-      vec3 lightBase       = vec3(0.968, 0.973, 0.988);
-      vec3 lightPeriwinkle = vec3(0.820, 0.855, 0.995);
-      vec3 lightCobaltMist = vec3(0.706, 0.784, 0.992);
-      vec3 lightOrchid     = vec3(0.800, 0.760, 0.992);
+      vec3 lightBase       = vec3(0.969, 0.980, 0.992);
+      vec3 lightSkyMist    = vec3(0.863, 0.933, 0.992);
+      vec3 lightCobaltMist = vec3(0.776, 0.886, 0.984);
+      vec3 lightCloudWash  = vec3(0.914, 0.961, 0.996);
 
-      vec3 lightAurora = mix(lightPeriwinkle, lightCobaltMist, waveA);
-      lightAurora = mix(lightAurora, lightOrchid, (0.28 + u_prism * 0.42) * waveB);
+      vec3 lightAurora = mix(lightSkyMist, lightCobaltMist, waveA);
+      lightAurora = mix(lightAurora, lightCloudWash, (0.28 + u_prism * 0.42) * waveB);
 
-      float lightStrength = clamp(activeMask * u_intensity * 1.20, 0.0, 1.0);
+      float lightStrength = clamp(activeMask * u_intensity * 1.05, 0.0, 1.0);
       vec3 lightResult = mix(lightBase, lightAurora, lightStrength);
-      lightResult = mix(lightResult, lightCobaltMist * 0.94, activeEdge * (0.36 + 0.12 * n2) * u_intensity);
-      lightResult = mix(lightResult, vec3(0.28, 0.35, 0.68), meshPattern * (0.012 + 0.095 * meshLight));
+      lightResult = mix(lightResult, lightCobaltMist * 0.96, activeEdge * (0.28 + 0.10 * n2) * u_intensity);
+      lightResult = mix(lightResult, vec3(0.14, 0.35, 0.58), meshPattern * (0.010 + 0.070 * meshLight));
 
       vec3 color = mix(darkResult, lightResult, u_theme);
       color += (ign(gl_FragCoord.xy) - 0.5) / 255.0 * 1.4;
@@ -756,8 +756,8 @@ function updateCharMetrics() {
         : len > 220
           ? "#fbbf24"
           : isLightMode
-            ? "#4f46e5"
-            : "#a5b4fc";
+            ? "#1657a5"
+            : "#7cc4fa";
   }
   if (countEl) {
     countEl.textContent = `${len}`;
@@ -800,13 +800,13 @@ function syncAnglePlaceholder() {
   if (!angleInput) return;
   const hasExistingDraft = Boolean(draftTextarea?.value.trim());
   angleInput.placeholder = hasExistingDraft
-    ? "How should it change?"
-    : "Add your take (optional)";
+    ? "Tweak this reply… (e.g. add emoji, softer)"
+    : "Add your take before drafting (optional)";
   const trayTitle = $("angle-tray-title");
   if (trayTitle) {
     trayTitle.textContent = hasExistingDraft
-      ? "Steer or constrain existing draft"
-      : "Add your take before drafting (optional)";
+      ? "Edit this reply"
+      : "Add your take before drafting";
   }
   const submitBtn = $("angle-submit");
   if (submitBtn) {
@@ -881,14 +881,9 @@ function renderAngleSuggestions() {
 }
 
 function updateAngleTrayVisibility() {
-  if (!angleSuggestionsTray || !angleInput) return;
-  const shouldShow = isAngleFocused && angleInput.value.trim().length === 0;
-  if (shouldShow) {
-    renderAngleSuggestions();
-    angleSuggestionsTray.classList.remove("hidden");
-  } else {
-    angleSuggestionsTray.classList.add("hidden");
-  }
+  if (!angleSuggestionsTray) return;
+  // Keep quick-suggestion popup hidden for now so it never overlaps draft controls.
+  angleSuggestionsTray.classList.add("hidden");
 }
 
 angleInput?.addEventListener("focus", () => {
@@ -1006,6 +1001,10 @@ function redoDraft() {
 $("forget-angle").addEventListener("click", () => {
   if (isDrafting) return;
   for (const entry of draftHistory) entry.take = "";
+  if (angleInput) {
+    angleInput.value = "";
+    autoResizeAngleInput();
+  }
   updateHistoryUI();
   showToast("Saved angle cleared");
 });
@@ -1471,6 +1470,8 @@ function renderPost(post, { skipAutoStart = false, resetDraft = false, tabContex
   noticeOpenTabs?.classList.add("hidden");
   noticeDemo?.classList.add("hidden");
   noticeQuickLinks?.classList.add("hidden");
+  $("notice-upgrade-card")?.classList.add("hidden");
+  $("notice-stage")?.classList.remove("hidden");
   if (!accountReady) {
     setNoticeStatus("Syncing workspace", "neutral");
     $("notice-title").textContent = "Loading account…";
@@ -1494,6 +1495,10 @@ function renderPost(post, { skipAutoStart = false, resetDraft = false, tabContex
     }
     if (draftTextarea) draftTextarea.classList.add("opacity-0");
   } else if (!post || !post.text) {
+    if (accountReady && creditsLeft <= 0 && !draftTextarea?.value.trim()) {
+      showDailyLimitNotice();
+      return;
+    }
     if (noticeOverlay) {
       noticeOverlay.classList.remove("hidden");
       $("btn-guest-paste-token")?.classList.add("hidden");
@@ -1513,29 +1518,23 @@ function renderPost(post, { skipAutoStart = false, resetDraft = false, tabContex
         setNoticeStatus("Listening on X", "neutral");
         $("notice-title").textContent = "Tap any post on X";
         $("notice-sub").textContent = autoStartEnabled
-          ? "Open a thread or click Reply on X, and OneReply drafts here."
-          : "Open a thread or click Reply on X, then scan this tab.";
-        noticeDemo?.classList.remove("hidden");
-        noticeQuickLinks?.classList.remove("hidden");
+          ? "Open a thread or click the OneReply icon on any post to draft here."
+          : "Open a thread or click the OneReply icon on any post, then scan this tab.";
         setNoticeCta({
           label: "Check active tab",
           action: "rescan",
         });
       } else {
         setNoticeStatus("Standing by", "neutral");
-        $("notice-title").textContent = "Bring an X post into focus";
-        $("notice-sub").textContent = autoStartEnabled
-          ? "Jump to X and open any post. OneReply drafts a reply automatically."
-          : "Jump to X and open any post to start crafting your reply.";
-        noticeDemo?.classList.remove("hidden");
-        noticeQuickLinks?.classList.remove("hidden");
+        $("notice-title").textContent = "Open a post on X";
+        $("notice-sub").textContent =
+          "Open any thread on X to start drafting in your voice.";
         setNoticeCta({
           label: "Open X",
           target: "https://x.com/home",
           action: "open-url",
           showXIcon: true,
         });
-        retryBtn?.classList.remove("hidden");
         const revisionAtCheck = postRevision;
         findOpenXTabs().then((openXTabs) => {
           if (
@@ -1677,6 +1676,24 @@ function presentDraft(text, outputId, take) {
   commitDraftToHistory(text, outputId, take);
 }
 
+function formatUtcResetCountdown() {
+  const now = new Date();
+  const nextMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0,
+    0,
+    0,
+  );
+  const diffMin = Math.max(1, Math.round((nextMidnight - now.getTime()) / 60000));
+  const hrs = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  if (hrs > 0 && mins > 0) return `Resets in ${hrs}h ${mins}m · midnight UTC`;
+  if (hrs > 0) return `Resets in ${hrs}h · midnight UTC`;
+  return `Resets in ${mins}m · midnight UTC`;
+}
+
 function showDailyLimitNotice() {
   const overlay = $("notice-overlay");
   if (overlay) overlay.classList.remove("hidden");
@@ -1684,19 +1701,44 @@ function showDailyLimitNotice() {
   $("notice-demo")?.classList.add("hidden");
   $("notice-quick-links")?.classList.add("hidden");
   $("btn-retry-post")?.classList.add("hidden");
-  setNoticeStatus("Daily limit reached", "warn");
-  if ($("notice-title"))
-    $("notice-title").textContent = "Today's drafting limit is used";
-  if ($("notice-sub"))
-    $("notice-sub").textContent =
-      "Daily allowance resets at midnight UTC. Upgrade to Creator for 500/day.";
-  setNoticeCta({
-    label: "Open Dashboard",
-    target: `${WEB_APP_URL.replace(/\/$/, "")}/dashboard`,
-    action: "open-url",
-  });
   $("btn-guest-paste-token")?.classList.add("hidden");
   if (draftTextarea) draftTextarea.classList.add("opacity-0");
+
+  const billingUrl = `${WEB_APP_URL.replace(/\/$/, "")}/dashboard?tab=billing`;
+  const upgradeCard = $("notice-upgrade-card");
+  const resetEl = $("notice-upgrade-reset");
+  const stageEl = $("notice-stage");
+
+  if (userPlan === "pro") {
+    stageEl?.classList.remove("hidden");
+    upgradeCard?.classList.add("hidden");
+    setNoticeStatus("Daily limit reached", "warn");
+    if ($("notice-title"))
+      $("notice-title").textContent = "All 500 replies used today";
+    if ($("notice-sub"))
+      $("notice-sub").textContent = formatUtcResetCountdown();
+    setNoticeCta({
+      label: "View billing & usage",
+      target: billingUrl,
+      action: "open-url",
+    });
+    return;
+  }
+
+  stageEl?.classList.add("hidden");
+  upgradeCard?.classList.remove("hidden");
+  if (resetEl) resetEl.textContent = `Free limit ${formatUtcResetCountdown().toLowerCase()}`;
+  setNoticeStatus("20 of 20 used today", "warn");
+  if ($("notice-title"))
+    $("notice-title").textContent = "Keep replying with Creator";
+  if ($("notice-sub"))
+    $("notice-sub").textContent =
+      "You’ve used today’s 20 free replies. Upgrade to keep drafting right away.";
+  setNoticeCta({
+    label: "Upgrade to Creator →",
+    target: billingUrl,
+    action: "open-url",
+  });
 }
 
 function beginDraftEdit() {
@@ -1724,7 +1766,13 @@ async function generateReply(customAngle = null) {
   }
   if (isDrafting) return;
   beginDraftEdit();
-  const context = draftContext(draftHistory, historyIndex, customAngle || angleInput?.value || "");
+  const rawContext = draftContext(draftHistory, historyIndex, customAngle || angleInput?.value || "");
+  const hasExplicitAngle = Boolean((customAngle || angleInput?.value || "").trim());
+  // When the user gives an explicit instruction/angle, only reference the latest draft
+  // so earlier discarded revisions never mislead the new generation.
+  const context = hasExplicitAngle
+    ? { ...rawContext, previousDrafts: rawContext.previousDrafts.slice(-1) }
+    : rawContext;
   const generation = ++draftGeneration;
   const revision = postRevision;
   const requestId = crypto.randomUUID();
@@ -1766,16 +1814,14 @@ async function generateReply(customAngle = null) {
     statusPillText.textContent = customAngle
       ? "Using your angle..."
       : isVideoContext
-        ? "Watching video (few sec extra)..."
+        ? "Drafting from post text..."
         : isLiveWebActive
           ? "Searching live web (few sec extra)..."
           : "Writing the reply...";
   if (timingEl)
-    timingEl.textContent = isVideoContext
-      ? "Reading video..."
-      : isLiveWebActive
-        ? "Searching web..."
-        : "Drafting...";
+    timingEl.textContent = isLiveWebActive
+      ? "Searching web..."
+      : "Drafting...";
 
   const startTime = performance.now();
 
@@ -1850,11 +1896,6 @@ async function generateReply(customAngle = null) {
       showToast("The draft came back empty. Try again.");
       return;
     }
-    if (replyText && customAngle && angleInput?.value.trim() === customAngle) {
-      angleInput.value = "";
-      autoResizeAngleInput();
-      updateAngleTrayVisibility();
-    }
     const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
     if (timingEl) timingEl.textContent = `${elapsed}s`;
 
@@ -1911,18 +1952,14 @@ async function refineDraft(mode, instruction = "") {
   const isLiveWebActive = Boolean(liveWebAvailable && params.features.liveWeb);
   const statusPillText = $("status-pill-text");
   if (statusPillText) {
-    statusPillText.textContent = isVideoContext
-      ? "Refining with video (few sec extra)..."
-      : isLiveWebActive
-        ? "Refining with live web (few sec extra)..."
-        : "Writing the reply...";
+    statusPillText.textContent = isLiveWebActive
+      ? "Refining with live web (few sec extra)..."
+      : "Refining reply...";
   }
   if (timingEl)
-    timingEl.textContent = isVideoContext
-      ? "Reading video..."
-      : isLiveWebActive
-        ? "Searching web..."
-        : "Refining...";
+    timingEl.textContent = isLiveWebActive
+      ? "Searching web..."
+      : "Refining...";
   if (draftingOverlay) draftingOverlay.classList.remove("hidden");
   if (draftTextarea) draftTextarea.classList.add("opacity-0");
   refineChips.forEach((b) => {
@@ -1941,7 +1978,8 @@ async function refineDraft(mode, instruction = "") {
     humanTone: params.features.human,
     contextAware: params.features.context,
     liveWeb: isLiveWebActive,
-    previousDrafts: draftContext(draftHistory, historyIndex).previousDrafts,
+    // Only send the currently visible draft — never older discarded revisions.
+    previousDrafts: [currentDraft],
   };
 
   chrome.runtime.sendMessage({ type: "REFINE_REPLY", requestId: crypto.randomUUID(), ...payload }, (res) => {
@@ -1973,11 +2011,6 @@ async function refineDraft(mode, instruction = "") {
       refineLeft--;
     }
     if (mode === "custom" && instruction) {
-      if (angleInput?.value.trim() === instruction) {
-        angleInput.value = "";
-        autoResizeAngleInput();
-        updateAngleTrayVisibility();
-      }
       showToast("Edited with your instruction");
     } else {
       showToast(`Refined: ${mode}`);
@@ -2421,7 +2454,9 @@ $("apply-params-btn")?.addEventListener("click", async () => {
 // 13. ACCOUNT MENU & AUTHENTICATION SYNC (90-Day Extension Tokens)
 // -----------------------------------------------------------------------------
 let lastAccountTrigger = null;
-const resetReplyMemory = mountReplyMemory($("reply-memory"));
+const resetReplyMemory = $("reply-memory")
+  ? mountReplyMemory($("reply-memory"))
+  : () => {};
 
 function toggleAccountSheet(forceState, focusTarget = $("btn-close-account-sheet"), trigger = document.activeElement) {
   const sheet = $("account-sheet");
@@ -2623,7 +2658,12 @@ $("btn-sign-out")?.addEventListener("click", async () => {
 
 function updateCreditsUI() {
   const creditsText = $("credits-text");
-  if (creditsText) creditsText.textContent = `${creditsLeft} left`;
+  const creditsPill = $("credits-pill");
+  const showUpgradeCue = !isGuest && userPlan !== "pro" && creditsLeft <= 0;
+  if (creditsText) {
+    creditsText.textContent = showUpgradeCue ? "0 left · Upgrade" : `${creditsLeft} left`;
+  }
+  creditsPill?.classList.toggle("credits-pill-upgrade", showUpgradeCue);
 }
 
 function applyUsageData(u) {
@@ -2664,7 +2704,7 @@ function applyUsageData(u) {
     renderParamsUI();
   }
 
-  if (!isGuest && creditsLeft <= 0 && currentPost?.text && !draftTextarea?.value.trim()) {
+  if (!isGuest && creditsLeft <= 0 && !draftTextarea?.value.trim()) {
     showDailyLimitNotice();
   }
 
@@ -2678,8 +2718,8 @@ function applyUsageData(u) {
     $("btn-sign-out")?.classList.remove("hidden");
   }
 
-  if (planBadge) planBadge.textContent = userPlan === "pro" ? "Pro" : "Free";
-  if (creditsText) creditsText.textContent = `${creditsLeft} left`;
+  if (planBadge) planBadge.textContent = userPlan === "pro" ? "Creator" : "Free";
+  updateCreditsUI();
   if (avatarImg && userImageUrl) {
     if (avatarImg.getAttribute("src") !== userImageUrl) {
       avatarImg.src = userImageUrl;
@@ -2773,13 +2813,12 @@ async function updateUsageBadge() {
 }
 
 // -----------------------------------------------------------------------------
-// 14. IN-PANEL VIEW NAVIGATION & VOICE STUDIO
+// 14. IN-PANEL VIEW NAVIGATION & VOICE STUDIO (REPLIES-ONLY)
 // -----------------------------------------------------------------------------
-const scanTabs = { posts: null, replies: null };
-const scanErrors = { posts: "", replies: "" };
-let isScanningPosts = false;
+const MAX_VOICE_REPLIES = 100;
+const scanTabs = { replies: null };
+const scanErrors = { replies: "" };
 let isScanningReplies = false;
-let postsPreviewVisible = true;
 let repliesPreviewVisible = true;
 let isEditingProfile = false;
 let isBuildingVoiceProfile = false;
@@ -2844,20 +2883,16 @@ async function updateVoiceHeaderPill() {
   applyVoiceHeaderPill(data?.voiceProfile || data?.voiceProfileMarkdown || "");
 }
 
-// Segmented Tab Switching (Posts / Replies / Profile)
+// Segmented Tab Switching (Replies / Profile)
 function switchStudioTab(tabName) {
-  const isPosts = tabName === "posts";
-  const isReplies = tabName === "replies";
-  const isProfile = tabName === "profile";
+  const isReplies = tabName !== "profile";
+  const isProfile = !isReplies;
 
-  $("studioPosts")?.classList.toggle("hidden", !isPosts);
   $("studioReplies")?.classList.toggle("hidden", !isReplies);
   $("studioProfile")?.classList.toggle("hidden", !isProfile);
 
-  $("studioTabPosts")?.setAttribute("data-active", String(isPosts));
   $("studioTabReplies")?.setAttribute("data-active", String(isReplies));
   $("studioTabProfile")?.setAttribute("data-active", String(isProfile));
-  $("studioTabPosts")?.setAttribute("aria-selected", String(isPosts));
   $("studioTabReplies")?.setAttribute("aria-selected", String(isReplies));
   $("studioTabProfile")?.setAttribute("aria-selected", String(isProfile));
 
@@ -2866,18 +2901,24 @@ function switchStudioTab(tabName) {
   });
 }
 
-$("studioTabPosts")?.addEventListener("click", () => switchStudioTab("posts"));
 $("studioTabReplies")?.addEventListener("click", () =>
   switchStudioTab("replies"),
 );
 $("studioTabProfile")?.addEventListener("click", () =>
   switchStudioTab("profile"),
 );
+$("btnGoScanReplies")?.addEventListener("click", () =>
+  switchStudioTab("replies"),
+);
+$("btnContinueToProfile")?.addEventListener("click", () => {
+  switchStudioTab("profile");
+  requestAnimationFrame(() => $("btnBuildProfile")?.focus());
+});
 
 // Arrow-key navigation across the studio tablist
 $("seg-studio")?.addEventListener("keydown", (e) => {
   if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-  const tabIds = ["studioTabPosts", "studioTabReplies", "studioTabProfile"];
+  const tabIds = ["studioTabReplies", "studioTabProfile"];
   const tabs = tabIds.map((id) => $(id)).filter(Boolean);
   const index = tabs.indexOf(document.activeElement);
   if (index === -1) return;
@@ -3087,45 +3128,57 @@ function setTrackBGuard(ready, message) {
   }
 }
 
-function updateVoiceFooter(postCount, replyCount, hasProfile) {
+function updateVoiceFooter(replyCount, hasProfile, isStale = false) {
   if ($("voice-footer-label")) {
     $("voice-footer-label").textContent =
-      `${postCount} posts · ${replyCount} replies · ${hasProfile ? "Profile active" : postCount + replyCount > 0 ? "Ready to build" : "No profile yet"}`;
+      `${replyCount} ${replyCount === 1 ? "reply" : "replies"} · ${isStale ? "New scan ready" : hasProfile ? "Profile active" : replyCount > 0 ? "Ready to build" : "No profile yet"}`;
   }
   if ($("voice-footer-dot")) {
-    $("voice-footer-dot").style.background = hasProfile
-      ? "var(--good)"
-      : postCount + replyCount > 0
-        ? "var(--warn)"
-        : "var(--warn)";
+    $("voice-footer-dot").style.background =
+      hasProfile && !isStale ? "var(--good)" : "var(--warn)";
   }
 }
 
 function renderVoiceStudioFromData(data) {
-  const posts = data.adoptedPosts || data.voicePosts || [];
   const replies = data.adoptedReplies || data.voiceReplies || [];
   const handle = data.ownerHandle
     ? `@${data.ownerHandle.replace(/^@/, "")}`
     : "";
-  const total = posts.length + replies.length;
   const hasProfile = Boolean(data.voiceProfile && data.voiceProfile.trim());
+  const builtAt = Math.max(
+    Number(data.voiceProfileBuiltAt || 0),
+    Number(data.voiceProfileUpdatedAt || 0),
+  );
+  const scannedAt = Number(data.repliesLastScannedAt || 0);
+  const builtCount = typeof data.voiceProfileBuiltReplyCount === "number" ? data.voiceProfileBuiltReplyCount : null;
+  const isProfileStale = Boolean(
+    hasProfile &&
+      replies.length > 0 &&
+      scannedAt > 0 &&
+      (!builtAt || scannedAt > builtAt),
+  );
 
-  if ($("postsCountBadge"))
-    $("postsCountBadge").textContent = `${posts.length} / 40`;
   if ($("repliesCountBadge"))
-    $("repliesCountBadge").textContent = `${replies.length} / 50`;
-  if ($("studioPostsCount"))
-    $("studioPostsCount").textContent = String(posts.length);
+    $("repliesCountBadge").textContent = `${replies.length} / ${MAX_VOICE_REPLIES}`;
+  if ($("repliesProgressFill")) {
+    const pct = Math.min(100, Math.round((replies.length / MAX_VOICE_REPLIES) * 100));
+    $("repliesProgressFill").style.width = `${pct}%`;
+  }
   if ($("studioRepliesCount"))
     $("studioRepliesCount").textContent = String(replies.length);
-
-  // Sync Stats in Profile Tab
-  if ($("voice-stat-posts"))
-    $("voice-stat-posts").textContent = String(posts.length);
   if ($("voice-stat-replies"))
-    $("voice-stat-replies").textContent = String(replies.length);
+    $("voice-stat-replies").textContent = `${replies.length} / ${MAX_VOICE_REPLIES}`;
 
-  updateVoiceFooter(posts.length, replies.length, hasProfile);
+  updateVoiceFooter(replies.length, hasProfile, isProfileStale);
+  $("studioProfileStaleDot")?.classList.toggle("hidden", !isProfileStale);
+  $("voiceStaleBanner")?.classList.toggle("hidden", !isProfileStale);
+  $("profileVersionBadge")?.classList.toggle("hidden", !isProfileStale);
+  if ($("voiceStaleText") && isProfileStale) {
+    $("voiceStaleText").textContent =
+      builtCount && builtCount !== replies.length
+        ? `Saved profile was built from ${builtCount} replies. Rebuild to include your latest ${replies.length} replies.`
+        : `Saved profile is from an earlier scan. Rebuild when ready to include your latest ${replies.length} replies.`;
+  }
 
   const handleBadge = $("studioHandleBadge");
   if (handleBadge) {
@@ -3137,32 +3190,65 @@ function renderVoiceStudioFromData(data) {
     }
   }
 
-  if (!isScanningPosts && $("postsScanStatus")) {
-    $("postsScanStatus").textContent = scanErrors.posts || (
-      posts.length > 0
-        ? `Saved ${posts.length} posts${handle ? ` from ${handle}` : ""}.`
-        : "No posts adopted yet. Click 'Scan posts' to begin.");
-  }
   if (!isScanningReplies && $("repliesScanStatus")) {
     $("repliesScanStatus").textContent = scanErrors.replies || (
       replies.length > 0
-        ? `Saved ${replies.length} replies${handle ? ` from ${handle}` : ""}.`
-        : "No replies adopted yet. Click 'Scan replies' to begin.");
+        ? ""
+        : "Open your X Replies tab, then click Scan replies.");
   }
 
-  renderPostsPreview(posts, handle);
+  const nextBtn = $("btnContinueToProfile");
+  const nextLabel = $("btnContinueToProfileLabel");
+  const scanBtn = $("btnScanReplies");
+  const isFull = replies.length >= MAX_VOICE_REPLIES;
+  if (nextBtn) {
+    nextBtn.classList.toggle("hidden", replies.length === 0);
+    nextBtn.classList.toggle("btn-primary", isFull);
+    nextBtn.classList.toggle("tile", !isFull);
+    nextBtn.classList.toggle("t-fg", !isFull);
+    if (nextLabel) {
+      nextLabel.textContent = isFull
+        ? (hasProfile ? "All 100 scanned · Update voice profile" : "All 100 scanned · Build voice profile")
+        : (hasProfile ? "Next: Update voice profile" : "Next: Build voice profile");
+    }
+  }
+  if (scanBtn && !isScanningReplies) {
+    scanBtn.classList.toggle("btn-primary", !isFull);
+    scanBtn.classList.toggle("tile", isFull);
+    scanBtn.classList.toggle("t-muted-strong", isFull);
+    const span = scanBtn.querySelector("span");
+    if (span) span.textContent = isFull ? "Rescan replies" : "Scan replies";
+  }
+  const goScanBtn = $("btnGoScanReplies");
+  if (goScanBtn) {
+    goScanBtn.textContent = isFull ? "Rescan fresh" : "Scan replies";
+  }
+
   renderRepliesPreview(replies, handle);
 
   const buildBtn = $("btnBuildProfile");
   const buildStatus = $("buildProfileStatus");
-  if (buildBtn)
+  if (buildBtn) {
     buildBtn.disabled =
-      total === 0 || isBuildingVoiceProfile || isEditingProfile;
+      replies.length === 0 || isBuildingVoiceProfile || isEditingProfile;
+    if (!isBuildingVoiceProfile) {
+      const label = $("btnBuildProfileLabel") || buildBtn.querySelector("span");
+      if (label) {
+        label.textContent = isProfileStale
+          ? "Rebuild voice profile"
+          : hasProfile
+            ? "Rebuild voice profile"
+            : "Build voice profile";
+      }
+    }
+  }
   if (buildStatus && !isBuildingVoiceProfile && !buildStatus.dataset.result) {
     buildStatus.textContent =
-      total === 0
-        ? "Adopt at least one post or reply to synthesize your profile."
-        : `${total} samples ready for voice synthesis (${posts.length} posts + ${replies.length} replies).`;
+      replies.length === 0
+        ? "Scan at least one reply first to build your voice profile."
+        : isProfileStale
+          ? ""
+          : `${replies.length} ${replies.length === 1 ? "reply" : "replies"} ready to build your voice profile.`;
   }
 
   if (!isEditingProfile) updateProfileView(data.voiceProfile);
@@ -3181,6 +3267,10 @@ const VOICE_STORAGE_KEYS = [
   "voicePosts",
   "voiceReplies",
   "voiceProfile",
+  "voiceProfileUpdatedAt",
+  "voiceProfileBuiltAt",
+  "voiceProfileBuiltReplyCount",
+  "repliesLastScannedAt",
   "customInstructions",
   "voiceNotes",
   "ownerHandle",
@@ -3350,7 +3440,7 @@ function renderRepliesPreview(replies, handle) {
 
   if (!container || !list) return;
 
-  if (countEl) countEl.textContent = `${replies.length} / 50`;
+  if (countEl) countEl.textContent = `${replies.length} / ${MAX_VOICE_REPLIES}`;
 
   if (!replies || replies.length === 0) {
     container.classList.add("hidden");
@@ -3369,10 +3459,10 @@ function renderRepliesPreview(replies, handle) {
     row.className = "voice-item";
     row.innerHTML = `
       <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5">
-          <span class="pill font-mono-num text-[12px] px-2 py-0.5 rounded-full font-semibold t-fg">#${String(index + 1).padStart(2, "0")}</span>
-          <span class="text-[12px] font-mono-num t-faint">${charCount} chars</span>
-          ${item.reactingToMedia ? '<span class="tag text-[9px] py-0 px-1">Media</span>' : ""}
+        <div class="flex items-center gap-2">
+          <span class="voice-item-index">${String(index + 1).padStart(2, "0")}</span>
+          <span class="voice-item-meta">${charCount} chars</span>
+          ${item.reactingToMedia ? '<span class="tag text-[9.5px] py-0 px-1.5">Media</span>' : ""}
         </div>
         <button class="voice-remove interactive-btn" type="button" title="Remove sample" aria-label="Remove sample">
           <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
@@ -3411,8 +3501,8 @@ $("btnToggleRepliesPreview")?.addEventListener("click", () => {
   $("repliesPreviewList")?.classList.toggle("hidden", !repliesPreviewVisible);
   if ($("btnToggleRepliesPreview")) {
     $("btnToggleRepliesPreview").textContent = repliesPreviewVisible
-      ? "Hide samples"
-      : "Show samples";
+      ? "Hide"
+      : "Show";
     $("btnToggleRepliesPreview").setAttribute(
       "aria-expanded",
       String(repliesPreviewVisible),
@@ -3529,10 +3619,11 @@ $("btnScanReplies")?.addEventListener("click", async () => {
     $("repliesScanStatus").textContent = "Scanning replies on X…";
 
   try {
+    const replyLimit = typeof MAX_VOICE_REPLIES === "number" ? MAX_VOICE_REPLIES : 100;
     const response = await sendTabMessage(tab.id, {
       type: "START_SCAN",
       kind: "replies",
-      limit: 50,
+      limit: replyLimit,
     });
 
     if (response?.error) {
@@ -3554,13 +3645,16 @@ $("btnScanReplies")?.addEventListener("click", async () => {
         map.set(id, item);
       });
       response.posts.forEach((item) => {
-        if (map.size < 50) {
+        if (map.size < replyLimit) {
           map.set(item.id, item);
         }
       });
 
-      const updated = [...map.values()].slice(0, 50);
-      await chrome.storage.local.set({ adoptedReplies: updated });
+      const updated = [...map.values()].slice(0, replyLimit);
+      await chrome.storage.local.set({
+        adoptedReplies: updated,
+        repliesLastScannedAt: Date.now(),
+      });
 
       repliesPreviewVisible = true;
       $("repliesPreviewList")?.classList.remove("hidden");
@@ -3659,10 +3753,10 @@ function updateProfileView(profileText) {
     }
     if (editBtn) editBtn.classList.remove("hidden");
     if (meta) {
-      meta.className =
-        "badge-good px-2 py-0.5 text-[10px] font-medium shrink-0";
-      meta.innerHTML =
-        '<span class="w-1 h-1 rounded-full" style="background: var(--good)"></span>Active';
+      meta.className = "w-2 h-2 rounded-full shrink-0";
+      meta.style.background = "var(--good)";
+      meta.title = "Voice profile active";
+      meta.textContent = "";
     }
   } else {
     if (card) {
@@ -3671,17 +3765,18 @@ function updateProfileView(profileText) {
           <svg style="width:20px;height:20px;flex:none" class="t-faint mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
           </svg>
-          <span class="text-[11.5px] font-medium t-muted-strong">No voice profile synthesized yet</span>
-          <span class="text-[10px] t-faint max-w-[240px]">Adopt posts or replies first, then click 'Synthesize voice profile'.</span>
+          <span class="text-[11.5px] font-medium t-muted-strong">No voice profile built yet</span>
+          <span class="text-[10px] t-faint max-w-[240px]">Scan your X replies first, then click 'Build voice profile'.</span>
         </div>
       `;
       card.classList.add("empty");
     }
     if (editBtn) editBtn.classList.add("hidden");
     if (meta) {
-      meta.className =
-        "pill px-2 py-0.5 rounded-full text-[10px] font-medium t-muted shrink-0";
-      meta.textContent = "not built yet";
+      meta.className = "w-2 h-2 rounded-full shrink-0";
+      meta.style.background = "var(--warn)";
+      meta.title = "No voice profile built yet";
+      meta.textContent = "";
     }
   }
 
@@ -3742,6 +3837,8 @@ $("btnEditProfile")?.addEventListener("click", async () => {
     editBtn.focus();
     updateVoiceHeaderPill();
     await syncVoiceToCloud();
+    refreshVoiceStudio();
+    showToast("Voice profile saved ✓");
   } catch {
     showToast("Could not save your voice profile. Try again.");
   } finally {
@@ -3777,45 +3874,52 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
     status.innerHTML =
-      '<span class="voice-progress-track" aria-hidden="true"><span></span></span><span>Analyzing your replies, posts, and thinking notes. This can take a little while…</span>';
+      '<span class="voice-progress-track" aria-hidden="true"><span></span></span><span>Analyzing your replies and writing notes. This can take a little while…</span>';
     status.classList.add("voice-progress-status");
   }
 
   try {
     const data = await chrome.storage.local.get([
-      "adoptedPosts",
       "adoptedReplies",
-      "voicePosts",
       "voiceReplies",
       "voiceNotes",
       "customInstructions",
     ]);
 
-    const posts = data.adoptedPosts || data.voicePosts || [];
-    const replies = data.adoptedReplies || data.voiceReplies || [];
+    const replies = (data.adoptedReplies || data.voiceReplies || []).slice(
+      0,
+      MAX_VOICE_REPLIES,
+    );
 
-    if (posts.length + replies.length === 0) {
+    if (replies.length === 0) {
       throw new Error(
-        "Adopt posts or replies first before synthesizing profile.",
+        "Scan at least one reply first before building your profile.",
       );
     }
 
     const progress = status?.querySelector("span:last-child");
-    if (progress) progress.textContent = `Analyzing ${posts.length} posts and ${replies.length} replies. Your current profile stays active until the new one is ready.`;
+    if (progress) {
+      progress.textContent = `Analyzing ${replies.length} ${replies.length === 1 ? "reply" : "replies"}. Your current profile stays active until the new one is ready.`;
+    }
     const response = await new Promise((resolve, reject) => {
       chrome.runtime.sendMessage(
         {
           type: "ANALYZE_VOICE",
-          posts,
+          posts: [],
           replies,
           notes: data.voiceNotes ?? data.customInstructions ?? "",
-          includeReplyMemory,
+          includeReplyMemory: false,
         },
         (res) => {
           if (chrome.runtime.lastError)
             reject(new Error(chrome.runtime.lastError.message));
-          else if (res?.error) reject(new Error(res.error));
-          else resolve(res);
+          else if (res?.error) {
+            const msg =
+              typeof res.error === "string"
+                ? res.error
+                : res.error?.message || "Couldn't build your voice profile. Please retry.";
+            reject(new Error(msg));
+          } else resolve(res);
         },
       );
     });
@@ -3831,27 +3935,30 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
     if (!profile)
       throw new Error("Voice synthesis returned an empty profile. Try again.");
 
+    const builtNow = Date.now();
     await chrome.storage.local.set({
       voiceProfile: profile,
-      voiceProfileUpdatedAt: Date.now(),
+      voiceProfileUpdatedAt: builtNow,
+      voiceProfileBuiltAt: builtNow,
+      voiceProfileBuiltReplyCount: replies.length,
     });
     const synced = await syncVoiceToCloud();
 
     isEditingProfile = false;
     updateProfileView(profile);
-    updateVoiceFooter(posts.length, replies.length, true);
+    updateVoiceFooter(replies.length, true, false);
+    $("studioProfileStaleDot")?.classList.add("hidden");
+    $("voiceStaleBanner")?.classList.add("hidden");
+    $("profileVersionBadge")?.classList.add("hidden");
     if (status) {
       status.dataset.result = "success";
-      const saved = synced ? "Voice profile saved" : "Voice profile saved on this device";
-      const count = Number(response?.replyMemoryCount) || 0;
-      status.textContent = count
-        ? `${saved} with ${count} Reply Memory ${count === 1 ? "preference" : "preferences"}.`
-        : includeReplyMemory
-          ? `${saved}. No enabled Reply Memory preferences were included.`
-          : `${saved}.`;
+      const saved = synced
+        ? "Voice profile saved"
+        : "Voice profile saved on this device";
+      status.textContent = `${saved}.`;
       status.classList.remove("voice-progress-status");
     }
-    showToast("Voice profile synthesized ✓");
+    showToast("Voice profile built ✓");
     updateVoiceHeaderPill();
   } catch (err) {
     const message = err.message || "Failed to synthesize profile.";
@@ -3875,8 +3982,9 @@ $("btnBuildProfile")?.addEventListener("click", async () => {
       btn.disabled = false;
       btn.removeAttribute("aria-busy");
       btn.innerHTML =
-        '<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 10V3L4 14h7v7l9-11h-7z" /></svg><span>Synthesize voice profile</span>';
+        '<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 10V3L4 14h7v7l9-11h-7z" /></svg><span id="btnBuildProfileLabel">Rebuild voice profile</span>';
     }
+    refreshVoiceStudio();
   }
 });
 
@@ -3995,6 +4103,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
     changes.user_image_url
   ) {
     updateUsageBadge();
+    if (changes.clerk_token?.newValue || changes.authToken?.newValue || changes.token?.newValue) {
+      syncVoiceFromCloud({ force: true })
+        .then(async (changed) => {
+          if (!changed) return;
+          const fresh = await chrome.storage.local.get(["voiceProfile", "voiceProfileMarkdown"]);
+          applyVoiceHeaderPill(fresh?.voiceProfile || fresh?.voiceProfileMarkdown || "");
+        })
+        .catch(() => {});
+    }
   }
   if (changes.oneReplyShowInline) {
     renderInlineToggle(changes.oneReplyShowInline.newValue !== false);
@@ -4015,7 +4132,7 @@ async function initializePanel() {
     });
   }
 
-  switchStudioTab("posts");
+  switchStudioTab("replies");
   setupSegmentedHover();
 
   // Hydrate all local state + query active tab in parallel (~2-5ms, zero network block).

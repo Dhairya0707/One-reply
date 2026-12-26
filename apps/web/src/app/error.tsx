@@ -2,47 +2,38 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Alert } from "@/components/wensity/alert";
+import { DaylightShell } from "@/components/DaylightShell";
 import { Button } from "@/components/wensity/button";
-import { OneReplyMark } from "@/components/OneReplyMark";
 
 export default function GlobalError({
-  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
   return (
-    <div className="relative z-10 min-h-screen flex flex-col items-center justify-center px-4 py-12">
-      <div className="mb-8 flex items-center gap-2.5 text-[var(--fg)]">
-        <OneReplyMark size={20} />
-        <span className="font-display text-[16px] font-bold tracking-[-0.02em]">
-          OneReply
-        </span>
-      </div>
-
-      <div className="craft-frame frame-card w-full max-w-[480px]">
-        <div className="craft-inner p-6 space-y-5">
-          <Alert
-            variant="error"
-            title="Something went wrong"
-            description={
-              "An unexpected error stopped this page from loading. Try again, or return home."
-            }
-          />
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button type="button" variant="default" size="md" onClick={reset}>
+    <DaylightShell showFooterCta={false}>
+      <div className="subpage-wrap flex items-center justify-center py-20 sm:py-28">
+        <section className="subpage-card w-full max-w-[520px]">
+          <p className="font-mono text-[13px] font-semibold text-[#1657a5]">
+            ERROR
+          </p>
+          <h1 className="mt-2 !text-[32px] sm:!text-[36px] !leading-[1.1] !tracking-[-0.04em] text-[#112739]">
+            We could not load this page
+          </h1>
+          <p className="mt-3 text-[15.5px] leading-relaxed text-[#465d70]">
+            An unexpected error stopped this page from loading. Try again, or return to the homepage.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Button type="button" className="ink-btn" onClick={reset}>
               Try again
             </Button>
-            <Link href="/">
-              <Button variant="secondary" size="md">
-                Back to home
-              </Button>
+            <Link href="/" className="paper-btn">
+              Back to home
             </Link>
           </div>
-        </div>
+        </section>
       </div>
-    </div>
+    </DaylightShell>
   );
 }

@@ -1,6 +1,10 @@
 "use client";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8787").replace(/\/$/, "");
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  "http://localhost:8787"
+).replace(/\/$/, "");
 
 function formatApiError(data: unknown, status: number): string {
   if (data && typeof data === "object" && "error" in data) {

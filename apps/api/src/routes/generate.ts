@@ -244,6 +244,15 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
   const liveWebUsed = Boolean(webSearch?.used && webSearch.contextBlock);
   const promptVersion = body.mode === "auto" ? "generate-auto-v1" : "generate-v9";
 
+  const takeText = body.take?.trim() || "";
+  const effectiveAllowEmoji = takeText
+    ? (/\b(?:no|without|zero|remove|drop|strip)\s+(?:any\s+)?emojis?\b/i.test(takeText)
+        ? false
+        : /\b(?:add|use|include|with|put)\b[^.!?\n]*\bemojis?\b|\p{Extended_Pictographic}/iu.test(takeText)
+          ? true
+          : body.allowEmoji)
+    : body.allowEmoji;
+
   const { prompt, maxLen, isPostQuestion, allowQuestion } = assembleReplyPrompt({
     auto: body.mode === "auto",
     post: body.post,
@@ -270,7 +279,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
     tone: body.tone,
     style: body.style,
     length: body.length,
-    allowEmoji: body.allowEmoji,
+    allowEmoji: effectiveAllowEmoji,
     useMyVoice: body.useMyVoice,
     tactic: body.tactic,
     pitch: body.pitch,
@@ -318,7 +327,7 @@ generateRoute.post("/api/generate", clerkAuth, zValidator("json", generateSchema
       maxLen,
       userTake: body.take,
       takeIsInstruction: body.takeIsInstruction,
-      allowEmoji: body.allowEmoji,
+      allowEmoji: effectiveAllowEmoji,
       isPostQuestion,
       allowQuestion,
       regenerate: Boolean(body.previousDrafts?.length),

@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { compileMDX } from "next-mdx-remote/rsc";
 import { notFound } from "next/navigation";
-import { ArrowRight, Chrome, Sparkles } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
+import { ArrowRight, Chrome } from "lucide-react";
+import { DaylightShell } from "@/components/DaylightShell";
 import { BlogCover } from "@/components/BlogCover";
 import { getPost, getPosts, headingId } from "@/lib/blog";
 import { CHROME_WEB_STORE_URL } from "@/lib/chrome-store";
@@ -12,7 +11,6 @@ import { getSiteUrl } from "@/lib/site-url";
 import { BlogAnalytics } from "@/components/BlogAnalytics";
 import { LegalToc } from "@/components/LegalToc";
 import { Badge } from "@/components/wensity/badge";
-import { Button } from "@/components/wensity/button";
 import { ReadingProgress } from "@/components/blog/ReadingProgress";
 import { StyleExplorer } from "@/components/blog/StyleExplorer";
 import { InlineComposerShowcase } from "@/components/blog/InlineComposerShowcase";
@@ -179,11 +177,10 @@ export default async function ArticlePage({
   }
 
   return (
-    <div className="relative z-10 min-h-screen flex flex-col">
+    <DaylightShell showFooterCta={true}>
       <ReadingProgress />
-      <Navbar />
       <BlogAnalytics slug={slug} />
-      <main className="blog-shell article-shell flex-1">
+      <div className="blog-shell article-shell">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -230,75 +227,74 @@ export default async function ArticlePage({
           <article className="blog-prose">
             {content}
 
-            <div className="not-prose mt-12 craft-frame frame-master">
-              <div className="craft-inner p-6 sm:p-8 bg-[var(--accent-bg)] space-y-4">
-                <Badge variant="brand" size="sm" leftIcon={<Sparkles className="size-3" />}>
-                  Try OneReply
-                </Badge>
-                <h2 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--fg)]">
-                  Make your next reply your own.
-                </h2>
-                <p className="text-[15.5px] leading-relaxed text-[var(--muted-strong)] max-w-[54ch]">
-                  OneReply opens beside any X post, shapes a reply from your rough thought
-                  and Voice Studio profile, and leaves every posting decision with you.
-                </p>
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Button asChild variant="default" size="md">
-                    <a
-                      href={CHROME_WEB_STORE_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Chrome className="size-4" aria-hidden="true" />
-                      <span>Add to Chrome</span>
-                      <ArrowRight className="size-4" aria-hidden="true" />
-                    </a>
-                  </Button>
-                  <Button asChild variant="secondary" size="md">
-                    <Link href="/?source=blog#demo" data-blog-product>
-                      Try interactive demo
-                    </Link>
-                  </Button>
-                  <Button asChild variant="ghost" size="md">
-                    <Link href="/help">Installation guide</Link>
-                  </Button>
-                </div>
+            <div className="not-prose mt-12 subpage-card-tinted space-y-4">
+              <h2 className="!text-[24px] sm:!text-[28px] !leading-[1.15] !tracking-[-0.04em] text-[#112739]">
+                Make your next reply <em>your own.</em>
+              </h2>
+              <p className="text-[15.5px] leading-relaxed text-[#465d70] max-w-[54ch]">
+                OneReply opens beside any X post, shapes a reply from your rough thought
+                and Voice Studio profile, and leaves every posting decision with you.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <a
+                  href={CHROME_WEB_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ink-btn"
+                >
+                  <Chrome className="size-4" aria-hidden="true" />
+                  <span>Add to Chrome</span>
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </a>
+                <Link
+                  href="/?source=blog#demo"
+                  data-blog-product
+                  className="paper-btn"
+                >
+                  Try the live example
+                </Link>
+                <Link
+                  href="/help"
+                  className="inline-flex min-h-[46px] items-center px-3 text-[14.5px] font-medium text-[#465d70] transition-colors hover:text-[#112739]"
+                >
+                  Installation guide
+                </Link>
               </div>
             </div>
           </article>
 
           <aside className="article-aside">
-            <div className="article-toc space-y-6">
-              <LegalToc items={headings} />
+            <div className="article-toc space-y-5">
+              <div className="rounded-2xl border border-[#dce5ec] bg-[#fafcfe] p-4">
+                <LegalToc items={headings} />
+              </div>
 
-              <div className="hidden md:block craft-frame frame-card">
-                <div className="craft-inner p-4 space-y-3 bg-[var(--surface)]">
-                  <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--fg)]">
-                    <span className="size-2 rounded-full bg-[var(--good)]" />
-                    <span>No auto-posting</span>
-                  </div>
-                  <p className="text-[12.5px] leading-relaxed text-[var(--muted-foreground)]">
-                    20 free AI actions per day. Works inside Chrome on x.com and twitter.com.
-                  </p>
-                  <div className="flex flex-col gap-1.5 pt-0.5">
-                    <a
-                      href={CHROME_WEB_STORE_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      <span>Add to Chrome</span>
-                      <ArrowRight size={14} />
-                    </a>
-                    <Link
-                      href="/?source=blog#demo"
-                      data-blog-product
-                      className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted-strong)] hover:text-[var(--fg)]"
-                    >
-                      <span>Try the interactive demo</span>
-                      <ArrowRight size={13} />
-                    </Link>
-                  </div>
+              <div className="hidden md:block rounded-2xl border border-[#dce5ec] bg-white p-4 space-y-3">
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-[#112739]">
+                  <span className="size-2 rounded-full bg-[#0f766e]" />
+                  <span>No auto-posting</span>
+                </div>
+                <p className="text-[13px] leading-relaxed text-[#465d70]">
+                  20 free replies per UTC day with personal Voice Studio included. Works in Chrome on x.com.
+                </p>
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  <a
+                    href={CHROME_WEB_STORE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#1657a5] hover:underline"
+                  >
+                    <span>Add to Chrome</span>
+                    <ArrowRight size={14} />
+                  </a>
+                  <Link
+                    href="/?source=blog#demo"
+                    data-blog-product
+                    className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#465d70] hover:text-[#112739]"
+                  >
+                    <span>Try the live example</span>
+                    <ArrowRight size={13} />
+                  </Link>
                 </div>
               </div>
             </div>
@@ -344,8 +340,7 @@ export default async function ArticlePage({
             </div>
           </section>
         ) : null}
-      </main>
-      <Footer />
-    </div>
+      </div>
+    </DaylightShell>
   );
 }

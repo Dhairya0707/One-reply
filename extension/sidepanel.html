@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="onereply-web-app-url" content="https://onereply.cc.cd" />
+    <meta name="onereply-web-app-url" content="http://localhost:3000" />
     <title>OneReply</title>
     <link rel="preconnect" href="https://api.fontshare.com" />
     <link
@@ -57,7 +57,7 @@
                 aria-expanded="false"
                 aria-controls="account-sheet"
                 class="avatar interactive-btn relative w-7 h-7 rounded-[8px] text-[12px] shrink-0 cursor-pointer"
-                style="background: #4f46e5"
+                style="background: #112739"
               >
                 <img
                   id="account-avatar-img"
@@ -192,7 +192,7 @@
                     <div
                       id="author-avatar"
                       class="avatar w-7 h-7 text-[12px] shrink-0 overflow-hidden"
-                      style="background: #6366f1"
+                      style="background: #1657a5"
                     >
                       P
                     </div>
@@ -423,32 +423,40 @@
                   <h2 id="notice-title" class="display" aria-live="polite">Checking the active tab…</h2>
                   <p id="notice-sub" class="t-muted"></p>
 
+                  <!-- Creator upgrade card when Free daily allowance reaches 0 -->
+                  <div id="notice-upgrade-card" class="notice-upgrade-card hidden" aria-label="Creator plan">
+                    <div class="notice-upgrade-head">
+                      <div>
+                        <div class="notice-upgrade-name">Creator</div>
+                        <div class="notice-upgrade-price">
+                          <strong>$4.99</strong><span>/ month</span>
+                        </div>
+                      </div>
+                      <span class="notice-upgrade-badge">25× Free</span>
+                    </div>
+                    <ul class="notice-upgrade-list">
+                      <li>
+                        <span class="notice-upgrade-check" aria-hidden="true">✓</span>
+                        <span><strong>500</strong> replies per day</span>
+                      </li>
+                      <li>
+                        <span class="notice-upgrade-check" aria-hidden="true">✓</span>
+                        <span><strong>Image &amp; screenshot</strong> context</span>
+                      </li>
+                      <li>
+                        <span class="notice-upgrade-check" aria-hidden="true">✓</span>
+                        <span>Full Voice Studio &amp; high-volume refinements</span>
+                      </li>
+                    </ul>
+                    <div id="notice-upgrade-reset" class="notice-upgrade-reset">
+                      Free limit resets at midnight UTC
+                    </div>
+                  </div>
+
                   <!-- Detected background X tabs -->
                   <div id="notice-open-tabs" class="notice-open-tabs hidden">
                     <div class="notice-section-label">Open on X</div>
                     <div id="notice-open-tabs-list" class="notice-open-tabs-list"></div>
-                  </div>
-
-                  <!-- Interactive Tone Sandbox -->
-                  <div id="notice-demo" class="notice-demo hidden">
-                    <div class="notice-demo-post">
-                      <span class="notice-demo-avatar" aria-hidden="true">S</span>
-                      <div class="notice-demo-post-copy">
-                        <div class="notice-demo-meta">
-                          <span class="notice-demo-author">@shipfast</span>
-                          <span class="notice-demo-tag">Sample</span>
-                        </div>
-                        <p>Shipped v2 at 2am. Zero bugs so far.</p>
-                      </div>
-                    </div>
-                    <div class="notice-demo-divider" aria-hidden="true"></div>
-                    <div class="notice-demo-tabs" role="tablist" aria-label="Preview reply tone">
-                      <button type="button" class="notice-demo-tab is-active" data-demo-tone="casual" role="tab" aria-selected="true">Casual</button>
-                      <button type="button" class="notice-demo-tab" data-demo-tone="witty" role="tab" aria-selected="false">Witty</button>
-                      <button type="button" class="notice-demo-tab" data-demo-tone="bold" role="tab" aria-selected="false">Bold</button>
-                      <button type="button" class="notice-demo-tab" data-demo-tone="question" role="tab" aria-selected="false">Question</button>
-                    </div>
-                    <p id="notice-demo-reply" class="notice-demo-reply" aria-live="polite">Give it five minutes before production wakes up.</p>
                   </div>
 
                   <div class="notice-actions">
@@ -470,12 +478,6 @@
                     >
                       Paste token
                     </button>
-                  </div>
-
-                  <div id="notice-quick-links" class="notice-quick-links hidden" aria-label="Quick X destinations">
-                    <button type="button" class="notice-quick-pill" data-x-url="https://x.com/home">For You</button>
-                    <button type="button" class="notice-quick-pill" data-x-url="https://x.com/notifications">Mentions</button>
-                    <button type="button" class="notice-quick-pill" data-x-url="https://x.com/i/bookmarks">Bookmarks</button>
                   </div>
                 </div>
               </div>
@@ -606,6 +608,67 @@
                     class="refine-chip interactive-btn shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium cursor-pointer"
                   >
                     + Question
+                  </button>
+                </div>
+              </div>
+
+              <!-- Angle / Edit Instruction Input (integrated inside Draft card) -->
+              <div id="draft-steer-wrap" class="draft-steer-wrap relative px-3 py-2.5 hairline-t shrink-0">
+                <!-- Contextual Angle Suggestions Tray -->
+                <div
+                  id="angle-suggestions-tray"
+                  class="hidden angle-tray absolute bottom-full left-3 right-3 mb-2 p-2.5 transition-all duration-200 z-20"
+                >
+                  <div class="flex items-center justify-between text-[10px] mb-1.5 px-0.5 gap-2">
+                    <span id="angle-tray-title" class="t-muted-strong font-medium truncate"
+                      >Quick angle or constraint</span
+                    >
+                    <span id="angle-tray-hint" class="font-mono-num text-[11px] t-faint shrink-0"
+                      >Enter · ⇧↵ line</span
+                    >
+                  </div>
+                  <div id="angle-chips-list" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <div id="angle-bar" class="angle-bar flex items-center gap-2 px-3 py-1.5">
+                  <svg
+                    class="w-3.5 h-3.5 t-accent shrink-0"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                    />
+                  </svg>
+                  <textarea
+                    id="angle-input"
+                    rows="1"
+                    aria-label="Draft instructions"
+                    placeholder="Add your take (optional)"
+                    class="angle-input w-full text-[13px] leading-[1.45] resize-none overflow-hidden focus:outline-none placeholder:whitespace-nowrap placeholder:truncate max-h-[72px] self-center"
+                  ></textarea>
+                  <button
+                    id="angle-submit"
+                    type="button"
+                    title="Apply angle (Enter)"
+                    aria-label="Apply angle"
+                    class="tile interactive-btn w-7 h-7 rounded-[8px] shrink-0 t-muted-strong cursor-pointer"
+                  >
+                    <svg
+                      class="w-3 h-3"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.9"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M5 12h14M12 5l7 7-7 7" />
+                    </svg>
                   </button>
                 </div>
               </div>
@@ -744,67 +807,6 @@
               </svg>
             </button>
           </div>
-
-          <!-- Angle Steering Bar -->
-          <div class="relative">
-            <!-- Contextual Angle Suggestions Tray -->
-            <div
-              id="angle-suggestions-tray"
-              class="hidden angle-tray absolute bottom-full left-0 right-0 mb-2 p-2.5 transition-all duration-200 z-20"
-            >
-              <div class="flex items-center justify-between text-[10px] mb-1.5 px-0.5 gap-2">
-                <span id="angle-tray-title" class="t-muted-strong font-medium truncate"
-                  >Quick angle or constraint</span
-                >
-                <span id="angle-tray-hint" class="font-mono-num text-[12px] t-faint shrink-0"
-                  >Enter · ⇧↵ line</span
-                >
-              </div>
-              <div id="angle-chips-list" class="flex flex-wrap gap-1.5"></div>
-            </div>
-
-            <div id="angle-bar" class="angle-bar flex items-center gap-2 px-3.5 py-2">
-              <svg
-                class="w-3.5 h-3.5 t-accent shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path
-                  d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                />
-              </svg>
-              <textarea
-                id="angle-input"
-                rows="1"
-                aria-label="Draft instructions"
-                placeholder="Add your take (optional)"
-                class="angle-input w-full text-[13.5px] leading-[1.5] resize-none overflow-hidden focus:outline-none placeholder:whitespace-nowrap placeholder:truncate max-h-[72px] self-center"
-              ></textarea>
-              <button
-                id="angle-submit"
-                type="button"
-                title="Apply angle (Enter)"
-                aria-label="Apply angle"
-                class="tile interactive-btn w-7 h-7 rounded-[8px] shrink-0 t-muted-strong cursor-pointer"
-              >
-                <svg
-                  class="w-3 h-3"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  stroke-width="1.9"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
-              </button>
-            </div>
-          </div>
         </footer>
       </div>
 
@@ -819,7 +821,7 @@
               id="btnBackToReply"
               type="button"
               title="Return to Draft (Esc)"
-              class="pill interactive-btn flex items-center h-7 gap-1 px-2.5 rounded-[8px] text-[12px] font-medium t-muted-strong cursor-pointer shrink-0"
+              class="pill interactive-btn flex items-center h-7 gap-1 px-2 rounded-[8px] text-[12px] font-medium t-muted-strong cursor-pointer shrink-0"
             >
               <svg
                 class="w-3.5 h-3.5"
@@ -834,47 +836,34 @@
               </svg>
               <span>Draft</span>
             </button>
-            <div class="flex items-center gap-1.5 min-w-0 ml-1">
-              <span class="display text-[14px] font-bold truncate t-fg">Voice Studio</span>
-              <span id="profileMeta" class="badge-good px-2 py-0.5 text-[10px] font-medium shrink-0">
-                <span class="w-1 h-1 rounded-full" style="background: var(--good)"></span>
-                Active
+            <div class="flex items-center gap-1.5 shrink-0 ml-0.5">
+              <span class="display text-[14px] font-bold whitespace-nowrap t-fg">Voice Studio</span>
+              <span id="profileMeta" class="badge-good px-1.5 py-0.5 text-[10px] font-medium shrink-0" title="Voice profile status">
+                <span class="w-1.5 h-1.5 rounded-full" style="background: var(--good)"></span>
               </span>
             </div>
           </div>
 
-          <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center min-w-0 shrink">
             <span
               id="studioHandleBadge"
-              class="pill px-2.5 py-1 rounded-[8px] font-mono-num text-[12px] t-muted"
+              class="pill px-2 py-1 rounded-[8px] font-mono-num text-[11.5px] t-muted max-w-[116px] truncate"
             >@user</span>
           </div>
         </header>
 
-        <!-- 2. SEGMENTED TABS (Posts / Replies / Profile) -->
-        <div class="px-4 pt-1 pb-2 shrink-0">
-          <div id="seg-studio" class="seg studio-seg grid-cols-3" role="tablist" aria-label="Voice profile sections">
+        <!-- 2. SEGMENTED TABS (Replies / Profile) -->
+        <div class="px-3.5 pt-1 pb-2 shrink-0">
+          <div id="seg-studio" class="seg studio-seg grid-cols-2" role="tablist" aria-label="Voice profile sections">
             <div id="studio-seg-indicator" class="seg-indicator"></div>
             <div class="seg-hover-box"></div>
-            <button
-              id="studioTabPosts"
-              type="button"
-              data-studio-tab="posts"
-              data-active="true"
-              role="tab"
-              aria-selected="true"
-              class="seg-btn interactive-btn py-1.5 text-[12px] flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <span>Posts</span>
-              <span id="studioPostsCount" class="v-count">0</span>
-            </button>
             <button
               id="studioTabReplies"
               type="button"
               data-studio-tab="replies"
-              data-active="false"
+              data-active="true"
               role="tab"
-              aria-selected="false"
+              aria-selected="true"
               class="seg-btn interactive-btn py-1.5 text-[12px] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>Replies</span>
@@ -890,121 +879,49 @@
               class="seg-btn interactive-btn py-1.5 text-[12px] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>Profile</span>
+              <span
+                id="studioProfileStaleDot"
+                class="hidden w-1.5 h-1.5 rounded-full shrink-0"
+                style="background: var(--warn)"
+                title="New replies scanned since last build"
+              ></span>
             </button>
           </div>
         </div>
 
         <!-- 3. SCROLLABLE PANELS CONTAINER -->
-        <div class="flex-1 min-h-0 flex flex-col px-4 pt-1 pb-2 gap-3 overflow-y-auto no-scrollbar">
-          <!-- PANEL A: ORIGINAL POSTS -->
-          <div id="studioPosts" class="track-panel flex flex-col gap-3" role="tabpanel">
+        <div class="flex-1 min-h-0 flex flex-col px-3.5 pt-1 pb-6 gap-3 overflow-y-auto no-scrollbar">
+          <!-- PANEL A: REPLIES -->
+          <div id="studioReplies" class="track-panel flex flex-col gap-3" role="tabpanel">
             <div class="craft-frame frame-card">
               <div class="craft-inner rounded-[15px] p-3.5 space-y-3">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">
-                    <h2 class="display text-[13px] font-semibold t-fg">Your original posts</h2>
-                    <p class="text-[12px] t-muted mt-0.5 leading-snug">
-                      Vocabulary, rhythm and how you frame a topic.
+                    <h2 class="display text-[13.5px] font-semibold t-fg">Your replies on X</h2>
+                    <p class="text-[11.5px] t-muted mt-0.5 leading-snug">
+                      Scan up to 100 replies so drafts match how you talk in threads.
                     </p>
                   </div>
-                  <span id="postsCountBadge" class="pill font-mono-num text-[12px] font-semibold px-2 py-0.5 rounded-full shrink-0">0 / 40</span>
+                  <span id="repliesCountBadge" class="font-mono-num text-[11.5px] font-semibold px-2 py-0.5 rounded-[7px] bg-[var(--soft-bg)] border border-[var(--border)] t-fg shrink-0">0 / 100</span>
                 </div>
 
-                <!-- Guard Status Banner -->
-                <div class="voice-banner">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span id="trackADot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--warn)"></span>
-                    <span id="trackAText" class="text-[12px] t-muted truncate">Open X Profile Posts to scan</span>
-                  </div>
-                  <button
-                    id="btnNavPosts"
-                    type="button"
-                    class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[12px] font-semibold cursor-pointer shrink-0"
-                  >
-                    Open posts
-                  </button>
+                <!-- Coverage progress bar -->
+                <div class="voice-progress" aria-hidden="true">
+                  <span id="repliesProgressFill" style="width: 0%"></span>
                 </div>
 
-                <!-- Scan Actions -->
-                <div class="flex items-center gap-2">
-                  <button
-                    id="btnScanPosts"
-                    type="button"
-                    disabled
-                    class="btn-primary interactive-btn flex-1 h-9 rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4 4v5h.582m15.356 2A8 8 0 004.582 9m0 0H9m11 11v-5h-.58m0 0a8 8 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                    <span>Scan posts</span>
-                  </button>
-                  <button
-                    id="btnClearPosts"
-                    type="button"
-                    title="Clear all adopted posts"
-                    class="tile interactive-btn h-9 px-3 rounded-[10px] text-[11.5px] font-medium t-muted cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                </div>
-
-                <div id="postsScanStatus" role="status" aria-live="polite" class="font-mono-num text-[12px] t-faint min-h-[14px] leading-tight"></div>
-              </div>
-            </div>
-
-            <!-- Adopted Posts Section (Craft Card) -->
-            <section id="postsPreviewContainer" class="craft-frame frame-card hidden">
-              <div class="craft-inner rounded-[15px]">
-                <div class="flex items-center justify-between px-3.5 py-2.5">
-                  <div class="flex items-center gap-1.5">
-                    <span class="text-[11.5px] font-medium t-muted-strong">Adopted posts</span>
-                    <span id="postsPreviewCount" class="tag">0</span>
-                  </div>
-                  <button
-                    id="btnTogglePostsPreview"
-                    type="button"
-                    class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium cursor-pointer"
-                  >
-                    Hide samples
-                  </button>
-                </div>
-                <div class="hairline-t"></div>
-                <div class="p-2">
-                  <div id="postsPreviewList" class="space-y-1.5 max-h-[260px] overflow-y-auto no-scrollbar"></div>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <!-- PANEL B: REPLIES -->
-          <div id="studioReplies" class="track-panel hidden flex flex-col gap-3" role="tabpanel">
-            <div class="craft-frame frame-card">
-              <div class="craft-inner rounded-[15px] p-3.5 space-y-3">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <h2 class="display text-[13px] font-semibold t-fg">Your replies</h2>
-                      <span class="tag" style="color: var(--warn)">Primary signal</span>
-                    </div>
-                    <p class="text-[12px] t-muted mt-0.5 leading-snug">
-                      Reply length, openers, punctuation habits and tone.
-                    </p>
-                  </div>
-                  <span id="repliesCountBadge" class="pill font-mono-num text-[12px] font-semibold px-2 py-0.5 rounded-full shrink-0">0 / 50</span>
-                </div>
-
-                <!-- Guard Status Banner -->
-                <div class="voice-banner">
+                <!-- Guard Readiness Row (flat inline, no nested box) -->
+                <div class="voice-guard-row">
                   <div class="flex items-center gap-2 min-w-0">
                     <span id="trackBDot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--warn)"></span>
-                    <span id="trackBText" class="text-[12px] t-muted truncate">Switch to X Profile Replies to scan</span>
+                    <span id="trackBText" class="text-[11.5px] t-muted truncate">Open your X Profile Replies to scan</span>
                   </div>
                   <button
                     id="btnNavReplies"
                     type="button"
-                    class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[12px] font-semibold cursor-pointer shrink-0"
+                    class="voice-inline-link shrink-0"
                   >
-                    Open replies
+                    Open X ↗
                   </button>
                 </div>
 
@@ -1014,7 +931,7 @@
                     id="btnScanReplies"
                     type="button"
                     disabled
-                    class="btn-primary interactive-btn flex-1 h-9 rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    class="btn-primary interactive-btn flex-1 h-9 rounded-[9px] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M4 4v5h.582m15.356 2A8 8 0 004.582 9m0 0H9m11 11v-5h-.58m0 0a8 8 0 01-15.357-2m15.357 2H15" />
@@ -1025,77 +942,85 @@
                     id="btnClearReplies"
                     type="button"
                     title="Clear all adopted replies"
-                    class="tile interactive-btn h-9 px-3 rounded-[10px] text-[11.5px] font-medium t-muted cursor-pointer"
+                    class="tile interactive-btn h-9 px-3 rounded-[9px] text-[11.5px] font-medium t-muted cursor-pointer"
                   >
                     Clear
                   </button>
                 </div>
 
-                <div id="repliesScanStatus" role="status" aria-live="polite" class="font-mono-num text-[12px] t-faint min-h-[14px] leading-tight"></div>
+                <!-- Guided Next Step -> Tab 2 (Profile) -->
+                <button
+                  id="btnContinueToProfile"
+                  type="button"
+                  class="hidden btn-primary interactive-btn w-full h-9 rounded-[9px] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span id="btnContinueToProfileLabel">Continue to Profile</span>
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 12h14M12 5l7 7-7 7" />
+                  </svg>
+                </button>
+
+                <div id="repliesScanStatus" role="status" aria-live="polite" class="voice-status-note font-mono-num text-[11.5px] t-faint leading-snug"></div>
               </div>
             </div>
 
-            <!-- Adopted Replies Section (Craft Card) -->
+            <!-- Adopted Replies Section (Clean Hairline List) -->
             <section id="repliesPreviewContainer" class="craft-frame frame-card hidden">
-              <div class="craft-inner rounded-[15px]">
+              <div class="craft-inner rounded-[12px]">
                 <div class="flex items-center justify-between px-3.5 py-2.5">
-                  <div class="flex items-center gap-1.5">
-                    <span class="text-[11.5px] font-medium t-muted-strong">Adopted replies</span>
-                    <span id="repliesPreviewCount" class="tag">0</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[12px] font-semibold t-fg">Captured samples</span>
+                    <span id="repliesPreviewCount" class="font-mono-num text-[11px] t-faint">0 / 100</span>
                   </div>
                   <button
                     id="btnToggleRepliesPreview"
                     type="button"
-                    class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium cursor-pointer"
+                    class="voice-inline-link"
                   >
-                    Hide samples
+                    Hide
                   </button>
                 </div>
-                <div class="hairline-t"></div>
-                <div class="p-2">
-                  <div id="repliesPreviewList" class="space-y-1.5 max-h-[260px] overflow-y-auto no-scrollbar"></div>
-                </div>
+                <div id="repliesPreviewList" class="voice-samples-list max-h-[290px] overflow-y-auto no-scrollbar"></div>
               </div>
             </section>
           </div>
 
-          <!-- PANEL C: PROFILE & RULES -->
+          <!-- PANEL B: PROFILE & RULES -->
           <div id="studioProfile" class="track-panel hidden flex flex-col gap-3" role="tabpanel">
-            <div class="grid grid-cols-2 gap-1.5">
-              <div class="voice-stat">
-                <div class="voice-stat-inner">
-                  <div id="voice-stat-posts" class="voice-stat-value">0</div>
-                  <div class="voice-stat-label">Posts</div>
-                </div>
+            <div class="voice-summary-bar">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-[12px] t-muted">Adopted replies</span>
+                <span id="voice-stat-replies" class="font-mono-num text-[12.5px] font-semibold t-fg">0 / 100</span>
               </div>
-              <div class="voice-stat">
-                <div class="voice-stat-inner">
-                  <div id="voice-stat-replies" class="voice-stat-value">0</div>
-                  <div class="voice-stat-label">Replies</div>
-                </div>
-              </div>
+              <button
+                id="btnGoScanReplies"
+                type="button"
+                class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[12px] font-medium cursor-pointer shrink-0"
+              >
+                Scan replies
+              </button>
             </div>
 
             <div class="craft-frame frame-card">
               <div class="craft-inner rounded-[15px] p-3.5 space-y-3">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">
-                    <h2 class="display text-[13px] font-semibold t-fg">Your voice and approach</h2>
+                    <h2 class="display text-[13px] font-semibold t-fg">Your voice profile</h2>
                     <p class="text-[12px] t-muted mt-0.5 leading-snug">
-                      Looks for patterns in your posts, replies and notes to help drafts sound like you and reflect how you approach a conversation.
+                      Builds clear writing rules from your replies and notes so drafts match your rhythm.
                     </p>
                   </div>
                 </div>
 
-                <div class="voice-memory-option" hidden inert>
-                  <label class="voice-memory-label">
-                    <input id="voice-include-reply-memory" type="checkbox" aria-describedby="voice-memory-help">
-                    Include Reply Memory
-                  </label>
-                  <button id="voice-review-reply-memory" type="button" class="voice-memory-review">Review preferences</button>
-                  <p id="voice-memory-help" class="voice-memory-help">
-                    Uses your enabled preferences. Edit or rebuild the saved voice profile to remove their influence later.
-                  </p>
+                <!-- Stale profile notice when newer replies were scanned -->
+                <div id="voiceStaleBanner" class="voice-stale-banner hidden" role="status">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0 mt-1" style="background: var(--warn)"></span>
+                  <div class="min-w-0">
+                    <div class="text-[11.5px] font-semibold t-fg">New replies scanned since last build</div>
+                    <p id="voiceStaleText" class="text-[11px] t-muted mt-0.5 leading-snug">
+                      Your saved profile is from an earlier scan. Rebuild when ready to include your latest replies.
+                    </p>
+                  </div>
                 </div>
 
                 <button
@@ -1107,7 +1032,7 @@
                   <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M13 10V3L4 14h7v7l9-11h-7z" />
                   </svg>
-                  <span>Synthesize voice profile</span>
+                  <span id="btnBuildProfileLabel">Build voice profile</span>
                 </button>
 
                 <div id="buildProfileStatus" role="status" aria-live="polite" class="font-mono-num text-[12px] t-faint min-h-[14px] leading-tight"></div>
@@ -1117,8 +1042,11 @@
             <!-- Voice Profile Display / Edit Card -->
             <div class="craft-frame frame-card">
               <div class="craft-inner rounded-[15px] p-3.5 space-y-2.5">
-                <div class="flex items-center justify-between">
-                  <label class="text-[11.5px] font-medium t-muted-strong">Your voice profile</label>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <label class="text-[11.5px] font-medium t-muted-strong">Saved voice rules</label>
+                    <span id="profileVersionBadge" class="voice-prev-badge hidden">Previous version</span>
+                  </div>
                   <div class="flex items-center gap-1.5">
                     <button id="btnCancelProfileEdit" type="button" hidden
                       class="btn-ghost interactive-btn px-2 py-0.5 rounded-[6px] text-[12px] font-semibold cursor-pointer">Cancel</button>
@@ -1134,9 +1062,9 @@
 
                 <div
                   id="profileViewCard"
-                  class="voice-item empty text-[11.5px] leading-relaxed t-muted select-text max-h-[260px] overflow-y-auto no-scrollbar font-sans"
+                  class="voice-profile-box empty text-[12px] leading-relaxed t-muted select-text max-h-[260px] overflow-y-auto no-scrollbar font-sans"
                 >
-                  Click 'Synthesize voice profile' once you have adopted posts or replies…
+                  Scan your replies, then click 'Build voice profile'…
                 </div>
 
                 <textarea
@@ -1154,17 +1082,17 @@
             <div class="craft-frame frame-card">
               <div class="craft-inner rounded-[15px] p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between">
-                  <label for="txtVoiceNotes" class="text-[11.5px] font-medium t-muted-strong">How you think and write</label>
+                  <label for="txtVoiceNotes" class="text-[11.5px] font-medium t-muted-strong">Extra writing notes</label>
                   <span id="saveRulesFeedback" class="text-[12px] t-good font-medium"></span>
                 </div>
                 <p class="text-[12px] t-faint leading-snug">
-                  Share your principles, how you make decisions, and writing examples from anywhere. These help shape your profile when you rebuild it.
+                  Add principles, phrasing preferences, or examples you want included when rebuilding your profile.
                 </p>
                 <textarea
                   id="txtVoiceNotes"
-                  rows="7"
+                  rows="6"
                   maxlength="5000"
-                  placeholder="What do you notice first? What makes you agree or disagree? What evidence do you trust? Paste examples or rough notes here…"
+                  placeholder="What do you notice first? Words you avoid? Paste rough notes or examples here…"
                   class="voice-field"
                 ></textarea>
                 <div class="flex items-center justify-between">
@@ -1183,11 +1111,11 @@
         </div>
 
         <!-- 4. VOICE STUDIO GROUNDED FOOTER -->
-        <footer class="px-4 pt-1.5 pb-3 shrink-0">
+        <footer class="voice-studio-footer px-3.5 pt-2.5 pb-3 shrink-0">
           <div class="flex items-center gap-2">
             <div class="pill flex items-center h-8 gap-1.5 px-3 rounded-[10px] text-[12px] t-muted min-w-0 flex-1">
               <span id="voice-footer-dot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--good)"></span>
-              <span id="voice-footer-label" class="truncate font-mono-num">0 posts · 0 replies</span>
+              <span id="voice-footer-label" class="truncate font-mono-num">0 replies · No profile yet</span>
             </div>
             <button
               id="btnBackToReplyBottom"
@@ -1642,66 +1570,16 @@
                 <div><div class="text-[12px] font-medium t-fg">Show inline OneReply button</div><div class="text-[11px] t-muted">Add a quick action to X posts</div></div>
                 <button id="btn-toggle-inline" type="button" aria-pressed="true" class="feat-toggle feat interactive-btn px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer shrink-0">On</button>
               </div>
-              <details id="reply-memory" class="memory-settings">
-                <summary class="memory-heading">
-                  <span class="memory-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M6 19V5a2 2 0 0 1 2-2h10v18H8a2 2 0 1 1 0-4h10M10 7h4m-4 4h4"/>
-                    </svg>
-                  </span>
-                  <span class="memory-heading-text">
-                    <span class="memory-heading-title">Saved preferences</span>
-                    <span class="memory-heading-sub">Reply Memory is paused. Review or clear old preferences.</span>
-                  </span>
-                  <span hidden id="memory-summary-state" class="memory-badge" data-state="off">Off</span>
-                  <svg class="memory-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              <details class="token-disclosure pt-2 border-t border-[var(--border)]">
+                <summary class="flex items-center justify-between text-[12px] font-medium t-muted cursor-pointer select-none py-1">
+                  <span>Manual session token</span>
+                  <svg class="w-3.5 h-3.5 t-faint transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </summary>
-                <div class="memory-body">
-                  <div id="memory-controls" hidden>
-                    <div class="memory-switch-row">
-                      <div>
-                        <div id="memory-toggle-label" class="memory-label">Personalize replies</div>
-                        <p id="memory-toggle-help" class="memory-muted">Use saved preferences and learn from repeated style feedback.</p>
-                      </div>
-                      <button id="memory-enabled" type="button" aria-pressed="false" aria-labelledby="memory-toggle-label" aria-describedby="memory-toggle-help" class="memory-toggle interactive-btn"><span class="memory-toggle-dot" aria-hidden="true"></span><span class="memory-toggle-text">Off</span></button>
-                    </div>
-                    <div class="memory-switch-row memory-note-learning">
-                      <div>
-                        <div id="memory-notes-label" class="memory-label">Learn from feedback notes</div>
-                        <p id="memory-notes-help" class="memory-muted">Share notes you submit with our AI provider to discover writing preferences. Requires personalization.</p>
-                      </div>
-                      <button id="memory-learn-notes" type="button" aria-pressed="false" aria-labelledby="memory-notes-label" aria-describedby="memory-notes-help" class="memory-toggle interactive-btn"><span class="memory-toggle-dot" aria-hidden="true"></span><span class="memory-toggle-text">Off</span></button>
-                    </div>
-                    <div class="memory-list-heading">
-                      <span class="memory-label">Saved preferences</span>
-                      <span id="memory-count" class="memory-count"></span>
-                    </div>
-                    <div id="memory-list"></div>
-                    <form id="memory-add" class="memory-form">
-                      <label for="memory-preference" class="memory-form-label">New preference</label>
-                      <input id="memory-preference" class="memory-input" maxlength="160" required placeholder="e.g. Keep replies concise">
-                      <button class="memory-action btn-primary interactive-btn" type="submit">Add</button>
-                    </form>
-                    <p class="memory-muted memory-disclosure">When enabled, relevant preferences are shared with our AI providers when you request a reply.</p>
-                    <button id="memory-clear" type="button" class="memory-clear">Clear preferences</button>
-                  </div>
-                  <div class="memory-status-row">
-                    <span id="memory-state" role="status"></span>
-                    <button id="memory-retry" type="button" class="memory-action btn-ghost" hidden>Retry</button>
-                  </div>
-                </div>
-              </details>
-              <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
-                <label
-                  for="input-manual-token"
-                  class="block text-[12px] font-medium t-muted"
-                >
-                  Paste session token from Dashboard
-                </label>
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 pt-2">
                   <input
                     id="input-manual-token"
                     type="password"
+                    aria-label="Paste session token from Dashboard"
                     placeholder="onereply_ext_... or eyJ..."
                     autocomplete="off"
                     spellcheck="false"
@@ -1715,7 +1593,7 @@
                     Connect
                   </button>
                 </div>
-              </div>
+              </details>
               <button
                 id="btn-sign-out"
                 type="button"

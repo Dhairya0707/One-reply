@@ -263,3 +263,93 @@ test("Enhance uses Qwen when GPT-OSS 20B is rate limited", async t => {
   assert.deepEqual(models, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]);
   assert.equal((await response.json()).text, "This is my draft.");
 });
+
+test("Enhance enforces 280-char ceiling on standard drafts and forwards previousDrafts on retry", async t => {
+  let sentPrompt = "";
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    sentPrompt = JSON.stringify(JSON.parse(init.body).messages);
+    return Response.json({ choices: [{ message: { content: "Fresh punchy variation." } }] });
+  });
+  const init = request("retry_user", "retry-1", "Original short draft");
+  init.body = JSON.stringify({
+    draft: "Original short draft",
+    action: "witty",
+    previousDrafts: ["First witty take."],
+  });
+  const response = await app.request("/api/enhance", init, {
+    ENVIRONMENT: "test", GROQ_API_KEY: "gsk_mock", ENHANCEMENT_GROQ_MODEL: "openai/gpt-oss-20b",
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).text, "Fresh punchy variation.");
+  assert.match(sentPrompt, /under 280 characters/);
+  assert.match(sentPrompt, /First witty take/);
+});
+
+test("Stripping banned handshake emoji removes its skin-tone modifier cleanly without leaving an orphan square", async t => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ choices: [{ message: { content: "google takes their time 🤝🏻" } }] })
+  );
+  const init = request("emoji_user", "emoji-1");
+  init.body = JSON.stringify({ post: "Would you try Gemini Bots?", take: "say google is late but best" });
+  const res = await app.request("/api/generate", init, { ENVIRONMENT: "test", GROQ_API_KEY: "gsk_mock" });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).text, "google takes their time");
+});
+
+test("Refine retry avoids repeating previousDrafts and performs a diversity retry if verbatim duplicate occurs", async t => {
+  const prompts = [];
+  const outputs = ["Same refined take.", "Fresh refined angle."];
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    prompts.push(JSON.stringify(JSON.parse(init.body).messages));
+    return Response.json({ choices: [{ message: { content: outputs.shift() } }] });
+  });
+  const init = request("refine_retry_user", "refine-retry-1");
+  init.body = JSON.stringify({
+    draft: "Original draft",
+    action: "custom",
+    take: "punchier",
+    post: "Shipping v2",
+    previousDrafts: ["Original draft", "Same refined take."],
+  });
+  const res = await app.request("/api/refine", init, { ENVIRONMENT: "test", GROQ_API_KEY: "gsk_mock" });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).text, "Fresh refined angle.");
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[0], /AVOID REPEATING PREVIOUS VERSIONS/);
+  assert.match(prompts[1], /repeated an earlier draft verbatim/);
+});
+
+test("Retries and tone pills instruct the model not to cling to the same emoji across trials", async t => {
+  const prompts = [];
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    prompts.push(JSON.stringify(JSON.parse(init.body).messages));
+    return Response.json({ choices: [{ message: { content: "Google takes time but nails execution." } }] });
+  });
+  const env = { ENVIRONMENT: "test", GROQ_API_KEY: "gsk_mock", ENHANCEMENT_GROQ_MODEL: "openai/gpt-oss-20b" };
+
+  // 1. /api/enhance tone pill on a draft ending with 💀
+  const enhReq = request("emoji_stick_user", "emoji-stick-1");
+  enhReq.body = JSON.stringify({ draft: "google may do it late but its always the best one 💀", action: "professional" });
+  assert.equal((await app.request("/api/enhance", enhReq, env)).status, 200);
+  assert.match(prompts[0], /Adapt or drop 💀/);
+
+  // 2. /api/refine retry with repeated emoji in draft/previousDrafts
+  const refReq = request("emoji_stick_user", "emoji-stick-2");
+  refReq.body = JSON.stringify({
+    draft: "google takes their time 💀",
+    action: "shorter",
+    post: "Would you try Gemini Bots?",
+    previousDrafts: ["google takes their time 💀"],
+  });
+  assert.equal((await app.request("/api/refine", refReq, env)).status, 200);
+  assert.match(prompts[1], /Do not blindly keep or repeat 💀/);
+
+  // 3. /api/generate retry with repeated emoji in previousDrafts
+  const genReq = request("emoji_stick_user", "emoji-stick-3");
+  genReq.body = JSON.stringify({
+    post: "Would you try Gemini Bots?",
+    previousDrafts: ["definitely worth a try 👀"],
+  });
+  assert.equal((await app.request("/api/generate", genReq, env)).status, 200);
+  assert.match(prompts[2], /Recent drafts already used 👀/);
+});
