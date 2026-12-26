@@ -1,0 +1,1 @@
+ffmpeg -loglevel error -y -i assets/music*.wav -i assets/mix.wav -filter_complex "[0:a]highpass=f=75,acompressor=threshold=0.04:ratio=3:attack=5:release=130:makeup=4,loudnorm=I=-16:TP=-2:LRA=6,aresample=48000[vo];[1:a]volume=.30[bed];[vo][bed]amix=inputs=2:normalize=0,alimiter=limit=.94:latency=1" -ar 48000 assets/master.wav

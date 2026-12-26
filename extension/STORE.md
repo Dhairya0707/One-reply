@@ -32,19 +32,19 @@ English
 > - Refine text from the X reply composer.
 > - Review and edit every draft before inserting it. OneReply never posts for you.
 >
-> A OneReply account is required. When you request a draft, relevant post context and your input are sent to OneReply’s servers and AI providers. Optional writing samples are processed when you choose Voice Studio. See the privacy notice for details about data handling and diagnostic traces: https://onereply.cc.cd/privacy
+> A OneReply account is required. When you request a draft, relevant post context and your input are sent to OneReply’s servers and AI providers. Optional writing samples are processed when you choose Voice Studio. See the privacy notice for details about data handling and diagnostic traces: https://onereply.site/privacy
 
 **Homepage URL**
 
-https://onereply.cc.cd
+https://onereply.site
 
 **Support URL**
 
-https://onereply.cc.cd/contact
+https://onereply.site/contact
 
 **Privacy policy URL**
 
-https://onereply.cc.cd/privacy
+https://onereply.site/privacy
 
 ## Privacy practices tab
 
@@ -58,8 +58,8 @@ OneReply drafts and refines replies to X posts using relevant post context and o
 - `storage`: Stores the OneReply session, user settings, cached usage, and optional writing samples in Chrome local storage.
 - `scripting`: Reconnects OneReply’s bundled scripts to supported pages that were already open when the extension was installed or updated.
 - X/Twitter host access: Reads the open post and available conversation context, supports the optional user-initiated Voice Studio scan of the user’s own posts, and inserts a draft into the reply composer only when the user chooses to do so.
-- `https://onereply.cc.cd/*`: Connects the extension to the signed-in OneReply dashboard for account and preference sync.
-- `https://api.onereply.cc.cd/*`: Sends authenticated drafting, refinement, feedback, and personalization requests to OneReply’s API.
+- `https://onereply.site/*`: Connects the extension to the signed-in OneReply dashboard for account and preference sync.
+- `https://api.onereply.site/*`: Sends authenticated drafting, refinement, feedback, and personalization requests to OneReply’s API.
 
 **Data types to disclose in the dashboard**
 
@@ -89,7 +89,7 @@ The images use a designed demo post and demo account. Confirm the shown controls
 - Visibility: use **Unlisted** for an initial, link-only release; switch to **Public** when ready for general discovery. Unlisted and private listings still receive policy review.
 - Regions: select the intended launch regions; choose all regions only if support and service are ready there.
 - Test instructions: reviewers need a working account because the extension requires sign-in. Create a dedicated reviewer account with no personal data and put its credentials only in the dashboard’s private test-instructions field. Never put credentials in this repository, ZIP, listing, or chat.
-- Test path: sign in on https://onereply.cc.cd, choose **Sync extension**, open a public X post, generate and refine a draft, insert it into the reply box, and confirm it remains editable and is not posted automatically.
+- Test path: sign in on https://onereply.site, choose **Sync extension**, open a public X post, generate and refine a draft, insert it into the reply box, and confirm it remains editable and is not posted automatically.
 - Developer account: confirm the publisher email, account registration, and required 2-step verification in the dashboard before submission.
 
 ## Pre-upload checklist

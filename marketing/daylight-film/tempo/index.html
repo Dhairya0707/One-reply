@@ -1,0 +1,117 @@
+<!doctype html><html><head><meta charset="utf-8"><script src="assets/gsap.min.js"></script>
+<style>
+@font-face{font-family:G;src:url(assets/Geist-Regular.woff2)}@font-face{font-family:G;font-weight:700;src:url(assets/Geist-Bold.woff2)}@font-face{font-family:C;src:url(assets/caveat-600.woff2)}
+*{box-sizing:border-box}body{margin:0;font:700 90px/1.03 G;letter-spacing:-.065em;color:#112739}
+#main,section{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;perspective:1900px}
+section,.center{display:flex;align-items:center;justify-content:center}
+section{background:radial-gradient(ellipse at 50% 80%,#c4e5ff,#f9fcff 85%)}
+em{font:italic 1.12em/1 Georgia;color:#164e84;letter-spacing:-.06em}
+.dark{background:radial-gradient(ellipse at 70% 90%,#174878,#0a2136 80%);color:white}
+.dark em{color:#9ed6ff}.sky{background:url(assets/reply-sky.webp) center/cover}.paper{background:#faf5ea}
+.shadow,.bubble,.card{box-shadow:0 45px 80px -32px #12355546,0 3px 8px #1235550a;border:2px solid #11273913;border-radius:40px;background:white}
+#echo{flex-direction:column;gap:27px}.bubble{display:flex;align-items:center;width:830px;padding:28px 48px;border-radius:130px;gap:47px;letter-spacing:-.062em}.bubble img{width:118px;border-radius:50%}
+#more{position:absolute;text-align:center;font-size:155px}
+#reveal .logo span{clip-path:inset(0 0% 0 0)}#reveal{flex-direction:column;gap:52px;padding-bottom:80px;clip-path:circle(120% at 50% 95%)}
+.logo{display:flex;align-items:center;gap:30px;font-size:158px;letter-spacing:-.08em}.logo img{width:135px}
+#tag{font-size:78px;letter-spacing:-.06em}
+#rays{position:absolute;width:780px;height:780px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 95px #ffffff40,0 0 0 185px #ffffff38,0 0 0 300px #ffffff33}
+#demo{display:block}#panel{clip-path:inset(0 48% 0 0 round 38px);width:1880px;height:894px;position:absolute;left:20px;top:93px;background:url(assets/daylight-demo.png) center/cover;overflow:hidden}
+#panel div{position:absolute;letter-spacing:-.032em}
+#paperNote{background:#faf5ea;top:228px;left:1010px;font:54px/1.1 C;color:#164e84;padding:38px 42px;width:832px;border-radius:12px}
+#fill{left:1054px;top:385px;width:750px;height:214px;background:white;transform-origin:right}
+#counter{top:145px;right:38px;width:244px;height:70px;background:#fafcff}
+#headline{position:absolute;top:381px;left:1115px;font-size:114px}
+#draftcopy{background:transparent;padding:85px 0 85px 95px;position:absolute;left:0px;top:0px;height:1080px;display:flex;flex-direction:column;justify-content:center;width:960px;font-size:112px}
+#edit{gap:100px}#editTitle{position:relative;width:640px;font-size:117px}#editBox{width:904px;padding:62px;min-height:415px}
+#opts{display:flex;gap:20px;margin-bottom:52px}#opts span{border-radius:24px;padding:19px 28px;background:#eef6ff;font-size:39px;letter-spacing:-.04em}
+#phrase{position:relative;height:173px}#phrase>div{position:absolute;font:54px/1.18 G;letter-spacing:-.043em}
+#voice{gap:128px}#voice img{width:857px}#vt{font-size:110px}
+#vt small{display:block;font-size:41px;letter-spacing:-.035em;margin-bottom:45px}
+#last{flex-direction:column;gap:65px}
+#lastTitle{font-size:126px}
+#writing{font:90px C;letter-spacing:-.03em}#writing i{color:#abdafa;font-style:normal}#bar{display:inline-block;height:85px;width:5px;vertical-align:middle;background:#fff}
+#send{gap:114px}#crop{position:relative;width:949px;height:690px;background:white url(assets/daylight-demo-inserted.png) -25px -136px/1880px 894px no-repeat}
+#verbs{width:653px;font-size:106px}
+#end{flex-direction:column;text-align:center;gap:55px;padding-bottom:72px;clip-path:inset(0% 0% 0% 0%)}
+#end .logo{font-size:95px}#end .logo img{width:84px}
+#final{font-size:123px}#chrome{background:#112739;border-radius:70px;padding:27px 60px;font-size:46px;letter-spacing:-.04em}
+#site{font-size:37px;margin-top:-30px;letter-spacing:-.03em}
+#plane{position:absolute;left:15px;top:215px;width:440px}
+</style></head><body>
+<div id="main" data-composition-id="main" data-start="0" data-width="1920" data-height="1080" data-duration="30">
+<audio id="master" class="clip" src="assets/master.wav" data-start="0" data-duration="30" data-track-index="1"></audio>
+<section id="echo">
+<div class="bubble"><img src="assets/avatar-maya.jpg">Great point.</div>
+<div class="bubble"><img src="assets/avatar-devon.jpg">Love this.</div>
+<div class="bubble"><img src="assets/avatar-elena.jpg">Spot on.</div>
+<div id="more"><span>You had</span> <em>more</em><br><span>to say.</span></div></section>
+<section id="reveal" class="sky"><div id="rays"></div><div class="logo"><img src="assets/favicon.svg"><span>OneReply</span></div><div id="tag">Your writing partner <em>on X.</em></div></section>
+<section id="demo"><div id="panel" class="shadow"><div id="counter"></div><div id="fill"></div><div class="shadow" id="paperNote">skip the team name until first invite</div></div>
+<div id="headline">It reads<br><em>the thread.</em></div><div id="draftcopy">Your<br><em>first draft.</em></div></section>
+<section id="edit" class="paper"><div id="editTitle">Make it<br><em id="short">shorter.</em><em id="witty" style="position:absolute;left:0;top:120px">wittier.</em></div>
+<div id="editBox" class="card"><div id="opts"><span>Draft</span><span>Shorter</span><span>Add humor</span></div>
+<div id="phrase"><div>Skip the team name at signup. Ask for it when they invite their first teammate.</div><div>Ask for a team name at the first invite.</div><div>No team yet. Why name it?</div></div></div></section>
+<section id="voice"><img src="assets/daylight-voice-card.png" class="shadow"><div id="vt"><small>Voice Studio</small><div>It learns</div><div>from <em>your</em></div><div><em>replies.</em></div></div></section>
+<section id="last" class="dark"><div id="lastTitle">The last word<em>?</em></div><div id="writing">No team yet. Why name it<i> on day one?</i><span id="bar"></span></div></section>
+<section id="send"><div id="crop" class="shadow"><div style="position:absolute;left:114px;top:427px;width:774px;height:119px;background:white;font:40px/1.28 G;letter-spacing:-.035em">No team yet. Why name it on day one?</div></div><div id="verbs"><div>Read it.</div><div>Edit it.</div><div><em>Post when<br>you’re ready.</em></div></div></section>
+<section id="end" class="sky"><div class="logo"><img src="assets/favicon.svg">OneReply</div><div id="final">Draft replies on X<br><em>in your voice.</em></div><div id="chrome" style="color:white">Add to Chrome</div><div id="site">onereply.site</div>
+<svg id="plane" viewBox="0 0 320 180"><path d="M0 150C96 161 172 81 123 74S69 182 242 62" stroke="#3470a9" stroke-width="2" stroke-dasharray="5 7" fill="none"/><g transform="translate(201 31) rotate(-12)"><path d="M0 16L103 0 38 36 31 60Z" fill="#b2d2ed"/><path d="M0 16L103 0 29 28Z" fill="white"/><path d="M31 60L38 36 103 0Z" fill="#729abc"/><path d="M38 36L103 0 65 58Z" fill="white"/></g></svg></section></div>
+<script>
+const t=gsap.timeline({paused:true,defaults:{ease:'power3.inOut'}})
+function pop(sel,at,stagger=.085){t.from(sel,{y:92,opacity:0,rotationX:-24,duration:.58,ease:'expo.out',stagger},at)}
+function slide(sel,at,axis,dist){t.from(sel,{[axis]:dist,duration:.57,ease:'expo.inOut'},at)}
+function words(sel,at,step){const el=document.querySelector(sel);el.innerHTML=el.textContent.split(' ').map(w=>'<span style="display:inline-block">'+w+'</span>').join(' ');pop(sel+' span',at,step)}
+t.fromTo('.bubble',{x:i=>i%2?1320:-1310,rotation:i=>i%2?11:-9},{x:i=>[ -142,96,-52][i],rotation:i=>[-3,2,-1][i],duration:.52,stagger:.55,ease:'expo.out'},0)
+.to('.bubble',{scale:.4,opacity:0,y:-280,stagger:.06,duration:.37},1.8)
+pop('#more>*',2.13,.31)
+t.to('#more',{scale:1.13,duration:1.85,ease:'none'},2.16)
+.from('#reveal',{clipPath:'circle(0% at 50% 95%)',duration:.65},3.73)
+.from('#rays',{scale:0,duration:1.04,ease:'expo.out'},4.01).to('#rays',{opacity:0,duration:.6},4.59)
+.from('#reveal .logo img',{scale:.16,rotation:-75,opacity:0,duration:.65,ease:'back.out(1.4)'},4.16)
+.from('#reveal .logo span',{clipPath:'inset(0 100% 0 0)',opacity:0,x:-50,duration:.55},4.39)
+pop('#tag',5.12)
+slide('#demo',6.67,'y',1080)
+t.fromTo('#panel',{x:1010,y:440,rotationY:-36,scale:.7},{x:14,y:3,rotationY:-9,scale:1.01,duration:.91,ease:'expo.out'},6.88)
+pop('#headline',7.1)
+t.to('#headline',{x:1100,duration:.44},8.21)
+.to('#panel',{clipPath:'inset(0 0% 0 52% round 38px)',x:-719,y:182,rotationY:0,scale:1.53,duration:.78},8.26)
+.from('#paperNote',{y:150,opacity:0,rotation:12,scale:.6,duration:.53,ease:'back.out(1.2)'},8.67)
+.to('#paperNote',{rotation:-3,duration:.46},9.21)
+.to('#paperNote',{y:-400,opacity:0,duration:.41},10.49)
+.to('#panel',{x:8,y:20,rotationY:6,scale:1.02,duration:.75},10.48)
+.to('#fill',{scaleX:0,duration:.9},11.04)
+.to('#counter',{opacity:0,duration:.2},11.86)
+pop('#draftcopy',11.08)
+slide('#edit',13.46,'x',1920)
+pop('#editTitle',13.89)
+t.set('#opts span:first-child',{backgroundColor:'#164e84',color:'#fff'},13.2)
+t.from('#editBox',{rotationY:38,rotation:-6,scale:.7,duration:.73,ease:'expo.out'},13.69)
+for(let [i,a] of [[1,14.3],[2,15.54]]){
+ t.to('#opts span:nth-child('+i+')',{backgroundColor:'#eef6ff',color:'#112739',duration:.21},a)
+ .to('#opts span:nth-child('+(i+1)+')',{backgroundColor:'#164e84',color:'#fff',scale:1.05,duration:.25},a)
+ .to('#phrase div:nth-child('+i+')',{opacity:0,y:-44,duration:.22},a)
+ pop('#phrase div:nth-child('+(i+1)+')',a+.19)
+}
+t.to('#short',{opacity:0,y:-30,duration:.18},15.25).from('#witty',{opacity:0,duration:.24},15.46)
+t.to('#editTitle',{scale:.87,x:-76,duration:.62},15.19).to('#editBox',{scale:1.13,x:-80,duration:.62},15.19)
+slide('#voice',16.54,'y',1080)
+t.fromTo('#voice img',{rotation:-10,scale:.66,rotationY:40},{rotation:-3,scale:1.02,rotationY:8,duration:.92,ease:'expo.out'},16.78)
+.to('#voice img',{rotation:0,scale:1.09,rotationY:0,duration:2.85,ease:'none'},17.7)
+pop('#vt>*',17.12,.58)
+slide('#last',20.38,'x',-1920)
+pop('#lastTitle',20.91)
+t.from('#writing',{opacity:0,y:40,duration:.38},21.44)
+.from('#writing i',{opacity:0,duration:.17},22.25)
+.from('#bar',{opacity:0,repeat:5,yoyo:true,duration:.28},21.58)
+.to('#lastTitle',{scale:.85,y:-40,duration:.49},21.84)
+.fromTo('#writing',{scale:1},{scale:1.04,duration:.6},21.98)
+slide('#send',23.43,'y',1080)
+t.from('#crop',{rotationY:42,rotationZ:-6,scale:.76,duration:.78,ease:'expo.out'},23.69)
+.to('#crop',{scale:1.08,duration:2.28,ease:'none'},24.47)
+pop('#verbs>div',23.86,.79)
+t.from('#end',{clipPath:'inset(50% 0% 50% 0%)',duration:.58},26.63)
+pop('#end>div',26.91,.16)
+t.from('#plane',{x:-480,y:178,rotation:-22,duration:1.76,ease:'power3.out'},27.4)
+.to('#plane',{x:24,y:-25,duration:.84,ease:'none'},29.16)
+window.__timelines={main:t}
+</script></body></html>

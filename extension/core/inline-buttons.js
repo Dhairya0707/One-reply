@@ -1,7 +1,7 @@
 import { getPostStatusLink, getStatusId } from "./post-context.js";
 
 export function startInlineButtons({ onClick }) {
-  let enabled = true, timer;
+  let settingEnabled = true, tempHidden = false, enabled = true, timer;
   const pending = new Set();
   const selector = 'article[data-testid="tweet"], article';
   const quotedPostSelector = '[data-testid="quoteTweet"], [data-testid="quotedTweet"]';
@@ -121,10 +121,22 @@ export function startInlineButtons({ onClick }) {
   window.navigation?.addEventListener('currententrychange', () => {
     if (enabled) { queue(document.body); flush(); }
   });
+  function syncVisibility() {
+    const next = settingEnabled && !tempHidden;
+    enabled = next;
+    if (!enabled) {
+      clearTimeout(timer);
+      timer = null;
+      pending.clear();
+      document.querySelectorAll('[data-onereply-inline]').forEach((node) => node.remove());
+    } else {
+      queue(document.body);
+      flush();
+    }
+  }
   function setEnabled(value) {
-    enabled = value !== false;
-    if (!enabled) { clearTimeout(timer); timer = null; pending.clear(); document.querySelectorAll('[data-onereply-inline]').forEach((node) => node.remove()); }
-    else { queue(document.body); flush(); }
+    settingEnabled = value !== false;
+    syncVisibility();
   }
   function refreshInline() {
     chrome.runtime.sendMessage({ type: "GET_CONTENT_SETTINGS" })
@@ -133,6 +145,14 @@ export function startInlineButtons({ onClick }) {
   }
   chrome.runtime.onMessage.addListener(message => {
     if (message?.type === "CONTENT_SETTINGS_CHANGED") refreshInline();
+    if (message?.type === "SET_TEMP_HIDE_INLINE") {
+      tempHidden = Boolean(message.hidden);
+      syncVisibility();
+    }
+  });
+  window.addEventListener("onereply:temp-hide-inline", (event) => {
+    tempHidden = Boolean(event?.detail?.hidden ?? true);
+    syncVisibility();
   });
   refreshInline();
 }

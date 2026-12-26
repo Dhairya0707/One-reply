@@ -28,18 +28,17 @@
 
       <!-- FLOATING TOAST NOTIFICATION -->
       <div
-                        id="toast"
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-                style="top: 10px;"
-        class="toast pointer-events-none opacity-0 -translate-y-2 absolute left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-[9px] text-[11.5px] font-medium transition-all duration-300 whitespace-nowrap"
+        id="toast"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        class="toast pointer-events-none opacity-0 -translate-y-2 absolute left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-[10px] text-[11.5px] font-medium transition-all duration-300"
       >
         <span
           id="toast-icon"
-          class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+          class="toast-dot w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
         ></span>
-        <span id="toast-text">Inserted into X reply composer</span>
+        <span id="toast-text" class="toast-text">Inserted into X reply composer</span>
       </div>
 
       <div id="view-drafting" data-empty="true" class="view relative z-10 flex flex-col h-full min-h-0">
@@ -1567,7 +1566,7 @@
                 <button id="btn-toggle-autostart" type="button" aria-pressed="false" class="feat-toggle feat interactive-btn px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer shrink-0">Off</button>
               </div>
               <div class="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2">
-                <div><div class="text-[12px] font-medium t-fg">Show inline OneReply button</div><div class="text-[11px] t-muted">Add a quick action to X posts</div></div>
+                <div><div class="text-[12px] font-medium t-fg">Show OneReply tools on X</div><div class="text-[11px] t-muted">Inline post icon and reply composer bar</div></div>
                 <button id="btn-toggle-inline" type="button" aria-pressed="true" class="feat-toggle feat interactive-btn px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer shrink-0">On</button>
               </div>
               <details class="token-disclosure pt-2 border-t border-[var(--border)]">

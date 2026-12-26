@@ -3,7 +3,7 @@
   "name": "OneReply",
   "minimum_chrome_version": "116",
   "short_name": "OneReply",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Draft thoughtful replies on X in your own words. You edit and send.",
   "icons": {
     "16": "icons/icon-16.png",

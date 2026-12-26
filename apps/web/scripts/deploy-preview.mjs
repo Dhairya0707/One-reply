@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Builds and deploys an isolated UI preview Worker (`onereply-preview`) on Cloudflare
- * without touching the production `onereply` Worker or `onereply.cc.cd` domain.
+ * without touching the production `onereply` Worker or `onereply.site` domain.
  *
  * Uses the test-mode Clerk keys from `.env.local` (`pk_test_` / `sk_test_`) so
  * sign-in, sign-up, and dashboard UI work cleanly on `*.workers.dev`.
@@ -36,7 +36,7 @@ const previewUrl =
 const previewApiUrl =
   process.env.PREVIEW_API_URL ||
   prodEnv.NEXT_PUBLIC_API_URL ||
-  "https://api.onereply.cc.cd";
+  "https://api.onereply.site";
 
 const clerkPubKey = localEnv.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const clerkSecretKey = localEnv.CLERK_SECRET_KEY;

@@ -57,3 +57,9 @@ docs/working/screenshots/
 
 # Isolated readiness build outputs
 apps/web/.next-readiness/
+
+# Heavy video and audio marketing assets
+marketing/exports/*.mp4
+marketing/exports/*.mov
+marketing/exports/*.webm
+marketing/daylight-film/**/*.wav

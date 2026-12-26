@@ -1155,11 +1155,29 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
   };
 
   let lastInsertedDraft = null;
+  let tempHideInline = false;
 
   // Message listener
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === "GET_TEMP_HIDE_INLINE") {
+      sendResponse({ hidden: tempHideInline });
+      return false;
+    }
+    if (message?.type === "SET_TEMP_HIDE_INLINE") {
+      tempHideInline = Boolean(message.hidden);
+      if (tempHideInline) {
+        clearThreadContextHighlights();
+        clearCapturedHighlights();
+      }
+      sendResponse({ success: true, hidden: tempHideInline });
+      return false;
+    }
     if (message?.type === "SHOW_GENERATION_CONTEXT") {
       clearThreadContextHighlights();
+      if (tempHideInline) {
+        sendResponse({ success: true });
+        return false;
+      }
       const snapshot = contextSnapshot;
       if (message.enabled && snapshot && String(snapshot.id) === String(message.postId) && JSON.stringify(snapshot.comments) === JSON.stringify(message.comments)) {
         markThreadContextTweet(snapshot.article, 0);
@@ -1342,7 +1360,14 @@ import { collectParentContext, extractVideoTranscript, findFocalPost, findFocalV
     }
   });
 
-  if (isXPage) startComposerEnhance({ send: safeSendMessage, openPanel: () => safeSendMessage({ type: "OPEN_INLINE_REPLY" }), getPostContext: (composer) => {
+  const hideInlineToolsUntilRefresh = () => {
+    tempHideInline = true;
+    clearThreadContextHighlights();
+    clearCapturedHighlights();
+    window.dispatchEvent(new CustomEvent("onereply:temp-hide-inline", { detail: { hidden: true } }));
+  };
+
+  if (isXPage) startComposerEnhance({ send: safeSendMessage, openPanel: () => safeSendMessage({ type: "OPEN_INLINE_REPLY" }), onHideTools: hideInlineToolsUntilRefresh, getPostContext: (composer) => {
     const dialog = composer.closest('[role="dialog"]');
     if (dialog) {
       // Reply modal: the post being replied to is the article inside the dialog.

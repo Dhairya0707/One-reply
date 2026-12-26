@@ -467,7 +467,7 @@ let creditsLeft = 20;
 let refineLeft = null;
 const WEB_APP_URL =
   document.querySelector('meta[name="onereply-web-app-url"]')?.content ||
-  "https://onereply.cc.cd";
+  "https://onereply.site";
 let userPlan = "free";
 let userEmail = "";
 let isDrafting = false;

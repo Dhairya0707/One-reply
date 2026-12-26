@@ -1,0 +1,105 @@
+<!doctype html><html><head><meta charset="utf-8"><script src="assets/gsap.min.js"></script>
+<style>
+@font-face{font-family:G;src:url(assets/Geist-Regular.woff2)}
+@font-face{font-family:G;font-weight:700;src:url(assets/Geist-Bold.woff2)}
+@font-face{font-family:C;src:url(assets/caveat-600.woff2)}
+*{box-sizing:border-box}body{margin:0;color:#112739;font:50px G;letter-spacing:-.045em}#main,.full{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden}#main{background:#eef6ff}.sky{background:url(assets/reply-sky.webp) center/cover}#browser{position:absolute;left:20px;top:93px;width:1880px;height:894px;background:white url(assets/daylight-demo.png) center/100%;border-radius:34px;box-shadow:0 45px 100px #10314b30}
+#browser>div{position:absolute;background:white;font:41px/1.28 G;letter-spacing:-.035em}
+#question{left:59px;top:269px;width:880px;height:144px;padding:7px}
+#browser #note{left:1054px;top:288px;width:795px;height:70px;font:46px C;color:#164e84}
+#draft{left:1050px;top:381px;width:760px;height:212px;padding:9px}
+#browser #count{right:33px;top:143px;width:250px;height:71px;text-align:right;padding:14px;font:31px G;color:#465d70}
+#browser #button{left:1032px;top:768px;width:798px;height:88px;background:#122a3b;border-radius:18px;text-align:center;font:600 36px/88px G;color:white}
+#browser #reply{left:143px;top:560px;width:780px;height:212px;padding:8px 0}
+#browser #send{left:695px;top:762px;background:#112739;color:white;border-radius:70px;padding:13px 46px;font-size:33px}
+.cursor{display:inline-block;width:4px;height:1em;vertical-align:-.12em;background:#1657a5}
+#pointer{position:absolute;left:1545px;top:818px;width:75px;filter:drop-shadow(1px 4px 7px #11273950)}
+#wall{clip-path:inset(0 0 0% 0);background:#eef6ff;display:grid;place-items:center}#rows{display:grid;gap:18px}.line{display:flex;align-items:center;gap:36px;border-radius:94px;background:white;padding:22px 84px 22px 25px;font:bold 91px G;letter-spacing:-.06em;box-shadow:0 8px 30px #1127390a}.line img{width:123px;border-radius:50%}
+#voice{clip-path:circle(100% at 73% 51%);background:#faf5ea;display:flex;align-items:center;justify-content:center;gap:110px}
+h1{font:bold 115px/.99 G;letter-spacing:-.072em;margin:0}em{font:italic 1.12em/.98 Georgia;color:#164e84;letter-spacing:-.06em}
+#voice small{display:block;font:600 38px G;margin-bottom:44px;letter-spacing:-.045em}
+#profile{width:820px;height:650px;border-radius:30px;box-shadow:0 34px 65px #67421716;background:white url(assets/daylight-voice-card.png) center/cover;position:relative}
+#profile div{position:absolute;left:44px;width:728px;background:white;top:201px;height:140px;color:#164e84;font:54px C;letter-spacing:0}
+#profile #sample{top:450px;height:159px;font:42px/1.24 G;color:#112739;letter-spacing:-.04em}
+#final{clip-path:circle(100% at 50% 50%);text-align:center}#lock{margin-top:182px;font:700 74px G;letter-spacing:-.065em}#lock img,#voice img{height:.86em;vertical-align:-.06em}#final h1{margin:61px auto;font-size:126px}#cta{display:inline-block;font:700 40px G;background:#112739;color:white;border-radius:60px;padding:24px 55px;letter-spacing:-.035em}#url{margin-top:22px;font-size:36px}#last{position:absolute;top:388px;width:100%;font:bold 137px G;letter-spacing:-.075em}#plane{position:absolute;top:30px;left:0;width:1920px;height:1000px}#dot{background:#164e84;position:absolute;width:110px;height:110px;border-radius:50%;left:905px;top:485px}
+#yet{display:inline-block;clip-path:inset(0 0% 0 0);font-weight:700;color:#164e84}#flat{position:absolute;inset:0;background:#fff}
+</style></head><body>
+<div id="main" data-composition-id="main" data-start="0" data-duration="30" data-width="1920" data-height="1080">
+<audio id="score" class="clip" data-start="0" data-track-index="1" data-duration="30" src="assets/mix.wav"></audio>
+<div class="full sky"></div>
+<div id="browser">
+<div id="question">Anyone else get stuck at<br>“Invite your team”?</div>
+<div id="note">my cofounder’s a cat. no email</div>
+<div id="count"><span>45 / 280</span></div>
+<div id="draft"><span id="words">My cofounder is a cat.<br>He doesn’t have email.</span></div>
+<div id="button"><span id="go">Draft reply</span><span id="insert" style="position:absolute;inset:0">↵ &nbsp; Insert into reply</span></div>
+<div id="reply"><span id="sent">My cofounder is a cat.<br>He doesn’t have email.</span> <span id="yet">Yet.</span><span class="cursor"></span></div>
+<div id="send">Reply</div>
+<svg id="pointer" viewBox="0 0 70 86"><path d="M5 5L60 49H37L51 74L37 81L24 54L6 72Z" fill="#112739" stroke="white" stroke-width="5" stroke-linejoin="round"/></svg></div>
+<div id="wall" class="full"><div id="rows"></div></div>
+<div id="voice" class="full"><div id="title"><small><img src="assets/favicon.svg"> Voice Studio</small><h1>Your replies.<br><em>Your voice.</em></h1></div><div id="profile"><div>Short sentences. Dry humor.</div><div id="sample">My cofounder is a cat.<br>He doesn’t have email.</div></div></div>
+<div class="full sky" id="final"><div id="last">The last word is <em>yours.</em></div>
+<div id="brand"><div id="lock"><img src="assets/favicon.svg"> OneReply</div>
+<h1>Draft replies on X<br><em>in your voice.</em></h1><div id="cta">Add to Chrome</div><div id="url">onereply.cc.cd</div></div>
+<svg id="plane" viewBox="0 0 1920 1000"><defs><mask id="trail" maskUnits="userSpaceOnUse" x="-100" y="-200" width="2300" height="950"><path id="ink" d="M-50 540 C300 600 340 246 174 289 S91 577 454 200 Q620 24 1110 99 T2150 -110" stroke="white" stroke-width="19" fill="none"/></mask></defs><path mask="url(#trail)" id="route" d="M-50 540 C300 600 340 246 174 289 S91 577 454 200 Q620 24 1110 99 T2150 -110" stroke="#3470a9" stroke-dasharray="11 15" stroke-width="4" fill="none" stroke-linecap="round"/><g id="fly"><path d="M0 16L103 0 38 36 31 60Z" fill="#a7caec"/><path d="M0 16L103 0 29 28Z" fill="white"/><path d="M31 60L38 36 103 0Z" fill="#729abc"/><path d="M38 36L103 0 65 58Z" fill="white"/></g></svg></div>
+<div id="dot"></div></div>
+<script>
+const $=s=>document.querySelector(s), t=gsap.timeline({paused:true,defaults:{ease:'power3.inOut'}})
+for(const name of ['devon','elena','user','maya','devon'])$('#rows').insertAdjacentHTML('beforeend','<div class="line"><img src="assets/avatar-'+name+'.jpg"><span>Great point!</span></div>')
+function type(sel,start,step){let el=$(sel);el.innerHTML=el.innerHTML.split(/(<br>)/).map(s=>s==='<br>'?s:[...s].map(c=>'<span>'+c+'</span>').join('')).join('');t.from(sel+' span',{opacity:0,duration:.025,stagger:step},start)}
+type('#note',5.12,.054);type('#words',8.45,.033);t.from('#yet',{clipPath:'inset(0 100% 0 0)',duration:.94,ease:'steps(4)'},21.06)
+t.from('.cursor',{x:-74,duration:.94,ease:'steps(4)'},21.06)
+t.from('#count span',{opacity:0,duration:.2},9.88).from('.cursor',{opacity:0,duration:.1},18.1)
+t.set('#browser',{x:847,y:272,scale:1.83},0)
+.from('#rows',{scale:1.98,duration:.84,ease:'expo.out'},.23)
+.from('.line:not(:nth-child(3))',{x:i=>i%2?1250:-1250,duration:.52,stagger:.095,ease:'power4.out'},.27)
+.to('.line:nth-child(3) span',{backgroundColor:'#bddfff',duration:.12},1.12)
+.to('.line',{x:i=>i%2?2060:-2060,stagger:{each:.05,from:'edges'},duration:.49,ease:'power3.in'},1.41)
+.to('#wall',{clipPath:'inset(0 0 100% 0)',duration:.45},1.72)
+.to('#browser',{scale:1.74,x:810,y:240,duration:1.72,ease:'none'},2)
+.to('#browser',{scale:.91,x:0,y:0,rotation:-1.2,duration:.69},3.73)
+.to('#browser',{scale:1.82,x:-902,y:300,rotation:0,duration:.77},4.43)
+.to('#browser',{scale:1.53,x:-743,y:-129,duration:.67},6.95)
+.from('#pointer',{x:400,y:400,duration:.55},6.97)
+.to('#button',{scale:.955,duration:.11,yoyo:true,repeat:1},7.46)
+.to('#pointer',{y:265,x:170,duration:.41},7.7)
+.to('#go',{opacity:0,duration:.15},7.67)
+.from('#insert',{opacity:0,duration:.24},8.49)
+.to('#browser',{x:-1010,y:145,scale:2.08,duration:.72},7.92)
+.to('#browser',{x:-1065,y:168,scale:2.19,duration:3.94,ease:'none'},8.64)
+.from('#voice',{clipPath:'circle(0% at 73% 51%)',duration:.74},12.53)
+.from('#profile',{rotation:9,y:570,scale:.64,duration:.89,ease:'expo.out'},12.78)
+.from('#title>*',{opacity:0,y:80,stagger:.12,duration:.65,ease:'power3.out'},12.98)
+.to('#profile',{rotation:-2.5,scale:1.04,duration:2.74,ease:'none'},13.67)
+.set('#browser',{scale:1.37,x:-663,y:-204},14)
+.to('#voice',{y:-1080,duration:.65},16.42)
+.to('#pointer',{x:0,y:0,duration:.58},17.13)
+.to('#button',{scale:.94,duration:.12,yoyo:true,repeat:1},17.72)
+.from('#sent',{opacity:0,duration:.16},17.97)
+.to('#browser',{scale:.91,x:0,y:0,duration:.62},17.94)
+.to('#browser',{x:891,y:-402,scale:1.99,duration:.85},18.7)
+.to('#browser',{x:1003,y:-450,scale:2.24,duration:3.72,ease:'none'},19.55)
+.fromTo('.cursor',{opacity:1},{opacity:0,ease:'steps(1)',duration:.38,yoyo:true,repeat:9},19.35)
+.fromTo('#dot',{scale:0,x:259,y:17},{scale:24,x:0,y:0,duration:.59,ease:'power3.in'},23.24)
+.from('#final',{clipPath:'circle(0% at 50% 50%)',duration:.72,ease:'expo.out'},23.81)
+.to('#dot',{scale:0,duration:.52,ease:'power3.in'},23.83)
+.from('#last',{opacity:0,scale:.74,duration:.56,ease:'power4.out'},24.08)
+.to('#last',{y:-180,opacity:0,duration:.43},25.64)
+.from('#brand>*',{y:128,opacity:0,stagger:.13,duration:.78,ease:'expo.out'},25.94)
+.from('#final',{scale:1.075,duration:6.19,ease:'power2.out'},23.81)
+const route=$('#route'),len=route.getTotalLength()
+$('#ink').style.strokeDasharray=len+' '+len
+t.fromTo('#ink',{strokeDashoffset:len},{strokeDashoffset:len*.6,duration:2.36,ease:'none'},24.35).to('#ink',{strokeDashoffset:0,duration:2.99,ease:'none'},26.71)
+const pts=Array.from({length:161},(_,i)=>{
+ let d=len*i/160,a=route.getPointAtLength(d),b=route.getPointAtLength(d+.5)
+ return {x:a.x-34,y:a.y-28,rotation:16+Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI}
+})
+t.set('#fly',{svgOrigin:'34 28',scale:1.5,...pts[0]},0)
+for(let i=1;i<=160;i++){
+ const at=n=>n<=64?24.35+n*2.36/64:26.71+(n-64)*2.99/96
+ t.to('#fly',{...pts[i],duration:at(i)-at(i-1),ease:'none'},at(i-1))
+}
+route.setAttribute('opacity','.63')
+t.from('#plane',{opacity:0,duration:.2},24.32).to('#plane',{opacity:0,duration:.8},29.16)
+window.__timelines={main:t}
+</script></body></html>

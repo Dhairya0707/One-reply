@@ -264,3 +264,73 @@ test('inline tool supports 1-click Draft, full REFINE_REPLY custom steer, Retry,
   assert.equal(requests[7].msg.take, 'say like google may do late but its always the best one');
   assert.deepEqual(requests[7].msg.previousDrafts, ['google takes their time']);
 });
+
+test('inline composer bar unmounts on hide button click (temporary) and respects showInline setting', async (t) => {
+  const { window, document } = parseHTML('<html><body><main><div><div><textarea placeholder="Reply"></textarea></div></div></main></body></html>');
+  let stop;
+  t.after(() => stop?.());
+
+  let showInline = true;
+  const listeners = new Set();
+  const chromeMock = {
+    runtime: {
+      sendMessage: async (msg) => {
+        if (msg?.type === 'GET_CONTENT_SETTINGS') return { showInline };
+        return {};
+      },
+      onMessage: {
+        addListener: (fn) => listeners.add(fn),
+        removeListener: (fn) => listeners.delete(fn),
+      },
+    },
+  };
+
+  const globals = {
+    window,
+    document,
+    chrome: chromeMock,
+    location: { pathname: '/a/status/789' },
+    Element: window.Element,
+    MutationObserver: window.MutationObserver,
+    getComputedStyle: () => ({ fontFamily: 'sans-serif', backgroundColor: 'rgb(255, 255, 255)' }),
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => (old ? Object.defineProperty(globalThis, name, old) : delete globalThis[name]));
+  }
+
+  let root;
+  const attach = window.Element.prototype.attachShadow;
+  t.mock.method(window.Element.prototype, 'attachShadow', function (opts) {
+    return (root = attach.call(this, opts));
+  });
+
+  let hideCalls = 0;
+  stop = startComposerEnhance({
+    getPostContext: () => ({ id: '789', text: 'Test post' }),
+    send: () => {},
+    onHideTools: () => { hideCalls++; },
+  });
+
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(document.querySelectorAll('[data-onereply-enhance="true"]').length, 1);
+
+  // Permanent setting off -> unmounts; back on -> remounts
+  showInline = false;
+  for (const fn of listeners) fn({ type: 'CONTENT_SETTINGS_CHANGED' });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(document.querySelectorAll('[data-onereply-enhance="true"]').length, 0);
+
+  showInline = true;
+  for (const fn of listeners) fn({ type: 'CONTENT_SETTINGS_CHANGED' });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(document.querySelectorAll('[data-onereply-enhance="true"]').length, 1);
+
+  // Clicking the quick hide button inside the inline bar hides all tools temporarily
+  const hideBtn = root.querySelector('.hide-tools-btn');
+  assert.ok(hideBtn, 'Expected .hide-tools-btn inside inline composer bar');
+  hideBtn.click();
+  assert.equal(hideCalls, 1);
+  assert.equal(document.querySelectorAll('[data-onereply-enhance="true"]').length, 0);
+});

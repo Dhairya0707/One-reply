@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const source = await readFile(new URL("../service-worker.js", import.meta.url), "utf8");
-const dashboard = { url: "https://onereply.cc.cd/dashboard", frameId: 0 };
+const dashboard = { url: "https://onereply.site/dashboard", frameId: 0 };
 function worker(store, fail = false) {
   let listener;
   const events = [];
@@ -27,7 +27,7 @@ function worker(store, fail = false) {
     },
   };
   const fetch = async () => ({ ok: true, json: async () => ({ plan: "free" }) });
-  const context = vm.createContext({ chrome, fetch, URL, atob, __WEB_APP_ORIGIN__: "https://onereply.cc.cd" });
+  const context = vm.createContext({ chrome, fetch, URL, atob, __WEB_APP_ORIGIN__: "https://onereply.site" });
   vm.runInContext(source, context);
   return {
     ready: vm.runInContext("storageReady", context),

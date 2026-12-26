@@ -10,8 +10,9 @@ export const metadata = siteMetadata(
 );
 
 export default function ContactPage() {
-  const support = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
-  const business = process.env.NEXT_PUBLIC_BUSINESS_EMAIL;
+  const support = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@onereply.site";
+  const business = process.env.NEXT_PUBLIC_BUSINESS_EMAIL || support;
+  const sameInbox = support.toLowerCase() === business.toLowerCase();
 
   return (
     <InfoPage
@@ -23,22 +24,25 @@ export default function ContactPage() {
     >
       <ContactForm supportEmail={support} />
 
-      {(support || business) && (
-        <div className="subpage-card-tinted space-y-1.5 text-[14.5px]">
-          {support && (
+      <div className="subpage-card-tinted space-y-1.5 text-[14.5px]">
+        {sameInbox ? (
+          <p>
+            <strong className="text-[#112739]">Support &amp; inquiries:</strong>{" "}
+            <a href={`mailto:${support}`}>{support}</a>
+          </p>
+        ) : (
+          <>
             <p>
               <strong className="text-[#112739]">Support:</strong>{" "}
               <a href={`mailto:${support}`}>{support}</a>
             </p>
-          )}
-          {business && (
             <p>
               <strong className="text-[#112739]">Business:</strong>{" "}
               <a href={`mailto:${business}`}>{business}</a>
             </p>
-          )}
-        </div>
-      )}
+          </>
+        )}
+      </div>
 
       <p className="text-[14.5px] text-[#465d70]">
         Reporting a vulnerability? Review our{" "}

@@ -1,166 +1,470 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>OneReply Marketing Asset Gallery (Dark + Light)</title>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OneReply Daylight — Marketing Asset Gallery</title>
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,600,700&display=swap" rel="stylesheet" />
 <style>
-  body { background:#07080b; color:#f5f5f6; font-family:-apple-system,sans-serif; padding:40px; margin:0; }
-  h1 { font-size:28px; margin:0 0 8px; }
-  h2 { font-size:20px; margin:40px 0 16px; color:#a5b4fc; }
-  p { color:rgba(245,245,246,0.65); margin:0 0 24px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(460px, 1fr)); gap:24px; }
-  .card { background:#0e1017; border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:16px; }
-  .meta { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; font-size:13px; font-weight:600; }
-  .badge { font-size:11px; color:#a5b4fc; background:rgba(165,180,252,0.12); padding:3px 8px; border-radius:999px; }
-  img { width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.08); display:block; }
-</style></head>
+  * { box-sizing: border-box; }
+  body {
+    background: #f6f9fc;
+    color: #112739;
+    font-family: 'Satoshi', -apple-system, sans-serif;
+    padding: 40px 36px 80px;
+    margin: 0;
+  }
+  header {
+    max-width: 1440px;
+    margin: 0 auto 32px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid #dce5ec;
+  }
+  h1 {
+    font-size: 36px;
+    letter-spacing: -0.045em;
+    margin: 0 0 6px;
+  }
+  h1 em {
+    font-family: Georgia, serif;
+    font-style: italic;
+    font-weight: 400;
+    color: #164e84;
+  }
+  p.sub {
+    color: #465d70;
+    margin: 0;
+    font-size: 15px;
+  }
+  .filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .filters button {
+    border: 1px solid #cbd8e4;
+    background: #ffffff;
+    color: #112739;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font: 600 13px/1 'Satoshi', sans-serif;
+    cursor: pointer;
+  }
+  .filters button.active {
+    background: #122a3b;
+    border-color: #122a3b;
+    color: #ffffff;
+  }
+  .grid {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
+    gap: 24px;
+  }
+  .card {
+    background: #ffffff;
+    border: 1px solid #dce5ec;
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 4px 16px rgba(17, 39, 57, 0.04);
+  }
+  .card.hidden { display: none; }
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .title { font-size: 14px; font-weight: 600; }
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: #164e84;
+    background: #eff7ff;
+    border: 1px solid #d0e4f5;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .thumb {
+    display: block;
+    background: #f0f5fa;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid #e2eaf1;
+  }
+  .thumb img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #6b8194;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+  }
+</style>
+</head>
 <body>
-  <h1>OneReply — Marketing Asset Studio Gallery</h1>
-  <p>Dark Edition (18 assets) + Light Edition (18 assets) — 36 total PNGs from real UI screenshots.</p>
-  <h2>Light Edition (Soft Lavender Wash + Real Light UI)</h2>
-  <div class="grid">
-            <div class="card">
-              <div class="meta"><span>icon-128.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/icon-128.png" alt="icon-128.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>marquee-1.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/marquee-1.png" alt="marquee-1.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>marquee-2.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/marquee-2.png" alt="marquee-2.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>promo-small-1.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/promo-small-1.png" alt="promo-small-1.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>promo-small-2.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/promo-small-2.png" alt="promo-small-2.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>promo-small-3.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/promo-small-3.png" alt="promo-small-3.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-1-hero.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/screenshot-1-hero.png" alt="screenshot-1-hero.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-2-workflow.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/screenshot-2-workflow.png" alt="screenshot-2-workflow.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-3-personalization.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/screenshot-3-personalization.png" alt="screenshot-3-personalization.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-4-authentic.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/screenshot-4-authentic.png" alt="screenshot-4-authentic.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-5-experience.png</span><span class="badge">Light · chrome-store</span></div>
-              <img src="../exports/light/chrome-store/screenshot-5-experience.png" alt="screenshot-5-experience.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>feature-announcement.png</span><span class="badge">Light · social</span></div>
-              <img src="../exports/light/social/feature-announcement.png" alt="feature-announcement.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>linkedin-landscape.png</span><span class="badge">Light · social</span></div>
-              <img src="../exports/light/social/linkedin-landscape.png" alt="linkedin-landscape.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>linkedin-square.png</span><span class="badge">Light · social</span></div>
-              <img src="../exports/light/social/linkedin-square.png" alt="linkedin-square.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>og-image.png</span><span class="badge">Light · social</span></div>
-              <img src="../exports/light/social/og-image.png" alt="og-image.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>product-hunt-gallery-1.png</span><span class="badge">Light · social</span></div>
-              <img src="../exports/light/social/product-hunt-gallery-1.png" alt="product-hunt-gallery-1.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>website-hero.png</span><span class="badge">Light · social</span></div>
-              <img src="../exports/light/social/website-hero.png" alt="website-hero.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>x-launch-banner.png</span><span class="badge">Light · social</span></div>
-              <img src="../exports/light/social/x-launch-banner.png" alt="x-launch-banner.png" />
-            </div></div>
-  <h2>Dark Edition (Midnight Craft + Real Dark UI)</h2>
-  <div class="grid">
-            <div class="card">
-              <div class="meta"><span>icon-128.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/icon-128.png" alt="icon-128.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>marquee-1.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/marquee-1.png" alt="marquee-1.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>marquee-2.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/marquee-2.png" alt="marquee-2.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>promo-small-1.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/promo-small-1.png" alt="promo-small-1.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>promo-small-2.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/promo-small-2.png" alt="promo-small-2.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>promo-small-3.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/promo-small-3.png" alt="promo-small-3.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-1-hero.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/screenshot-1-hero.png" alt="screenshot-1-hero.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-2-workflow.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/screenshot-2-workflow.png" alt="screenshot-2-workflow.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-3-personalization.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/screenshot-3-personalization.png" alt="screenshot-3-personalization.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-4-authentic.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/screenshot-4-authentic.png" alt="screenshot-4-authentic.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>screenshot-5-experience.png</span><span class="badge">Dark · chrome-store</span></div>
-              <img src="../exports/chrome-store/screenshot-5-experience.png" alt="screenshot-5-experience.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>feature-announcement.png</span><span class="badge">Dark · social</span></div>
-              <img src="../exports/social/feature-announcement.png" alt="feature-announcement.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>linkedin-landscape.png</span><span class="badge">Dark · social</span></div>
-              <img src="../exports/social/linkedin-landscape.png" alt="linkedin-landscape.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>linkedin-square.png</span><span class="badge">Dark · social</span></div>
-              <img src="../exports/social/linkedin-square.png" alt="linkedin-square.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>og-image.png</span><span class="badge">Dark · social</span></div>
-              <img src="../exports/social/og-image.png" alt="og-image.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>product-hunt-gallery-1.png</span><span class="badge">Dark · social</span></div>
-              <img src="../exports/social/product-hunt-gallery-1.png" alt="product-hunt-gallery-1.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>website-hero.png</span><span class="badge">Dark · social</span></div>
-              <img src="../exports/social/website-hero.png" alt="website-hero.png" />
-            </div>
-            <div class="card">
-              <div class="meta"><span>x-launch-banner.png</span><span class="badge">Dark · social</span></div>
-              <img src="../exports/social/x-launch-banner.png" alt="x-launch-banner.png" />
-            </div></div>
-</body></html>
+  <header>
+    <div>
+      <h1>OneReply <em>Daylight</em> — Marketing Kit</h1>
+      <p class="sub">23 assets rendered at 2× DPI from the live Daylight UI &amp; design tokens.</p>
+    </div>
+    <div class="filters" id="filters">
+      <button class="active" data-filter="all">All (23)</button>
+      <button data-filter="OG &amp; Link Previews">OG &amp; Link Previews</button>
+      <button data-filter="Social &amp; Launch">Social &amp; Launch</button>
+      <button data-filter="Chrome Web Store">Chrome Web Store</button>
+    </div>
+  </header>
+  <main class="grid" id="grid">
+        <article class="card" data-group="OG & Link Previews">
+          <div class="meta">
+            <span class="title">Website OG Image — Daylight Sky (1200×630)</span>
+            <span class="badge">OG & Link Previews</span>
+          </div>
+          <a class="thumb" href="../exports/social/og-image.png" target="_blank" rel="noopener">
+            <img src="../exports/social/og-image.png" alt="Website OG Image — Daylight Sky (1200×630)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/og-image.png</code>
+            <span>1200 × 630px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="OG & Link Previews">
+          <div class="meta">
+            <span class="title">Website OG Image Alt — Warm Paper (1200×630)</span>
+            <span class="badge">OG & Link Previews</span>
+          </div>
+          <a class="thumb" href="../exports/og-ready/onereply-og-paper.png" target="_blank" rel="noopener">
+            <img src="../exports/og-ready/onereply-og-paper.png" alt="Website OG Image Alt — Warm Paper (1200×630)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/og-ready/onereply-og-paper.png</code>
+            <span>1200 × 630px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">X Profile Header (1500×500 — Safe Zone Ready)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/x-header.png" target="_blank" rel="noopener">
+            <img src="../exports/social/x-header.png" alt="X Profile Header (1500×500 — Safe Zone Ready)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/x-header.png</code>
+            <span>1500 × 500px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">X Launch Banner (1600×900)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/x-launch-banner.png" target="_blank" rel="noopener">
+            <img src="../exports/social/x-launch-banner.png" alt="X Launch Banner (1600×900)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/x-launch-banner.png</code>
+            <span>1600 × 900px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">Product Hunt Gallery 1 — Hero (1270×760)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/product-hunt-gallery-1.png" target="_blank" rel="noopener">
+            <img src="../exports/social/product-hunt-gallery-1.png" alt="Product Hunt Gallery 1 — Hero (1270×760)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/product-hunt-gallery-1.png</code>
+            <span>1270 × 760px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">Product Hunt Gallery 2 — Inline X Tools (1270×760)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/product-hunt-gallery-2.png" target="_blank" rel="noopener">
+            <img src="../exports/social/product-hunt-gallery-2.png" alt="Product Hunt Gallery 2 — Inline X Tools (1270×760)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/product-hunt-gallery-2.png</code>
+            <span>1270 × 760px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">Product Hunt Gallery 3 — vs ChatGPT (1270×760)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/product-hunt-gallery-3.png" target="_blank" rel="noopener">
+            <img src="../exports/social/product-hunt-gallery-3.png" alt="Product Hunt Gallery 3 — vs ChatGPT (1270×760)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/product-hunt-gallery-3.png</code>
+            <span>1270 × 760px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">Product Hunt Gallery 4 — Voice Studio (1270×760)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/product-hunt-gallery-4.png" target="_blank" rel="noopener">
+            <img src="../exports/social/product-hunt-gallery-4.png" alt="Product Hunt Gallery 4 — Voice Studio (1270×760)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/product-hunt-gallery-4.png</code>
+            <span>1270 × 760px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">LinkedIn Square Poster (1200×1200)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/linkedin-square.png" target="_blank" rel="noopener">
+            <img src="../exports/social/linkedin-square.png" alt="LinkedIn Square Poster (1200×1200)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/linkedin-square.png</code>
+            <span>1200 × 1200px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">LinkedIn Landscape Poster (1200×627)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/linkedin-landscape.png" target="_blank" rel="noopener">
+            <img src="../exports/social/linkedin-landscape.png" alt="LinkedIn Landscape Poster (1200×627)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/linkedin-landscape.png</code>
+            <span>1200 × 627px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">Feature Announcement Portrait (1080×1350)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/feature-announcement.png" target="_blank" rel="noopener">
+            <img src="../exports/social/feature-announcement.png" alt="Feature Announcement Portrait (1080×1350)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/feature-announcement.png</code>
+            <span>1080 × 1350px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Social & Launch">
+          <div class="meta">
+            <span class="title">Full HD Hero Banner (1920×1080)</span>
+            <span class="badge">Social & Launch</span>
+          </div>
+          <a class="thumb" href="../exports/social/website-hero.png" target="_blank" rel="noopener">
+            <img src="../exports/social/website-hero.png" alt="Full HD Hero Banner (1920×1080)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/social/website-hero.png</code>
+            <span>1920 × 1080px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">CWS Extension Icon (128×128)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/icon-128.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/icon-128.png" alt="CWS Extension Icon (128×128)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/icon-128.png</code>
+            <span>128 × 128px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">CWS Screenshot 1 — Hero (1280×800)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/screenshot-1-hero.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/screenshot-1-hero.png" alt="CWS Screenshot 1 — Hero (1280×800)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/screenshot-1-hero.png</code>
+            <span>1280 × 800px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">CWS Screenshot 2 — Core Workflow (1280×800)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/screenshot-2-workflow.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/screenshot-2-workflow.png" alt="CWS Screenshot 2 — Core Workflow (1280×800)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/screenshot-2-workflow.png</code>
+            <span>1280 × 800px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">CWS Screenshot 3 — Voice Studio (1280×800)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/screenshot-3-personalization.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/screenshot-3-personalization.png" alt="CWS Screenshot 3 — Voice Studio (1280×800)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/screenshot-3-personalization.png</code>
+            <span>1280 × 800px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">CWS Screenshot 4 — Why not ChatGPT (1280×800)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/screenshot-4-authentic.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/screenshot-4-authentic.png" alt="CWS Screenshot 4 — Why not ChatGPT (1280×800)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/screenshot-4-authentic.png</code>
+            <span>1280 × 800px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">CWS Screenshot 5 — Inline X Tools (1280×800)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/screenshot-5-experience.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/screenshot-5-experience.png" alt="CWS Screenshot 5 — Inline X Tools (1280×800)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/screenshot-5-experience.png</code>
+            <span>1280 × 800px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">Small Promo Tile 1 — Daylight Sky (440×280)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/promo-small-1.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/promo-small-1.png" alt="Small Promo Tile 1 — Daylight Sky (440×280)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/promo-small-1.png</code>
+            <span>440 × 280px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">Small Promo Tile 2 — Side Panel Peek (440×280)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/promo-small-2.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/promo-small-2.png" alt="Small Promo Tile 2 — Side Panel Peek (440×280)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/promo-small-2.png</code>
+            <span>440 × 280px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">Small Promo Tile 3 — Rough Take (440×280)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/promo-small-3.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/promo-small-3.png" alt="Small Promo Tile 3 — Rough Take (440×280)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/promo-small-3.png</code>
+            <span>440 × 280px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">Marquee Banner 1 — Daylight Hero (1400×560)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/marquee-1.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/marquee-1.png" alt="Marquee Banner 1 — Daylight Hero (1400×560)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/marquee-1.png</code>
+            <span>1400 × 560px</span>
+          </div>
+        </article>
+        
+        <article class="card" data-group="Chrome Web Store">
+          <div class="meta">
+            <span class="title">Marquee Banner 2 — Inline & Voice Studio (1400×560)</span>
+            <span class="badge">Chrome Web Store</span>
+          </div>
+          <a class="thumb" href="../exports/chrome-store/marquee-2.png" target="_blank" rel="noopener">
+            <img src="../exports/chrome-store/marquee-2.png" alt="Marquee Banner 2 — Inline & Voice Studio (1400×560)" loading="lazy" />
+          </a>
+          <div class="foot">
+            <code>marketing/exports/chrome-store/marquee-2.png</code>
+            <span>1400 × 560px</span>
+          </div>
+        </article>
+        </main>
+  <script>
+    const btns = document.querySelectorAll('#filters button');
+    const cards = document.querySelectorAll('.card');
+    btns.forEach(btn => btn.addEventListener('click', () => {
+      btns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const f = btn.dataset.filter;
+      cards.forEach(c => c.classList.toggle('hidden', f !== 'all' && c.dataset.group !== f));
+    }));
+  </script>
+</body>
+</html>

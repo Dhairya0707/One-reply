@@ -45,7 +45,7 @@ const appSchema = {
   ],
 };
 const siteUrl = getSiteUrl();
-const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
+const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@onereply.site";
 const orgSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",

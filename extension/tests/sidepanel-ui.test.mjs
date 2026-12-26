@@ -72,3 +72,10 @@ test("Auto keeps shared options accessible and saving does not redraft", async (
   assert.match(save, /await saveParams/);
   assert.doesNotMatch(save, /generateReply\(/);
 });
+
+test("sidebar keeps permanent inline tools toggle in Account menu without header clutter", async () => {
+  const html = await readFile(new URL("../sidepanel.html", import.meta.url), "utf8");
+  const { document } = parseHTML(html);
+  assert.equal(document.getElementById("inline-tools-toggle"), null);
+  assert.ok(document.getElementById("btn-toggle-inline"));
+});

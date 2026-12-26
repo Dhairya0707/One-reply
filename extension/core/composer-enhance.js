@@ -550,6 +550,22 @@ const PANEL_STYLES = `
     cursor: default;
   }
 
+  .hide-tools-btn {
+    flex: none;
+    inline-size: 24px;
+    block-size: 24px;
+    min-block-size: 24px;
+    padding: 0;
+    border-radius: 6px;
+    color: var(--faint);
+    background: transparent;
+  }
+  .hide-tools-btn svg { inline-size: 13px; block-size: 13px; flex: none; }
+  .hide-tools-btn:hover:not(:disabled) {
+    background: var(--soft-bg);
+    color: var(--fg);
+  }
+
   /* Preview / Status / Loading Tray */
   .divider-area {
     display: flex;
@@ -723,11 +739,12 @@ const PANEL_STYLES = `
     .steer-field { min-block-size: 40px; }
     .steer-input { min-block-size: 34px; }
     .steer-submit { inline-size: 32px; block-size: 32px; min-block-size: 32px; padding: 0; }
+    .hide-tools-btn { inline-size: 30px; block-size: 30px; min-block-size: 30px; padding: 0; }
     .draft-btn { min-block-size: 32px; }
   }
 `;
 
-export function startComposerEnhance({ send, openPanel, getPostContext }) {
+export function startComposerEnhance({ send, openPanel, getPostContext, onHideTools }) {
   const instances = new Map();
   const selector = [
     NATIVE_COMPOSER,
@@ -825,6 +842,9 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
               <button class="steer-submit" type="button" title="Apply instruction (Enter)" aria-label="Apply instruction" disabled>
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 10h12m-4-4 4 4-4 4"/></svg>
               </button>
+              <button class="hide-tools-btn" type="button" title="Hide OneReply tools on this page until refresh" aria-label="Hide OneReply tools on this page until refresh">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+              </button>
             </div>
           </div>
         </div>
@@ -892,6 +912,7 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     const draftBtn = root.querySelector(".draft-btn");
     const steerInput = root.querySelector(".steer-input");
     const steerSubmit = root.querySelector(".steer-submit");
+    const hideToolsBtn = root.querySelector(".hide-tools-btn");
 
     let modeOverride = "";
     let revision = 0, busy = false, applying = false, snapshot = "", requestRevision = 0, result = "";
@@ -1519,6 +1540,12 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
       submitSteer();
     });
 
+    hideToolsBtn.addEventListener("click", () => {
+      tempHidden = true;
+      syncVisibility();
+      onHideTools?.();
+    });
+
     instances.set(composer, { host, events, cleanup: () => { clearUndo(); cancelActiveRequest(false); } });
     registerReplyEditor(composer, host);
     // Small counter so a missing panel can be told apart from a failed mount.
@@ -1526,9 +1553,28 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     update();
   }
 
+  let settingEnabled = true;
+  let tempHidden = false;
+  let enabled = true;
+
+  function unmountAll() {
+    clearTimeout(timer);
+    timer = null;
+    for (const { host, events, cleanup } of instances.values()) {
+      cleanup?.();
+      events.abort();
+      host.remove();
+    }
+    instances.clear();
+  }
+
   function scan() {
     clearTimeout(timer);
     timer = null;
+    if (!enabled) {
+      unmountAll();
+      return;
+    }
     for (const [composer, { host, events, cleanup }] of instances) {
       if (!composer.isConnected || !host.isConnected) {
         cleanup?.();
@@ -1553,25 +1599,85 @@ export function startComposerEnhance({ send, openPanel, getPostContext }) {
     });
   }
 
+  function syncVisibility() {
+    const next = settingEnabled && !tempHidden;
+    if (next === enabled) return;
+    enabled = next;
+    if (!enabled) {
+      unmountAll();
+    } else {
+      scan();
+    }
+  }
+
+  function setEnabled(value) {
+    settingEnabled = value !== false;
+    syncVisibility();
+  }
+
+  function refreshInlineSetting() {
+    try {
+      const pending = chrome?.runtime?.sendMessage?.({ type: "GET_CONTENT_SETTINGS" });
+      if (pending && typeof pending.then === "function") {
+        pending
+          .then((data) => {
+            if (data && typeof data.showInline === "boolean") {
+              setEnabled(data.showInline);
+              if (enabled) scan();
+            } else if (enabled) {
+              scan();
+            }
+          })
+          .catch(() => {
+            if (enabled) scan();
+          });
+        return true;
+      }
+    } catch {
+      /* Ignore when running in unit tests without chrome.runtime messaging. */
+    }
+    return false;
+  }
+
+  const onRuntimeMessage = (message) => {
+    if (message?.type === "CONTENT_SETTINGS_CHANGED") refreshInlineSetting();
+    if (message?.type === "SET_TEMP_HIDE_INLINE") {
+      tempHidden = Boolean(message.hidden);
+      syncVisibility();
+    }
+  };
+  try {
+    chrome?.runtime?.onMessage?.addListener?.(onRuntimeMessage);
+  } catch {
+    /* Optional in unit tests. */
+  }
+
+  const onTempHideEvent = (event) => {
+    tempHidden = Boolean(event?.detail?.hidden ?? true);
+    syncVisibility();
+  };
+  window.addEventListener("onereply:temp-hide-inline", onTempHideEvent);
+
   const observer = new MutationObserver((mutations) => {
+    if (!enabled) return;
     if (mutations.every((m) => m.target instanceof Element && m.target.closest("[data-onereply-enhance]"))) return;
     if (!timer) timer = setTimeout(scan, 120);
   });
   observer.observe(document.body, { childList: true, subtree: true });
   window.addEventListener("popstate", scan);
   window.navigation?.addEventListener("currententrychange", scan);
-  scan();
+  if (!refreshInlineSetting()) scan();
 
   return () => {
     observer.disconnect();
-    clearTimeout(timer);
+    try {
+      chrome?.runtime?.onMessage?.removeListener?.(onRuntimeMessage);
+    } catch {
+      /* Ignore in unit tests. */
+    }
+    window.removeEventListener("onereply:temp-hide-inline", onTempHideEvent);
     window.removeEventListener("popstate", scan);
     window.navigation?.removeEventListener("currententrychange", scan);
-    for (const { host, events, cleanup } of instances.values()) {
-      cleanup?.();
-      events.abort();
-      host.remove();
-    }
-    instances.clear();
+    unmountAll();
   };
 }

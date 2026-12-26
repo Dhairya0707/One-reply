@@ -1,4 +1,4 @@
-const PRODUCTION_SITE = "https://onereply.cc.cd";
+const PRODUCTION_SITE = "https://onereply.site";
 
 /** Keep local development URLs local, but never publish localhost in production metadata. */
 export function getSiteUrl(): string {
